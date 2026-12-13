@@ -923,6 +923,7 @@ version = "0.1.0"
 source = { editable = "packages/hub" }
 dependencies = [
     { name = "fluent-runtime" },
+    { name = "numpy" },
     { name = "poltergeist-protocol" },
     { name = "poltergeist-sdk" },
     { name = "pydantic" },
@@ -931,6 +932,7 @@ dependencies = [
 [package.metadata]
 requires-dist = [
     { name = "fluent-runtime", specifier = ">=0.4.0" },
+    { name = "numpy", specifier = ">=2.5.5" },
     { name = "poltergeist-protocol", editable = "packages/protocol" },
     { name = "poltergeist-sdk", editable = "packages/sdk" },
     { name = "pydantic", specifier = ">=2.14.4" },

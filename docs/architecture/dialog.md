@@ -16,7 +16,7 @@ $ uv run polter chat
 It's 2:05 PM.
 ```
 
-Russian phrases on the way in arrive with matching by meaning, in a separate design.
+Russian phrases on the way in: [intents](intents.md).
 
 ## Flow
 

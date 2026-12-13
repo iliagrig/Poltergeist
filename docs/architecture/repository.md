@@ -86,6 +86,7 @@ flowchart TD
 | Dependency rules, layers | import-linter, contracts in `pyproject.toml` |
 | Naming, typed packages, license, import-linter coverage, relative links in docs, ADR numbering, index and updates | `tests/repo/` |
 | Style, types | ruff, mypy `--strict` |
+| No phrase runs the wrong command | `evals/intents/` |
 | `main` only through PRs with green CI, rebase merge | GitHub ruleset on `main` |
 | Docs updated in the same commit | `sync-docs` skill; a Claude Code hook rejects commits it hasn't approved |
 

@@ -39,7 +39,7 @@ plugin = Plugin("fastembed")
 
 
 class FastEmbedder:
-    # Set by evals/intents: the highest the hits allow with no wrong action.
+    # Set by evals/intents: just above the closest phrase that must run no command.
     threshold = 0.77
     margin = 0.02
 

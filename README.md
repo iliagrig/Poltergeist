@@ -20,7 +20,7 @@ Speech, AI, skills and devices are plugins. Run everything on one box or put the
 
 ```sh
 uv sync
-uv run polter chat                # try "what time is it"
+uv run polter chat                # try "what's the time now"; the first run downloads a 270 MB model
 uv run polter chat --language ru  # answers in Russian
 uv run poe check                  # everything CI runs
 ```
