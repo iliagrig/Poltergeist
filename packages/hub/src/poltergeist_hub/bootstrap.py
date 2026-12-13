@@ -2,48 +2,83 @@
 
 import argparse
 import asyncio
+import json
 import sys
 from collections.abc import Sequence
 from importlib.metadata import entry_points
 from importlib.resources import files
+from pathlib import Path
 
 from poltergeist_hub.adapters.cli import chat
+from poltergeist_hub.adapters.config_file import default_path, read_env, read_file, shown
 from poltergeist_hub.adapters.fluent_packs import FluentPacks
 from poltergeist_hub.adapters.plugins import (
     ENTRY_POINT_GROUP,
     StartupError,
+    choose_embedder,
     load_plugins,
-    pick_embedder,
+    start_embedder,
 )
 from poltergeist_hub.application.assistant import Assistant
 from poltergeist_hub.application.commands import CommandRegistry
+from poltergeist_hub.application.config import Config, ConfigError, json_schema, load
 from poltergeist_hub.application.intents import SemanticMatcher
 from poltergeist_hub.application.replies import Replies
 from poltergeist_protocol import Actor
+from poltergeist_sdk import Plugin
 
-DEFAULT_LANGUAGE = "en"
+PACKS = files("poltergeist_hub") / "language"
 
 
-async def build_assistant() -> Assistant:
-    plugins = load_plugins(entry_points(group=ENTRY_POINT_GROUP))
-    commands = CommandRegistry(c for plugin in plugins for c in plugin.commands.values())
-    packs = FluentPacks(files("poltergeist_hub") / "language")
-    # The default language and home zone become config with docs/adr/0009.
-    replies = Replies(packs, default=DEFAULT_LANGUAGE, zone=None)
-    matcher = await SemanticMatcher.create(pick_embedder(plugins), commands.specs)
+async def build_assistant(plugins: Sequence[Plugin], config: Config) -> Assistant:
+    active = [plugin for plugin in plugins if plugin.name in config.plugins]
+    commands = CommandRegistry(
+        command.configured(config.plugins[plugin.name])
+        for plugin in active
+        for command in plugin.commands.values()
+    )
+    replies = Replies(FluentPacks(PACKS), default=config.hub.language, zone=config.hub.zone)
+    matcher = await SemanticMatcher.create(start_embedder(plugins, config), commands.specs)
     return Assistant(matcher, commands, replies)
+
+
+def read_config(plugins: Sequence[Plugin], path: Path | None) -> Config:
+    """The checked config; every problem in one ConfigError."""
+    data = read_file(path)
+    source = shown(path or default_path())
+    languages = FluentPacks(PACKS).languages
+    try:
+        return load(plugins, data, read_env(Path.cwd()), languages=languages)
+    except ConfigError as error:
+        raise ConfigError(error.problems, source) from None
 
 
 def main(argv: Sequence[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="polter", description="Talk to Polter.")
+    parser.add_argument(
+        "--config", type=Path, help=f"default: {shown(default_path())}, if it exists"
+    )
     commands = parser.add_subparsers(dest="command", required=True)
     talk = commands.add_parser("chat", help="type phrases, read answers; Ctrl-D to quit")
-    # Until text gets a language detector, the user says which language they type in.
-    talk.add_argument("--language", default=DEFAULT_LANGUAGE, help="e.g. ru; default: %(default)s")
+    # Until text gets a language detector, the user may say which language they type in.
+    talk.add_argument("--language", help="e.g. ru; default: hub.language")
+    config = commands.add_parser("config", help="check the config or print its JSON Schema")
+    actions = config.add_subparsers(dest="action", required=True)
+    actions.add_parser("check", help="find every problem in the config and exit")
+    actions.add_parser("schema", help="print the JSON Schema of the config file, for editors")
     args = parser.parse_args(argv)
     try:
-        asyncio.run(_chat(args.language))
-    except StartupError as error:
+        plugins = load_plugins(entry_points(group=ENTRY_POINT_GROUP))
+        if args.command == "config" and args.action == "schema":
+            sys.stdout.write(json.dumps(json_schema(plugins), indent=2, ensure_ascii=False) + "\n")
+            return 0
+        settings = read_config(plugins, args.config)
+        if args.command == "config":
+            choose_embedder(plugins, settings)
+            sys.stdout.write("config: ok\n")
+            return 0
+        asyncio.run(_chat(plugins, settings, args.language or settings.hub.language))
+    except (ConfigError, StartupError) as error:
         sys.stderr.write(f"polter: {error}\n")
         return 1
     except KeyboardInterrupt:
@@ -51,5 +86,5 @@ def main(argv: Sequence[str] | None = None) -> int:
     return 0
 
 
-async def _chat(language: str) -> None:
-    await chat(await build_assistant(), language=language, actor=Actor(node="cli"))
+async def _chat(plugins: Sequence[Plugin], config: Config, language: str) -> None:
+    await chat(await build_assistant(plugins, config), language=language, actor=Actor(node="cli"))

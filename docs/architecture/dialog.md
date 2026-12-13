@@ -133,7 +133,7 @@ raise CommandError("no_alarm", "no alarm is set")
 | Users: who asked, what they may do | Unchanged: the actor travels with the command. Per-user language comes with users |
 | Security: untrusted input, secrets | Plugins send data, not templates, so nothing they send is executed as a format |
 | Latency: how long, against which budget | Formatting a message takes well under a millisecond |
-| Config: what is configurable | Default language and home zone. Until config exists: `--language`, default `en`, and the system zone |
+| Config: what is configurable | `hub.language` and `hub.timezone` in the [config](config.md). `chat --language` overrides the language until text gets a detector |
 | Tests: how we check it, evals included | Every pack has every message; every kind renders in every language; end to end in `en` and `ru` |
 | Plugin authors: what they have to write | Return a kind when one fits. No reply files |
 
@@ -142,4 +142,4 @@ raise CommandError("no_alarm", "no alarm is set")
 - Wording results without a kind with the LLM: with the agent.
 - Detecting a turn's language: with intents and voice.
 - Error kinds such as `not_found`: with timers.
-- Per-user language and a 12- or 24-hour preference: with users and config.
+- Per-user language and a 12- or 24-hour preference: with users.

@@ -1,7 +1,9 @@
 from collections.abc import Iterable, Sequence
 from typing import Protocol
 
+from poltergeist_hub.application.config import Config, port_key
 from poltergeist_sdk import Embedder, Plugin
+from poltergeist_sdk.providers import Provider
 
 ENTRY_POINT_GROUP = "poltergeist.plugins"
 
@@ -30,17 +32,31 @@ def load_plugins(entries: Iterable[EntryPoint]) -> list[Plugin]:
     return sorted(plugins, key=lambda plugin: plugin.name)
 
 
-def pick_embedder(plugins: Sequence[Plugin]) -> Embedder:
-    """The one installed embedder. Config will choose among several: docs/adr/0009."""
-    offers = [(p.name, provider) for p in plugins if (provider := p.providers.get(Embedder))]
+def choose_embedder(plugins: Sequence[Plugin], config: Config) -> tuple[str, Provider]:
+    """The first in `[providers] embedder`, else the only one installed."""
+    offers = {
+        p.name: provider
+        for p in plugins
+        if p.name in config.plugins and (provider := p.providers.get(Embedder))
+    }
+    if order := config.providers.get(port_key(Embedder)):
+        return order[0], offers[order[0]]
     if not offers:
+        if disabled := [p.name for p in plugins if Embedder in p.providers]:
+            raise StartupError(f"no embedder enabled: enable {', '.join(disabled)}")
         raise StartupError("no embedder installed: install poltergeist-embedding-fastembed")
     if len(offers) > 1:
-        names = ", ".join(name for name, _ in offers)
-        raise StartupError(f"several embedders installed ({names}); keep one until config exists")
-    [(name, provider)] = offers
+        names = ", ".join(offers)
+        raise StartupError(f"several embedders enabled ({names}): pick one in [providers] embedder")
+    [(name, provider)] = offers.items()
+    return name, provider
+
+
+def start_embedder(plugins: Sequence[Plugin], config: Config) -> Embedder:
+    """The chosen embedder, created with its plugin's settings."""
+    name, provider = choose_embedder(plugins, config)
     try:
-        embedder = provider.create(None)
+        embedder = provider.create(config.plugins[name])
     except Exception as error:
         raise StartupError(f"embedder {name} failed to start: {error}") from error
     if not isinstance(embedder, Embedder):

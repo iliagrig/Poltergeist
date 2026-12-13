@@ -122,7 +122,7 @@ none = ["который час в Токио", "таймер на час", "ка
 | Matching | Nearest example · centroid per command · trained classifier | Nearest example of each command: a new example works at once, no training |
 | Threshold and margin | Global · per model · per command | Per model, declared by its provider and set by evals; config can override them later ([0009](../adr/0009-config-as-typed-schema.md)) |
 | Example languages | English only · any language · a map per language | Any language in one list. English first; another language only if its evals improve |
-| Several embedders installed | The first · config picks · error | An error until config exists; one provider is installed today |
+| Several embedders installed | The first · config picks · error | `[providers] embedder` in the [config](config.md) picks; without it, an error naming them |
 | None installed | Fall back to exact matching · error | An error naming the plugin to install: a second matcher would be kept only for this |
 | Vector math | Pure Python · numpy | numpy in the hub (BSD-3-Clause): 500 examples × 768 numbers per phrase |
 
@@ -137,7 +137,7 @@ none = ["который час в Токио", "таймер на час", "ка
 | Users: who asked, what they may do | Doesn't apply: the same for every user |
 | Security: untrusted input, secrets | ONNX files are data, not code, unlike pickled PyTorch weights. Downloaded over HTTPS at a pinned revision. Phrases stay on the hub |
 | Latency: how long, against which budget | About 2 ms per phrase of the 1 s budget, on a worker thread so the event loop keeps serving. Examples embed at start: 500 in 0.5 s |
-| Config: what is configurable | Nothing until config exists. Then: provider, model, threshold, margin. Models cache in `$XDG_CACHE_HOME/poltergeist`, by default `~/.cache/poltergeist` |
+| Config: what is configurable | The provider, in `[providers] embedder`. Models cache in `$XDG_CACHE_HOME/poltergeist`, by default `~/.cache/poltergeist` |
 | Tests: how we check it, evals included | The matcher on a fake embedder. Evals with the real model in `poe check`: any wrong action fails, hits are reported. End to end in `en` and `ru`. CI caches the model |
 | Plugin authors: what they have to write | Skills: a few English examples, as today. Providers: one factory with the port as return annotation |
 
