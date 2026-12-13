@@ -9,5 +9,17 @@ from poltergeist_protocol.commands import (
     Outcome,
     Succeeded,
 )
+from poltergeist_protocol.replies import REPLY_KINDS, CurrentTime, Reply
 
-__all__ = ["Actor", "CommandSpec", "ErrorCode", "Failed", "JsonSchema", "Outcome", "Succeeded"]
+__all__ = [
+    "REPLY_KINDS",
+    "Actor",
+    "CommandSpec",
+    "CurrentTime",
+    "ErrorCode",
+    "Failed",
+    "JsonSchema",
+    "Outcome",
+    "Reply",
+    "Succeeded",
+]
