@@ -2,7 +2,7 @@ from collections.abc import Iterable, Sequence
 from typing import Protocol
 
 from poltergeist_hub.application.config import Config, port_key
-from poltergeist_sdk import Embedder, LanguageDetector, Plugin
+from poltergeist_sdk import Embedder, LanguageDetector, Plugin, SpeechToText, TextToSpeech
 from poltergeist_sdk.providers import Provider
 
 ENTRY_POINT_GROUP = "poltergeist.plugins"
@@ -87,6 +87,22 @@ def start_language_detector(plugins: Sequence[Plugin], config: Config) -> Langua
     if isinstance(detector := _create(chosen, config), LanguageDetector):
         return detector
     raise StartupError(f"language detector {chosen[0]} doesn't implement LanguageDetector")
+
+
+def start_speech_to_text(plugins: Sequence[Plugin], config: Config) -> SpeechToText:
+    """Voice can't run without it."""
+    chosen = require_provider(plugins, config, SpeechToText, "poltergeist-stt-gladia")
+    if isinstance(stt := _create(chosen, config), SpeechToText):
+        return stt
+    raise StartupError(f"speech to text {chosen[0]} doesn't implement SpeechToText")
+
+
+def start_text_to_speech(plugins: Sequence[Plugin], config: Config) -> TextToSpeech:
+    """Voice can't run without it."""
+    chosen = require_provider(plugins, config, TextToSpeech, "poltergeist-tts-elevenlabs")
+    if isinstance(tts := _create(chosen, config), TextToSpeech):
+        return tts
+    raise StartupError(f"text to speech {chosen[0]} doesn't implement TextToSpeech")
 
 
 def _create(chosen: Chosen, config: Config) -> object:

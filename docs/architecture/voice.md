@@ -61,6 +61,8 @@ From the end of the phrase to the first sound, measured on a Mac over home Wi-Fi
 | Speaker | Built-in: none to speak of; Bluetooth: +0.1–0.3 s |
 | **Total** | **~0.4 s, Bluetooth ~0.6 s, of the 1 s budget** |
 
+End to end through the plugins, from recorded phrases: text 0.18–0.27 s, first audio 0.36–0.55 s after the phrase.
+
 - Opening a Gladia session takes 0.3–0.7 s. It overlaps the phrase: the plugin opens it at the first audio and buffers until connected.
 - ElevenLabs reuses one connection, alive after 90 s idle; only the first reply pays for a new one.
 
@@ -155,7 +157,7 @@ polter: speech to text gladia is off: set GLADIA_API_KEY in the environment or .
 |---|---|
 | Languages: what the user says and hears | The packs' languages: STT chooses among them, TTS gets the reply's as `language_code`. Times as digits come out right in `en` and `ru` |
 | Time: zones, daylight saving | Doesn't apply |
-| Errors: what the user hears, what the logs get | A missing key: a warning, or a stop if `polter voice` needs it, as [above](#api). STT or TTS fails: the console prints `polter: speech to text failed: …`, the log gets the traceback, the next Enter tries again. A mic that sends only silence, as macOS does without permission: the console says where to allow it |
+| Errors: what the user hears, what the logs get | A missing key: a warning, or a stop if `polter voice` needs it, as [above](#api). STT or TTS fails: the console prints `polter: speech to text failed: …`, the debug log gets the traceback, the next Enter tries again. A mic that sends only silence, as macOS does without permission: the console says where to allow it |
 | Offline: what works without internet | Text chat only: both providers are cloud. Local ones join as fallbacks later |
 | Users: who asked, what they may do | Unchanged: the console's actor, as in `chat` |
 | Security: untrusted input, secrets | Keys only from the environment. Audio goes to Gladia, reply text to ElevenLabs; Gladia's free plan trains on audio unless opted out in its settings. A transcript is untrusted, like typed text |

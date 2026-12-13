@@ -99,6 +99,17 @@ def test_polter_runs_without_a_plugin_whose_key_is_missing(
     )
 
 
+@pytest.mark.usefixtures("home")
+def test_voice_needs_speech_providers(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    installed(monkeypatch, letters())
+    assert bootstrap.main(["voice"]) == 1
+    assert capsys.readouterr().err == (
+        "polter: no speech to text installed: install poltergeist-stt-gladia\n"
+    )
+
+
 def test_a_named_file_must_exist(home: Path, capsys: pytest.CaptureFixture[str]) -> None:
     assert bootstrap.main(["--config", str(home / "nope.toml"), "config", "check"]) == 1
     assert capsys.readouterr().err == f"polter: {home / 'nope.toml'}: no such file\n"

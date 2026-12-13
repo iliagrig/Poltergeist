@@ -11,9 +11,18 @@ from poltergeist_hub.adapters.plugins import (
     load_plugins,
     start_embedder,
     start_language_detector,
+    start_speech_to_text,
+    start_text_to_speech,
 )
 from poltergeist_hub.application.config import ConfigError, load
-from poltergeist_sdk import Embedder, LanguageDetector, Plugin, secret
+from poltergeist_sdk import (
+    Embedder,
+    LanguageDetector,
+    Plugin,
+    SpeechToText,
+    TextToSpeech,
+    secret,
+)
 
 
 @dataclass(frozen=True)
@@ -206,3 +215,41 @@ def test_without_a_detector_the_hub_runs_on(data: dict[str, object] | None) -> N
 def test_a_detector_that_cant_start_stops_the_hub(plugins: list[Plugin], reason: str) -> None:
     with pytest.raises(StartupError, match=reason):
         detector(plugins)
+
+
+class Speech:
+    sample_rate = 16_000
+
+    async def transcribe(self, audio: object, among: Collection[str]) -> object:
+        raise NotImplementedError
+
+    def synthesize(self, text: str, language: str) -> object:
+        raise NotImplementedError
+
+
+def speech_plugin(name: str) -> Plugin:
+    plugin = Plugin(name, config=KeyConfig)
+
+    @plugin.provider
+    def stt() -> SpeechToText:
+        return Speech()  # type: ignore[return-value]
+
+    @plugin.provider
+    def tts() -> TextToSpeech:
+        return Speech()  # type: ignore[return-value]
+
+    return plugin
+
+
+def test_speech_providers_start_for_voice() -> None:
+    plugins = [speech_plugin("speech")]
+    config = load(plugins, {}, {"LETTERS_API_KEY": "k"}, languages={"en"})
+    assert isinstance(start_speech_to_text(plugins, config), Speech)
+    assert isinstance(start_text_to_speech(plugins, config), Speech)
+
+
+def test_a_speech_provider_without_its_key_names_the_key() -> None:
+    plugins = [speech_plugin("speech")]
+    config = load(plugins, {}, {}, languages={"en"})
+    with pytest.raises(StartupError, match="speech to text speech is off: set LETTERS_API_KEY"):
+        start_speech_to_text(plugins, config)
