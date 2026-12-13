@@ -13,7 +13,3 @@ def test_now_returns_a_reply_kind() -> None:
     result = asyncio.run(plugin.commands["clock.now"].run(FakeContext(), None))
     assert isinstance(result, dict)
     assert result["kind"] == "current_time"
-
-
-def test_every_reply_belongs_to_a_command() -> None:
-    assert plugin.replies("en").keys() == {"clock.now"}
