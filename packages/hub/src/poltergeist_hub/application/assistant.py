@@ -15,6 +15,13 @@ class TurnContext:
     actor: Actor
 
 
+@dataclass(frozen=True)
+class Answer:
+    text: str
+    language: str
+    """Of the pack the text comes from, so speech says it in that language."""
+
+
 class Assistant:
     """Answers one phrase: find the command, run it, put the outcome into words."""
 
@@ -30,14 +37,14 @@ class Assistant:
         self._replies = replies
         self._detector = detector
 
-    async def answer(self, text: str, *, actor: Actor, language: str | None = None) -> str:
+    async def answer(self, text: str, *, actor: Actor, language: str | None = None) -> Answer:
         """`language` is the input's, such as STT's; without it, the text's is detected."""
-        language = language or await self._detect(text)
+        language = self._replies.pack_for(language or await self._detect(text))
         intent = await self._matcher.match(text)
         if intent is None:
-            return self._replies.not_understood(language)
+            return Answer(self._replies.not_understood(language), language)
         outcome = await self._commands.invoke(intent.command, intent.args, TurnContext(actor))
-        return self._replies.outcome(outcome, language)
+        return Answer(self._replies.outcome(outcome, language), language)
 
     async def _detect(self, text: str) -> str | None:
         """None leaves the turn to the replies' default language."""
