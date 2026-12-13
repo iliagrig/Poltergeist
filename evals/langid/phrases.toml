@@ -1,0 +1,34 @@
+# Phrases by their language, beyond every phrase in evals/intents:
+# short ones, and Russian with Latin names.
+
+en = [
+    "ok",
+    "stop",
+    "thanks",
+    "hi",
+    "yes",
+    "next song",
+    "louder",
+    "lights off",
+    "pause",
+    "turn it up",
+    "play Imagine Dragons",
+]
+
+ru = [
+    "да",
+    "нет",
+    "стоп",
+    "громче",
+    "таймер",
+    "привет",
+    "дальше",
+    "пауза",
+    "включи Spotify",
+    "включи Imagine Dragons",
+    "поставь timer на 5 минут",
+    "найди песню Bohemian Rhapsody",
+    "открой YouTube",
+    "включи AC/DC",
+    "запусти Netflix",
+]
