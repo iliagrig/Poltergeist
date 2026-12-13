@@ -1,8 +1,8 @@
-from collections.abc import Sequence
+from collections.abc import Collection, Sequence
 
 import pytest
 
-from poltergeist_sdk import Embedder, Plugin
+from poltergeist_sdk import Embedder, LanguageDetector, Plugin
 
 
 class Letters:
@@ -31,9 +31,27 @@ def test_provider_is_registered_for_its_return_annotation() -> None:
     assert isinstance(plugin.providers[Embedder].create(None), Letters)
 
 
+class Scripts:
+    async def detect(self, text: str, among: Collection[str]) -> str | None:
+        language = "ru" if any("а" <= char <= "я" for char in text) else "en"  # noqa: RUF001 - Cyrillic
+        return language if language in among else None
+
+
+def test_a_plugin_provides_each_port_it_returns() -> None:
+    plugin = Plugin("both")
+    plugin.provider(letters)
+
+    @plugin.provider
+    def detector() -> LanguageDetector:
+        return Scripts()
+
+    assert plugin.providers.keys() == {Embedder, LanguageDetector}
+
+
 def test_the_hub_can_check_a_provider_against_its_port() -> None:
     assert isinstance(Letters(), Embedder)
-    assert not isinstance(object(), Embedder)
+    assert isinstance(Scripts(), LanguageDetector)
+    assert not isinstance(Letters(), LanguageDetector)
 
 
 def no_annotation():  # type: ignore[no-untyped-def]
