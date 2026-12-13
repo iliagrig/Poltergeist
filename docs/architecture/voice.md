@@ -77,7 +77,7 @@ From the last word to the first sound, measured on a Mac over home Wi-Fi:
 |---|---|
 | The pause that ends the phrase | 0.5 s |
 | Silero noticing it | 0.05–0.2 s: the model's lag and the 0.1 s mic chunk |
-| Final text after the audio ends: Gladia | 0.13–0.14 s median, at most 0.25 s in [evals](#evals) |
+| Final text after the audio ends: Gladia | 0.12–0.14 s median, at most 0.26 s in [evals](#evals) |
 | Intents and reply | ~2 ms |
 | First audio: ElevenLabs Flash v2.5 | 0.16–0.21 s; 0.3–0.8 s on a new connection |
 | Speaker | Built-in: none to speak of; Bluetooth: +0.1–0.3 s |
@@ -95,8 +95,8 @@ Live, the whole turn on recorded phrases: text 0.76–0.91 s, first audio 0.95�
 
 ```
 $ uv run poe evals-stt     # ~2 min; needs GLADIA_API_KEY; ~7 min of Gladia audio
-stt gladia en: 20 clips, WER 8.0%, language 20 right, 0 wrong, 0 unsure, text 0.14 s after the audio, at most 0.23
-stt gladia ru: 20 clips, WER 13.4%, language 20 right, 0 wrong, 0 unsure, text 0.13 s after the audio, at most 0.25
+stt gladia en: 20 clips, WER 5.2%, language 20 right, 0 wrong, 0 unsure, text 0.12 s after the audio, at most 0.26
+stt gladia ru: 20 clips, WER 6.4%, language 20 right, 0 wrong, 0 unsure, text 0.14 s after the audio, at most 0.23
 vad silero en: phrases cut by a 0.3 / 0.5 / 0.8 s pause: 6 / 3 / 1 of 19; 1 over 15 s left out
 vad silero ru: phrases cut by a 0.3 / 0.5 / 0.8 s pause: 7 / 2 / 0 of 15; 5 over 15 s left out
 ```
@@ -207,7 +207,8 @@ Enter: talk, Enter again: done, Ctrl-D: quit
 
 | Question | Options | Choice, and why |
 |---|---|---|
-| STT provider | Gladia · OpenAI · Deepgram · local Whisper | Gladia live, solaria-1: streams, tells `en` from `ru` per utterance, final text 0.2 s after the audio. A local model joins later as the offline fallback |
+| STT provider | Gladia · OpenAI · Deepgram · local Whisper | Gladia live: streams, chooses among the packs' languages, final text 0.13 s after the audio. A local model joins later as the offline fallback |
+| Gladia model | `solaria-1`, the documented default · none named | None: naming `solaria-1` hears worse, WER 8% and 12–14% against 5% and 6–7% in `en` and `ru`, and ends 5–7 of 20 Russian clips with a made-up "Продолжение следует". `model` in `[plugins.gladia]` still names one |
 | TTS provider | ElevenLabs · Google Chirp 3 HD · Cartesia · Piper | ElevenLabs Flash v2.5: the most natural intonation in `en` and `ru` by ear, 0.16 s to first audio. Piper sounds flat, misreads Russian soft signs, and is GPL-3.0 |
 | Port shape | Whole recording → text · audio stream → final text · audio stream → partial texts | Stream in, final text out: the text is ready 0.2 s after the audio. Partials matter only for barge-in |
 | Audio format | Each provider's · fixed | STT takes 16-bit mono PCM at 16 kHz, what every STT and VAD model takes. TTS declares its `sample_rate`: 24 kHz sounds better than 16, and PCM needs no decoder |
@@ -249,6 +250,7 @@ Enter: talk, Enter again: done, Ctrl-D: quit
 - TTS evals: with a second TTS provider to compare.
 - Wake word, nodes, audio over protocol: with the Raspberry Pi.
 - Answering before the pause ends, on a turn-end model or the STT's finals: after `evals/stt` counts cut-off phrases.
+- Checking a phrase's speaking rate against made-up text: once an STT makes text up again. The made-up "Продолжение следует" ran at 99–687 characters a second, speech at 15–24, but one real short utterance at 52; confidence and VAD didn't tell them apart. `evals/stt` shows a return in WER.
 - Barge-in, filler phrases, acting on partials: need echo cancellation.
 - Streaming LLM sentences into TTS: with the agent.
 - Listing a provider's voices from `polter`: its website lists them.
