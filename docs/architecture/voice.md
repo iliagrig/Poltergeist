@@ -121,7 +121,15 @@ voice = "JBFqnCBsd6RMkjVDRZzb"  # for every language
 voices = { ru = "…" }           # except these
 ```
 
-Keys: `GLADIA_API_KEY` and `ELEVENLABS_API_KEY` in the environment or `.env`.
+Keys: `GLADIA_API_KEY` and `ELEVENLABS_API_KEY` in the environment or `.env`. Without one, its plugin is off:
+
+```
+$ uv run polter chat
+polter: warning: gladia is off: set GLADIA_API_KEY in the environment or .env
+>
+$ uv run polter voice
+polter: speech to text gladia is off: set GLADIA_API_KEY in the environment or .env
+```
 
 ## Decisions
 
@@ -138,7 +146,7 @@ Keys: `GLADIA_API_KEY` and `ELEVENLABS_API_KEY` in the environment or `.env`.
 | End of the phrase | Enter · local VAD · the STT's endpointing | Enter, for now. VAD on the node, as [0005](../adr/0005-streaming-voice-pipeline.md) says, comes next; Enter still ends early |
 | Reply language for TTS | The phrase's · the reply's | The reply's: `Assistant.answer` returns the text and its language |
 | Voice settings | The hub's, for every provider · each provider's own | Each provider's, in its `[plugins.<name>]`: voice IDs, models and styles don't map across providers. The hub passes only the language |
-| A provider's key is missing | Stop every start · stop only what uses the provider | Only what uses it: `polter chat` runs without voice keys, and CI has none. `polter voice` and `config check` name the missing key |
+| A plugin's key is missing | Stop every start · the plugin is off, with a warning | Off, with a warning: Polter starts with what it has, and CI has no keys. A `polter` command that needs the plugin stops and names the key; `enabled = false` silences the warning. Refines the [config](config.md#decisions) rule for missing settings |
 | Fallback chains | Now · with a second provider | With a second provider: one per port until then |
 
 ## Checklist
@@ -147,7 +155,7 @@ Keys: `GLADIA_API_KEY` and `ELEVENLABS_API_KEY` in the environment or `.env`.
 |---|---|
 | Languages: what the user says and hears | The packs' languages: STT chooses among them, TTS gets the reply's as `language_code`. Times as digits come out right in `en` and `ru` |
 | Time: zones, daylight saving | Doesn't apply |
-| Errors: what the user hears, what the logs get | STT or TTS fails: the console prints `polter: speech to text failed: …`, the log gets the traceback, the next Enter tries again. A mic that sends only silence, as macOS does without permission: the console says where to allow it |
+| Errors: what the user hears, what the logs get | A missing key: a warning, or a stop if `polter voice` needs it, as [above](#api). STT or TTS fails: the console prints `polter: speech to text failed: …`, the log gets the traceback, the next Enter tries again. A mic that sends only silence, as macOS does without permission: the console says where to allow it |
 | Offline: what works without internet | Text chat only: both providers are cloud. Local ones join as fallbacks later |
 | Users: who asked, what they may do | Unchanged: the console's actor, as in `chat` |
 | Security: untrusted input, secrets | Keys only from the environment. Audio goes to Gladia, reply text to ElevenLabs; Gladia's free plan trains on audio unless opted out in its settings. A transcript is untrusted, like typed text |
