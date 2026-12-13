@@ -1,5 +1,6 @@
 """One schema from the hub's settings and every plugin's. See docs/architecture/config.md."""
 
+import re
 from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import tzinfo
@@ -62,7 +63,8 @@ class ConfigError(Exception):
 
 
 def port_key(port: type) -> str:
-    return port.__name__.lower()
+    """The port's key in `[providers]`: LanguageDetector → language_detector."""
+    return re.sub(r"(?<!^)(?=[A-Z])", "_", port.__name__).lower()
 
 
 def load(

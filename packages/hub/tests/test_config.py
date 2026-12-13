@@ -5,7 +5,7 @@ from zoneinfo import ZoneInfo
 import pytest
 from pydantic import BaseModel, SecretStr
 
-from poltergeist_hub.application.config import ConfigError, json_schema, load
+from poltergeist_hub.application.config import ConfigError, json_schema, load, port_key
 from poltergeist_sdk import Embedder, Plugin, secret
 
 ENV = {"LETTERS_API_KEY": "sk-test-123"}
@@ -139,3 +139,11 @@ def test_the_schema_describes_the_file_without_secrets() -> None:
     assert letters["properties"].keys() == {"enabled", "threshold"}
     assert letters["additionalProperties"] is False
     assert defs["HubConfig"]["properties"].keys() == {"language", "timezone"}
+
+
+class SpeechToText:
+    pass
+
+
+def test_a_port_is_keyed_in_snake_case() -> None:
+    assert (port_key(Embedder), port_key(SpeechToText)) == ("embedder", "speech_to_text")
