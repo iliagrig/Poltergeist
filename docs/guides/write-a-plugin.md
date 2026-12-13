@@ -8,8 +8,7 @@ A plugin is a Python package that exposes a `Plugin` through the `poltergeist.pl
 plugins/skill/clock/
 ├── pyproject.toml
 ├── src/poltergeist_skill_clock/
-│   ├── __init__.py          # the plugin and its commands
-│   └── replies/en.toml      # what Polter answers, one file per language
+│   └── __init__.py          # the plugin and its commands
 └── tests/
 ```
 
@@ -27,7 +26,7 @@ The entry point's name is the plugin's name.
 ## Commands
 
 ```python
-plugin = Plugin("clock", replies=files(__name__) / "replies")
+plugin = Plugin("clock")
 
 
 @plugin.command(examples=["what time is it", "what's the time"])
@@ -38,23 +37,13 @@ async def now() -> CurrentTime:
 
 - The command's name is `<plugin>.<function>`: `clock.now`.
 - Parameters are picked by type, so ask only for what you use: a `Context` parameter gets the caller, a pydantic model gets the arguments.
-- Return a reply kind such as `CurrentTime` when one fits, else a pydantic model or `None`. Callers get it as JSON.
+- Return a pydantic model or `None`. Callers get it as JSON.
 - The docstring describes the command; `examples` are phrases that run it.
-- Raise `CommandError(code, message)` for a failure the user should hear about.
+- Raise `CommandError(code, message)` for an expected failure. Callers get the code, the log gets the message.
 
 ## Replies
 
-```toml
-# replies/en.toml
-now = "It's {time:time}."
-```
-
-Fields are the result's fields. A format spec says how to say a value:
-
-| Spec | Value | Says |
-|---|---|---|
-| `time` | ISO 8601 timestamp | Time of day in the home zone, `14:05` |
-| none | Any | The value as is |
+Plugins write no words. Return a reply kind such as `CurrentTime` when one fits, and Polter says it in the user's language; for any other result it says "Done." How: [dialog](../architecture/dialog.md).
 
 ## Test
 

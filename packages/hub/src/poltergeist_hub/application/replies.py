@@ -1,48 +1,84 @@
-import string
-from collections.abc import Mapping, Sequence
+import logging
+from collections.abc import Mapping
 from datetime import datetime, tzinfo
-from typing import Any
+from decimal import Decimal
+from typing import Protocol
 
-from pydantic import JsonValue
+from pydantic import JsonValue, ValidationError
+
+from poltergeist_protocol import REPLY_KINDS, Failed, Outcome, Reply, Succeeded
+
+log = logging.getLogger(__name__)
+
+DONE = "done"
+NOT_UNDERSTOOD = "not_understood"
+FAILED = "failed"
+HUB_MESSAGES = frozenset({DONE, NOT_UNDERSTOOD, FAILED})
+
+KINDS: Mapping[str, type[Reply]] = {
+    reply.model_fields["kind"].default: reply for reply in REPLY_KINDS
+}
+
+type Arg = str | int | float | Decimal | datetime
+
+
+class LanguagePacks(Protocol):
+    """Messages per language: one for every reply kind and hub message."""
+
+    @property
+    def languages(self) -> frozenset[str]: ...
+
+    def say(self, language: str, message: str, args: Mapping[str, Arg]) -> str: ...
 
 
 class Replies:
-    """Puts command results into words with per-command templates.
+    """Puts outcomes into words in the turn's language. See docs/architecture/dialog.md.
 
-    Results are JSON, so a format spec says how to read a value: `{time:time}`
-    reads an ISO 8601 timestamp and says it in the home time zone.
+    A language without a pack falls back to the default.
     `zone=None` means the system's zone at the moment of the reply, so DST is right.
     """
 
-    def __init__(self, templates: Mapping[str, str], zone: tzinfo | None) -> None:
-        self._templates = dict(templates)
-        self._formatter = _Formatter(zone)
-
-    def __contains__(self, key: object) -> bool:
-        return key in self._templates
-
-    def render(self, key: str, values: JsonValue = None) -> str:
-        fields = values if isinstance(values, dict) else {}
-        return self._formatter.format(self._templates[key], **fields)
-
-
-class _Formatter(string.Formatter):
-    def __init__(self, zone: tzinfo | None) -> None:
+    def __init__(self, packs: LanguagePacks, *, default: str, zone: tzinfo | None) -> None:
+        if default not in packs.languages:
+            raise ValueError(f"no language pack for the default language {default!r}")
+        self._packs = packs
+        self._default = default
         self._zone = zone
 
-    def get_field(
-        self,
-        field_name: str,
-        args: Sequence[Any],  # noqa: ARG002 - fixed by string.Formatter
-        kwargs: Mapping[str, Any],
-    ) -> Any:
-        # Templates name result fields only; attribute access like {x.__class__} stays out.
-        if not field_name.isidentifier():
-            raise ValueError(f"template field {field_name!r} must be a plain name")
-        return kwargs[field_name], field_name
+    def not_understood(self, language: str) -> str:
+        return self._say(language, NOT_UNDERSTOOD)
 
-    def format_field(self, value: Any, format_spec: str) -> str:
-        if format_spec == "time":
-            # 24-hour for every language until replies get locale-aware formatting.
-            return datetime.fromisoformat(value).astimezone(self._zone).strftime("%H:%M")
-        return str(super().format_field(value, format_spec))
+    def outcome(self, outcome: Outcome, language: str) -> str:
+        match outcome:
+            case Succeeded(result=result):
+                try:
+                    reply = _reply_kind(result)
+                except ValidationError:
+                    log.exception("a result claims a reply kind it doesn't match")
+                    return self._say(language, FAILED)
+                if reply is None:
+                    return self._say(language, DONE)
+                return self._say(language, reply.kind, reply.model_dump(exclude={"kind"}))
+            case Failed():
+                return self._say(language, FAILED)
+
+    def _say(self, language: str, message: str, fields: Mapping[str, object] | None = None) -> str:
+        pack = language if language in self._packs.languages else self._default
+        args = {name: self._arg(value) for name, value in (fields or {}).items()}
+        return self._packs.say(pack, message, args)
+
+    def _arg(self, value: object) -> Arg:
+        match value:
+            case datetime():
+                return value.astimezone(self._zone)
+            case str() | int() | float() | Decimal():
+                return value
+            case _:
+                raise TypeError(f"a message can't say a {type(value).__name__}")
+
+
+def _reply_kind(result: JsonValue) -> Reply | None:
+    if not isinstance(result, dict) or not isinstance(kind := result.get("kind"), str):
+        return None
+    reply = KINDS.get(kind)
+    return None if reply is None else reply.model_validate(result)

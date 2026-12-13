@@ -10,7 +10,10 @@ log = logging.getLogger(__name__)
 
 
 class CommandRegistry:
-    """Runs commands by name. Every ending becomes an Outcome, so callers never see exceptions."""
+    """Runs commands by name. Every ending becomes an Outcome, so callers never see exceptions.
+
+    Failure messages are for the log: they're in the plugin developer's language.
+    """
 
     def __init__(self, commands: Iterable[Command]) -> None:
         self._commands: dict[str, Command] = {}
@@ -30,6 +33,7 @@ class CommandRegistry:
         try:
             result = await command.run(ctx, args)
         except CommandError as error:
+            log.info("command %s failed: %s: %s", name, error.code, error.message)
             return Failed(code=error.code, message=error.message)
         except Exception:
             log.exception("command %s crashed", name)
