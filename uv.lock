@@ -9,6 +9,7 @@ resolution-markers = [
 [manifest]
 members = [
     "poltergeist-hub",
+    "poltergeist-protocol",
     "poltergeist-sdk",
 ]
 
@@ -374,6 +375,11 @@ dependencies = [
 
 [package.metadata]
 requires-dist = [{ name = "poltergeist-sdk", editable = "packages/sdk" }]
+
+[[package]]
+name = "poltergeist-protocol"
+version = "0.1.0"
+source = { editable = "packages/protocol" }
 
 [[package]]
 name = "poltergeist-sdk"
