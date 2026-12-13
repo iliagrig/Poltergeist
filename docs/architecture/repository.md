@@ -12,7 +12,7 @@ poltergeist/
 │   ├── hub/                  # kernel: dialog, agent, jobs, state
 │   └── node/                 # audio, wake word, local devices
 ├── plugins/                  # everything swappable, one package each
-│   ├── skill/                # timers, weather, home, music
+│   ├── skill/                # clock, timers, weather, home, music
 │   ├── stt/                  # openai, faster-whisper
 │   ├── tts/                  # piper
 │   ├── llm/                  # anthropic, ollama
@@ -83,7 +83,7 @@ flowchart TD
 | Rule | Checked by |
 |---|---|
 | Dependency rules, layers | import-linter, contracts in `pyproject.toml` |
-| Naming, typed packages, license, relative links in docs, ADR numbering, index and updates | `tests/repo/` |
+| Naming, typed packages, license, import-linter coverage, relative links in docs, ADR numbering, index and updates | `tests/repo/` |
 | Style, types | ruff, mypy `--strict` |
 | `main` only through PRs with green CI, rebase merge | GitHub ruleset on `main` |
 | Docs updated in the same commit | `sync-docs` skill; a Claude Code hook rejects commits it hasn't approved |
