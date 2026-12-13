@@ -1,8 +1,15 @@
-from collections.abc import Collection, Sequence
+from collections.abc import AsyncIterable, AsyncIterator, Collection, Sequence
 
 import pytest
 
-from poltergeist_sdk import Embedder, LanguageDetector, Plugin
+from poltergeist_sdk import (
+    Embedder,
+    LanguageDetector,
+    Plugin,
+    SpeechToText,
+    TextToSpeech,
+    Transcript,
+)
 
 
 class Letters:
@@ -48,10 +55,39 @@ def test_a_plugin_provides_each_port_it_returns() -> None:
     assert plugin.providers.keys() == {Embedder, LanguageDetector}
 
 
+class Echo:
+    sample_rate = 24_000
+
+    async def transcribe(self, audio: AsyncIterable[bytes], among: Collection[str]) -> Transcript:
+        text = b"".join([chunk async for chunk in audio]).decode()
+        return Transcript(text, next(iter(among), None))
+
+    async def synthesize(self, text: str, language: str) -> AsyncIterator[bytes]:
+        for word in f"{language}: {text}".split():
+            yield word.encode()
+
+
 def test_the_hub_can_check_a_provider_against_its_port() -> None:
     assert isinstance(Letters(), Embedder)
     assert isinstance(Scripts(), LanguageDetector)
     assert not isinstance(Letters(), LanguageDetector)
+    assert isinstance(Echo(), SpeechToText)
+    assert isinstance(Echo(), TextToSpeech)
+    assert not isinstance(Letters(), TextToSpeech)
+
+
+def test_speech_ports_are_registered_like_any_port() -> None:
+    plugin = Plugin("echo")
+
+    @plugin.provider
+    def hears() -> SpeechToText:
+        return Echo()
+
+    @plugin.provider
+    def says() -> TextToSpeech:
+        return Echo()
+
+    assert plugin.providers.keys() == {SpeechToText, TextToSpeech}
 
 
 def no_annotation():  # type: ignore[no-untyped-def]

@@ -1,9 +1,9 @@
 """Provider ports: capabilities the hub takes from plugins, see docs/adr/0008."""
 
 import inspect
-from collections.abc import Callable, Collection, Sequence
+from collections.abc import AsyncIterable, AsyncIterator, Callable, Collection, Sequence
 from dataclasses import dataclass
-from typing import Protocol, runtime_checkable
+from typing import Final, Protocol, runtime_checkable
 
 from pydantic import BaseModel
 
@@ -34,7 +34,41 @@ class LanguageDetector(Protocol):
         ...
 
 
-PORTS: tuple[type, ...] = (Embedder, LanguageDetector)
+SAMPLE_RATE: Final = 16_000
+"""Of the audio speech to text takes: 16-bit mono PCM."""
+
+
+@dataclass(frozen=True)
+class Transcript:
+    text: str
+    language: str | None
+    """One of the languages asked for; None if unsure."""
+
+
+@runtime_checkable
+class SpeechToText(Protocol):
+    """Speech to text as it's recorded. See docs/architecture/voice.md."""
+
+    async def transcribe(self, audio: AsyncIterable[bytes], among: Collection[str]) -> Transcript:
+        """`audio` at `SAMPLE_RATE`; returns once it ends. Languages as the packs name them."""
+        ...
+
+
+@runtime_checkable
+class TextToSpeech(Protocol):
+    """Text to speech as it's synthesized. See docs/architecture/voice.md."""
+
+    @property
+    def sample_rate(self) -> int:
+        """Of the audio `synthesize` yields: 16-bit mono PCM."""
+        ...
+
+    def synthesize(self, text: str, language: str) -> AsyncIterator[bytes]:
+        """Audio of `text`, a chunk at a time; `language` as the packs name it."""
+        ...
+
+
+PORTS: tuple[type, ...] = (Embedder, LanguageDetector, SpeechToText, TextToSpeech)
 
 type Factory = Callable[..., object]
 
