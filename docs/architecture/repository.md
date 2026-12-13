@@ -16,6 +16,7 @@ poltergeist/
 │   ├── stt/                  # openai, faster-whisper
 │   ├── tts/                  # piper
 │   ├── llm/                  # anthropic, ollama
+│   ├── embedding/            # fastembed
 │   ├── wakeword/             # openwakeword
 │   ├── device/               # tuya
 │   ├── notify/               # phone push, messengers

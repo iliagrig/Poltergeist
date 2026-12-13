@@ -68,6 +68,7 @@ root_packages = [
     "poltergeist_sdk",
     "poltergeist_hub",
     "poltergeist_skill_clock",
+    "poltergeist_embedding_fastembed",
 ]
 
 [[tool.importlinter.contracts]]
@@ -91,6 +92,6 @@ layers = ["(bootstrap)", "(adapters)", "(application)", "(domain)"]
 [[tool.importlinter.contracts]]
 name = "plugins import only sdk"
 type = "forbidden"
-source_modules = ["poltergeist_skill_clock"]
+source_modules = ["poltergeist_skill_clock", "poltergeist_embedding_fastembed"]
 forbidden_modules = ["poltergeist_hub", "poltergeist_protocol"]
 allow_indirect_imports = true
