@@ -21,6 +21,10 @@ Layout, naming and dependency rules: [docs/architecture/repository.md](docs/arch
 
 Commit to `main` on your own, without asking, each time a logical change is done and `uv run poe check` passes. Push only when asked.
 
+1. Stage by path. Never `git add -A` or `git add .`.
+2. Run the `sync-docs` skill: it updates the docs for the staged change and approves it.
+3. Commit in a separate command. A hook rejects commits that `sync-docs` hasn't approved.
+
 ### Format
 
 [Conventional Commits](https://www.conventionalcommits.org): `<type>(<scope>): <summary>`
@@ -54,11 +58,10 @@ we know they were.
 One commit, one logical change.
 
 - If the summary needs "and" to join two changes, make two commits.
-- Tests go in the same commit as the code they cover.
+- Tests and doc updates go in the same commit as the change they cover.
 - Refactoring and behavior changes go in separate commits, refactoring first.
 - Every commit passes `uv run poe check`, so any commit can be checked out or bisected.
 - A lockfile change goes with the `pyproject.toml` change that caused it.
-- Stage by path. Never `git add -A` or `git add .`.
 
 ## Writing
 

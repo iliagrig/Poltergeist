@@ -31,7 +31,8 @@ poltergeist/
 │   ├── intents/              # phrase → expected tool call
 │   └── stt/                  # recordings + transcripts → provider comparison
 ├── tests/                    # cross-package: repo conventions, end-to-end
-└── .github/                  # CI
+├── .github/                  # CI
+└── .claude/                  # Claude Code skills and hooks
 ```
 
 ### Inside an app (`hub`, `node`)
@@ -82,5 +83,6 @@ flowchart TD
 | Dependency rules, layers | import-linter, contracts in `pyproject.toml` |
 | Naming, typed packages, license, relative links in docs | `tests/repo/` |
 | Style, types | ruff, mypy `--strict` |
+| Docs updated in the same commit | `sync-docs` skill; a Claude Code hook rejects commits it hasn't approved |
 
 A new package adds its contracts in the same change. All checks: `uv run poe check`.
