@@ -15,7 +15,7 @@ EN_TIME = r"\d{1,2}:\d\d\N{NARROW NO-BREAK SPACE}[AP]M"
 def polter(
     home: Path, *args: str, phrases: list[str] | None = None, check: bool = True
 ) -> subprocess.CompletedProcess[str]:
-    """Runs in `home`, so the user's config file and .env stay out."""
+    """Runs in `home` without API keys, so the user's config file, .env and keys stay out."""
     return subprocess.run(
         [POLTER, *args],
         input="\n\n".join(phrases or []) + "\n",
@@ -24,7 +24,8 @@ def polter(
         check=check,
         timeout=120,  # the first run downloads the model
         cwd=home,
-        env=os.environ | {"XDG_CONFIG_HOME": str(home)},
+        env={name: value for name, value in os.environ.items() if not name.endswith("_API_KEY")}
+        | {"XDG_CONFIG_HOME": str(home)},
     )
 
 
@@ -38,7 +39,16 @@ def test_polter_answers_each_line_in_its_language(tmp_path: Path) -> None:
     }
     chat = polter(tmp_path, "chat", phrases=list(phrases))
     assert re.fullmatch("\n".join(phrases.values()) + "\n", chat.stdout)
-    assert chat.stderr == ""
+    assert all(line.startswith("polter: warning: ") for line in chat.stderr.splitlines())
+
+
+def test_without_a_key_polter_chats_and_warns(tmp_path: Path) -> None:
+    chat = polter(tmp_path, "chat", phrases=["what's the time now"])
+    assert re.fullmatch(rf"It's {EN_TIME}\.\n", chat.stdout)
+    assert (
+        "polter: warning: gladia is off: set GLADIA_API_KEY in the environment or .env\n"
+        in chat.stderr
+    )
 
 
 def test_without_detection_the_file_sets_the_language(tmp_path: Path) -> None:

@@ -13,7 +13,7 @@ poltergeist/
 │   └── node/                 # audio, wake word, local devices
 ├── plugins/                  # everything swappable, one package each
 │   ├── skill/                # clock, timers, weather, home, music
-│   ├── stt/                  # openai, faster-whisper
+│   ├── stt/                  # gladia, faster-whisper
 │   ├── tts/                  # piper
 │   ├── llm/                  # anthropic, ollama
 │   ├── embedding/            # fastembed
