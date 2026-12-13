@@ -1,0 +1,98 @@
+# CLAUDE.md
+
+**Poltergeist** is a self-hosted voice assistant platform (a smart speaker). One hub, nodes in rooms, everything else is a plugin.
+
+| Name | Used for |
+|---|---|
+| Poltergeist | The project, the repo, the packages |
+| Polter | The assistant: its voice, its wake word, how users address it |
+
+## Repository
+
+Layout, naming and dependency rules: [docs/architecture/repository.md](docs/architecture/repository.md).
+
+| Command | Does |
+|---|---|
+| `uv sync` | Install all packages and tools |
+| `uv run poe check` | Everything CI runs: style, types, dependency rules, tests |
+| `uv run poe fmt` | Format and autofix |
+
+## Commits
+
+Commit to `main` on your own, without asking, each time a logical change is done and `uv run poe check` passes. Push only when asked.
+
+### Format
+
+[Conventional Commits](https://www.conventionalcommits.org): `<type>(<scope>): <summary>`
+
+```
+feat(skill-timers): announce elapsed timers on the node that set them
+
+The user may have left the room, but that node is the only place
+we know they were.
+```
+
+| Type | For |
+|---|---|
+| `feat` | New behavior for users or plugin authors |
+| `fix` | Bug fix |
+| `refactor` | Code change, same behavior |
+| `perf` | Faster or lighter, same behavior |
+| `test` | Tests only |
+| `docs` | Docs, ADRs, comments only |
+| `build` | Packaging, dependencies, workspace |
+| `ci` | CI workflows |
+| `chore` | Anything else |
+
+- **Scope**: the package or plugin, e.g. `sdk`, `protocol`, `hub`, `node`, `skill-timers`, `device-tuya`. Omit it when the change spans several.
+- **Summary**: imperative, lowercase, no period, at most 72 characters including the prefix.
+- **Body**: only when the *why* isn't obvious. Wrap at 72.
+- **Breaking change** in `sdk` or `protocol`: `feat(sdk)!: …` plus a `BREAKING CHANGE:` footer.
+
+### Size
+
+One commit, one logical change.
+
+- If the summary needs "and" to join two changes, make two commits.
+- Tests go in the same commit as the code they cover.
+- Refactoring and behavior changes go in separate commits, refactoring first.
+- Every commit passes `uv run poe check`, so any commit can be checked out or bisected.
+- A lockfile change goes with the `pyproject.toml` change that caused it.
+- Stage by path. Never `git add -A` or `git add .`.
+
+## Writing
+
+**Maximum meaning, minimum words.** Nobody reads walls of text. Show instead of telling. Cut whatever the reader won't miss.
+
+This applies to everything that isn't code: docs, README, ADRs, docstrings, comments, commit messages, PR descriptions, and your chat replies.
+
+### Use the most visual form that fits
+
+| Content | Form |
+|---|---|
+| Architecture, flows, dependencies | Mermaid `flowchart` |
+| Interactions over time | Mermaid `sequenceDiagram` |
+| States and transitions | Mermaid `stateDiagram-v2` |
+| Comparisons, options, mappings | Table |
+| Steps, facts, rules | List |
+| Config or API usage | Code snippet |
+| Reasoning that fits none of the above | Prose, at most 3 sentences per paragraph |
+
+### Rules
+
+- **Shortest form that keeps the meaning.** If a word, sentence or section can go without losing meaning, delete it.
+- **Point first.** Lead with the answer or conclusion, then the details.
+- **No filler.** No intros ("This document describes…"), recaps, restated headings, obvious caveats or hype words.
+- **One fact, one place.** Link to a fact instead of repeating it.
+- **Comments say *why*, never *what*.** If code needs a *what*, improve the names instead.
+- **Keep diagrams small.** One idea per diagram, about 12 nodes at most. Split a diagram rather than grow it. Every diagram must render on GitHub.
+
+### Before finishing any text
+
+1. What can I delete without losing meaning? Delete it.
+2. Which paragraph should be a list, table or diagram? Convert it.
+3. Can a reader get the point in 30 seconds?
+
+## Language
+
+All repository content is in English.
