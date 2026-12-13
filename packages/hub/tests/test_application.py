@@ -1,6 +1,6 @@
 import asyncio
 import logging
-from collections.abc import Mapping
+from collections.abc import Collection, Mapping
 from datetime import UTC, datetime
 from zoneinfo import ZoneInfo
 
@@ -72,16 +72,37 @@ class Commands:
 class Packs:
     """Says which message and values it got, so tests see the hub's choice, not a wording."""
 
-    languages = frozenset({"en", "ru"})
+    def __init__(self, *languages: str) -> None:
+        self.languages = frozenset(languages or ("en", "ru"))
 
     def say(self, language: str, message: str, args: Mapping[str, Arg]) -> str:
         values = (f"{k}={v.isoformat() if isinstance(v, datetime) else v}" for k, v in args.items())
         return " ".join([language, message, *values])
 
 
-def answer(text: str, language: str = "en") -> str:
-    replies = Replies(Packs(), default="en", zone=VIENNA)
-    assistant = Assistant(Commands(), CommandRegistry(clock().commands.values()), replies)
+class Detector:
+    """Answers `language` and remembers what it was asked."""
+
+    def __init__(self, language: str | None) -> None:
+        self.language = language
+        self.asked: list[tuple[str, frozenset[str]]] = []
+
+    async def detect(self, text: str, among: Collection[str]) -> str | None:
+        self.asked.append((text, frozenset(among)))
+        if self.language == "crash":
+            raise RuntimeError("bug")
+        return self.language
+
+
+def answer(
+    text: str,
+    language: str | None = "en",
+    detector: Detector | None = None,
+    packs: Packs | None = None,
+) -> str:
+    replies = Replies(packs or Packs(), default="en", zone=VIENNA)
+    commands = CommandRegistry(clock().commands.values())
+    assistant = Assistant(Commands(), commands, replies, detector)
     return asyncio.run(assistant.answer(text, language=language, actor=ANN))
 
 
@@ -106,6 +127,36 @@ def test_the_turns_language_picks_the_pack() -> None:
 
 def test_a_language_without_a_pack_gets_the_default() -> None:
     assert answer("tick", language="de") == "en done"
+
+
+def test_text_gets_its_language_detected_among_the_packs() -> None:
+    detector = Detector("ru")
+    assert answer("tick", language=None, detector=detector) == "ru done"
+    assert detector.asked == [("tick", frozenset({"en", "ru"}))]
+
+
+def test_the_inputs_language_wins_over_detection() -> None:
+    detector = Detector("ru")
+    assert answer("tick", language="en", detector=detector) == "en done"
+    assert not detector.asked
+
+
+@pytest.mark.parametrize(
+    ("detector", "packs"),
+    [(None, None), (Detector(None), None), (Detector("ru"), Packs("en"))],
+    ids=["no detector", "unsure", "one pack"],
+)
+def test_otherwise_the_turn_gets_the_default(
+    detector: Detector | None, packs: Packs | None
+) -> None:
+    assert answer("tick", language=None, detector=detector, packs=packs) == "en done"
+
+
+def test_a_failed_detection_is_logged_and_the_default_used(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    assert answer("tick", language=None, detector=Detector("crash")) == "en done"
+    assert "language detection failed" in caplog.text
 
 
 def test_the_default_language_needs_a_pack() -> None:

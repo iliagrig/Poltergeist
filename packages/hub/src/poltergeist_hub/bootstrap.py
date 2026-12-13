@@ -16,8 +16,10 @@ from poltergeist_hub.adapters.plugins import (
     ENTRY_POINT_GROUP,
     StartupError,
     choose_embedder,
+    choose_provider,
     load_plugins,
     start_embedder,
+    start_language_detector,
 )
 from poltergeist_hub.application.assistant import Assistant
 from poltergeist_hub.application.commands import CommandRegistry
@@ -25,7 +27,7 @@ from poltergeist_hub.application.config import Config, ConfigError, json_schema,
 from poltergeist_hub.application.intents import SemanticMatcher
 from poltergeist_hub.application.replies import Replies
 from poltergeist_protocol import Actor
-from poltergeist_sdk import Plugin
+from poltergeist_sdk import LanguageDetector, Plugin
 
 PACKS = files("poltergeist_hub") / "language"
 
@@ -39,7 +41,7 @@ async def build_assistant(plugins: Sequence[Plugin], config: Config) -> Assistan
     )
     replies = Replies(FluentPacks(PACKS), default=config.hub.language, zone=config.hub.zone)
     matcher = await SemanticMatcher.create(start_embedder(plugins, config), commands.specs)
-    return Assistant(matcher, commands, replies)
+    return Assistant(matcher, commands, replies, start_language_detector(plugins, config))
 
 
 def read_config(plugins: Sequence[Plugin], path: Path | None) -> Config:
@@ -59,9 +61,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         "--config", type=Path, help=f"default: {shown(default_path())}, if it exists"
     )
     commands = parser.add_subparsers(dest="command", required=True)
-    talk = commands.add_parser("chat", help="type phrases, read answers; Ctrl-D to quit")
-    # Until text gets a language detector, the user may say which language they type in.
-    talk.add_argument("--language", help="e.g. ru; default: hub.language")
+    commands.add_parser("chat", help="type phrases, read answers; Ctrl-D to quit")
     config = commands.add_parser("config", help="check the config or print its JSON Schema")
     actions = config.add_subparsers(dest="action", required=True)
     actions.add_parser("check", help="find every problem in the config and exit")
@@ -75,9 +75,10 @@ def main(argv: Sequence[str] | None = None) -> int:
         settings = read_config(plugins, args.config)
         if args.command == "config":
             choose_embedder(plugins, settings)
+            choose_provider(plugins, settings, LanguageDetector)
             sys.stdout.write("config: ok\n")
             return 0
-        asyncio.run(_chat(plugins, settings, args.language or settings.hub.language))
+        asyncio.run(_chat(plugins, settings))
     except (ConfigError, StartupError) as error:
         sys.stderr.write(f"polter: {error}\n")
         return 1
@@ -86,5 +87,5 @@ def main(argv: Sequence[str] | None = None) -> int:
     return 0
 
 
-async def _chat(plugins: Sequence[Plugin], config: Config, language: str) -> None:
-    await chat(await build_assistant(plugins, config), language=language, actor=Actor(node="cli"))
+async def _chat(plugins: Sequence[Plugin], config: Config) -> None:
+    await chat(await build_assistant(plugins, config), actor=Actor(node="cli"))

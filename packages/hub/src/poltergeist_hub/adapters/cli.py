@@ -7,11 +7,11 @@ from poltergeist_hub.application.assistant import Assistant
 from poltergeist_protocol import Actor
 
 
-async def chat(assistant: Assistant, *, language: str, actor: Actor) -> None:
+async def chat(assistant: Assistant, *, actor: Actor) -> None:
     """Reads phrases from stdin until EOF and writes Polter's answers to stdout."""
     async for line in _lines(prompt="> " if sys.stdin.isatty() else ""):
         if line.strip():
-            sys.stdout.write(await assistant.answer(line, language=language, actor=actor) + "\n")
+            sys.stdout.write(await assistant.answer(line, actor=actor) + "\n")
 
 
 async def _lines(prompt: str) -> AsyncIterator[str]:

@@ -34,7 +34,7 @@ class LanguagePacks(Protocol):
 class Replies:
     """Puts outcomes into words in the turn's language. See docs/architecture/dialog.md.
 
-    A language without a pack falls back to the default.
+    A language without a pack, or none, falls back to the default.
     `zone=None` means the system's zone at the moment of the reply, so DST is right.
     """
 
@@ -45,10 +45,15 @@ class Replies:
         self._default = default
         self._zone = zone
 
-    def not_understood(self, language: str) -> str:
+    @property
+    def languages(self) -> frozenset[str]:
+        """Those with a pack."""
+        return self._packs.languages
+
+    def not_understood(self, language: str | None) -> str:
         return self._say(language, NOT_UNDERSTOOD)
 
-    def outcome(self, outcome: Outcome, language: str) -> str:
+    def outcome(self, outcome: Outcome, language: str | None) -> str:
         match outcome:
             case Succeeded(result=result):
                 try:
@@ -62,7 +67,9 @@ class Replies:
             case Failed():
                 return self._say(language, FAILED)
 
-    def _say(self, language: str, message: str, fields: Mapping[str, object] | None = None) -> str:
+    def _say(
+        self, language: str | None, message: str, fields: Mapping[str, object] | None = None
+    ) -> str:
         pack = language if language in self._packs.languages else self._default
         args = {name: self._arg(value) for name, value in (fields or {}).items()}
         return self._packs.say(pack, message, args)

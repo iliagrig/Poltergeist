@@ -63,14 +63,13 @@ The file has one table per part:
 |---|---|
 | `version` | The schema version, 1 |
 | `[hub]` | `language`, `timezone` |
-| `[providers]` | Providers per port in order of preference, e.g. `embedder = ["fastembed"]` ([0008](../adr/0008-providers-with-fallbacks.md)) |
+| `[providers]` | Providers per port in order of preference, e.g. `embedder = ["fastembed"]`, `language_detector = ["lingua"]` ([0008](../adr/0008-providers-with-fallbacks.md)) |
 | `[plugins.<name>]` | That plugin's settings, plus `enabled = false` to turn it off |
 
 The CLI:
 
 ```sh
 polter --config path/to/config.toml chat
-polter chat --language en      # overrides hub.language until turns detect it
 polter config check            # validate and exit
 polter config schema > schema.json
 ```

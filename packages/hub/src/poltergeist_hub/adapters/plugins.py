@@ -2,7 +2,7 @@ from collections.abc import Iterable, Sequence
 from typing import Protocol
 
 from poltergeist_hub.application.config import Config, port_key
-from poltergeist_sdk import Embedder, Plugin
+from poltergeist_sdk import Embedder, LanguageDetector, Plugin
 from poltergeist_sdk.providers import Provider
 
 ENTRY_POINT_GROUP = "poltergeist.plugins"
@@ -68,6 +68,15 @@ def start_embedder(plugins: Sequence[Plugin], config: Config) -> Embedder:
     if isinstance(embedder := _create(chosen, config), Embedder):
         return embedder
     raise StartupError(f"embedder {chosen[0]} doesn't implement Embedder")
+
+
+def start_language_detector(plugins: Sequence[Plugin], config: Config) -> LanguageDetector | None:
+    """The chosen detector; without one, every text turn is in `hub.language`."""
+    if (chosen := choose_provider(plugins, config, LanguageDetector)) is None:
+        return None
+    if isinstance(detector := _create(chosen, config), LanguageDetector):
+        return detector
+    raise StartupError(f"language detector {chosen[0]} doesn't implement LanguageDetector")
 
 
 def _create(chosen: Chosen, config: Config) -> object:

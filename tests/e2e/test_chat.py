@@ -8,8 +8,6 @@ from datetime import datetime
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
-import pytest
-
 POLTER = Path(sys.executable).parent / "polter"
 EN_TIME = r"\d{1,2}:\d\d\N{NARROW NO-BREAK SPACE}[AP]M"
 
@@ -30,33 +28,26 @@ def polter(
     )
 
 
-@pytest.mark.parametrize(
-    ("options", "phrases", "replies"),
-    [
-        (
-            [],
-            ["what's the time now", "make me a sandwich"],
-            [rf"It's {EN_TIME}\.", r"I don't understand\."],
-        ),
-        (
-            ["--language", "ru"],
-            ["подскажи, который час", "таймер на час"],
-            [r"Сейчас \d\d:\d\d\.", r"Не понимаю\."],  # noqa: RUF001 - Russian
-        ),
-    ],
-)
-def test_polter_chat_answers_each_line(
-    tmp_path: Path, options: list[str], phrases: list[str], replies: list[str]
-) -> None:
-    chat = polter(tmp_path, "chat", *options, phrases=phrases)
-    assert re.fullmatch("\n".join(replies) + "\n", chat.stdout)
+def test_polter_answers_each_line_in_its_language(tmp_path: Path) -> None:
+    phrases = {
+        "what's the time now": rf"It's {EN_TIME}\.",
+        "make me a sandwich": r"I don't understand\.",
+        "подскажи, который час": r"Сейчас \d\d:\d\d\.",
+        "таймер на час": r"Не понимаю\.",  # noqa: RUF001 - Russian
+        "включи Imagine Dragons": r"Не понимаю\.",  # noqa: RUF001 - Russian
+    }
+    chat = polter(tmp_path, "chat", phrases=list(phrases))
+    assert re.fullmatch("\n".join(phrases.values()) + "\n", chat.stdout)
     assert chat.stderr == ""
 
 
-def test_the_file_sets_language_and_time_zone(tmp_path: Path) -> None:
+def test_without_detection_the_file_sets_the_language(tmp_path: Path) -> None:
     zone = ZoneInfo("Pacific/Kiritimati")  # UTC+14: unlikely to be the machine's zone
     config = tmp_path / "config.toml"
-    config.write_text('[hub]\nlanguage = "ru"\ntimezone = "Pacific/Kiritimati"\n')
+    config.write_text(
+        '[hub]\nlanguage = "ru"\ntimezone = "Pacific/Kiritimati"\n'
+        "[plugins.lingua]\nenabled = false\n"
+    )
     before = datetime.now(zone)
     chat = polter(tmp_path, "--config", str(config), "chat", phrases=["what's the time now"])
     after = datetime.now(zone)
