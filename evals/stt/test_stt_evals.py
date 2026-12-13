@@ -47,7 +47,7 @@ FLEURS = {"en": "en_us", "ru": "ru_ru"}
 REVISION = "70bb2e84b976b7e960aa89f1c648e09c59f894dd"
 COUNT = 20
 """Clips per language: a sample, not the whole test set of 650-780."""
-WER_LIMIT = 0.15
+WER_LIMIT = 0.10
 PAUSES = (0.3, 0.5, 0.8)
 CHUNK = SAMPLE_RATE // 10 * 2
 """0.1 s of 16-bit audio, as the mic sends it."""

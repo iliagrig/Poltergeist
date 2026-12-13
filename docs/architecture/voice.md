@@ -103,7 +103,7 @@ vad silero ru: phrases cut by a 0.3 / 0.5 / 0.8 s pause: 7 / 2 / 0 of 15; 5 over
 
 | Measure | How | Fails when |
 |---|---|---|
-| Words: WER per language | Word edit distance to FLEURS' transcription; both lowercased, without punctuation, ё as е | Over 15%: a broken provider or setting. Digits against spelled-out numbers count as errors |
+| Words: WER per language | Word edit distance to FLEURS' transcription; both lowercased, without punctuation, ё as е | Over 10%: a broken provider or setting, as [naming `solaria-1`](#decisions) was. Digits against spelled-out numbers count as errors |
 | Language | The turn's, as Polter picks it from the transcript, against the clip's | Any is wrong: Polter would answer in it |
 | Latency: text after the audio ends | The last 2 s paced like a mic, the rest as fast as the provider takes it: the same latency as fully paced, in a fifth of the time | Never: the network varies |
 | VAD: phrases cut short | `until_pause` at each pause; cut if speech follows its end. Clips over 15 s are left out: the limit would end them, not a pause | Never: read sentences pause more than commands do |
