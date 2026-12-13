@@ -400,6 +400,16 @@ requires-dist = [{ name = "pydantic", specifier = ">=2.14.4" }]
 name = "poltergeist-sdk"
 version = "0.1.0"
 source = { editable = "packages/sdk" }
+dependencies = [
+    { name = "poltergeist-protocol" },
+    { name = "pydantic" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "poltergeist-protocol", editable = "packages/protocol" },
+    { name = "pydantic", specifier = ">=2.14.4" },
+]
 
 [[package]]
 name = "pydantic"
