@@ -18,6 +18,7 @@ poltergeist/
 │   ├── llm/                  # anthropic, ollama
 │   ├── wakeword/             # openwakeword
 │   ├── device/               # tuya
+│   ├── notify/               # phone push, messengers
 │   └── media/                # mpv
 ├── deploy/
 │   ├── docker/               # hub and node images, amd64 + arm64
