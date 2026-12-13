@@ -55,7 +55,7 @@ From the end of the phrase to the first sound, measured on a Mac over home Wi-Fi
 | Stage | Takes |
 |---|---|
 | End of the phrase | The user's Enter |
-| Final text after the audio ends: Gladia | 0.17–0.22 s |
+| Final text after the audio ends: Gladia | 0.17–0.24 s |
 | Intents and reply | ~2 ms |
 | First audio: ElevenLabs Flash v2.5 | 0.16–0.21 s; 0.3–0.8 s on a new connection |
 | Speaker | Built-in: none to speak of; Bluetooth: +0.1–0.3 s |
