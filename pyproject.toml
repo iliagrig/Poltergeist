@@ -55,7 +55,7 @@ known-first-party = ["poltergeist_*"]
 
 [tool.mypy]
 strict = true
-files = ["packages", "tests"]
+files = ["packages", "plugins", "tests"]
 
 [tool.pytest]
 strict = true
@@ -63,7 +63,12 @@ addopts = ["--import-mode=importlib"]
 
 # One contract per rule in docs/architecture/repository.md#dependency-rules
 [tool.importlinter]
-root_packages = ["poltergeist_protocol", "poltergeist_sdk", "poltergeist_hub"]
+root_packages = [
+    "poltergeist_protocol",
+    "poltergeist_sdk",
+    "poltergeist_hub",
+    "poltergeist_skill_clock",
+]
 
 [[tool.importlinter.contracts]]
 name = "protocol imports nothing from the project"
@@ -82,3 +87,10 @@ name = "hub layers import only downward"
 type = "layers"
 containers = ["poltergeist_hub"]
 layers = ["(bootstrap)", "(adapters)", "(application)", "(domain)"]
+
+[[tool.importlinter.contracts]]
+name = "plugins import only sdk"
+type = "forbidden"
+source_modules = ["poltergeist_skill_clock"]
+forbidden_modules = ["poltergeist_hub", "poltergeist_protocol"]
+allow_indirect_imports = true

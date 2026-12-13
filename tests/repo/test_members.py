@@ -49,3 +49,10 @@ def test_license_follows_adr_0011(member: Path) -> None:
         assert "Apache License" in (member / "LICENSE").read_text()
     else:
         assert meta["license"] == "AGPL-3.0-only"
+
+
+@each_member
+def test_import_linter_covers_member(member: Path) -> None:
+    """A new package adds its contracts in the same change: docs/architecture/repository.md."""
+    linter = tomllib.loads((ROOT / "pyproject.toml").read_text())["tool"]["importlinter"]
+    assert distribution_name(member).replace("-", "_") in linter["root_packages"]
