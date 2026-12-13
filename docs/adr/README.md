@@ -26,6 +26,5 @@
 | Typo, link, wording | Edit in place |
 | Refinement, same decision | Add `- YYYY-MM-DD: …` under `## Updates` at the end |
 | A different decision | Write a new record; set the old one's status to `Superseded by` with a link to it |
-| [0012](0012-intents-by-meaning-agent-fallback.md) | Intents: match by meaning, fall back to the agent | Accepted |
 
 It's a refinement if someone who followed the old text still did the right thing.
