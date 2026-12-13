@@ -1,6 +1,6 @@
 # Overview
 
-Nodes in rooms hear and speak, one hub understands and acts, plugins do everything specific. This is the target; today a text chat runs, matching phrases by meaning.
+Nodes in rooms hear and speak, one hub understands and acts, plugins do everything specific. This is the target; today one computer answers typed or spoken phrases, matching them by meaning.
 
 ## Context
 

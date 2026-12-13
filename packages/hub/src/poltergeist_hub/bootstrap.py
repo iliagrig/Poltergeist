@@ -9,7 +9,7 @@ from importlib.metadata import entry_points
 from importlib.resources import files
 from pathlib import Path
 
-from poltergeist_hub.adapters.cli import chat
+from poltergeist_hub.adapters.cli import chat, voice
 from poltergeist_hub.adapters.config_file import default_path, read_env, read_file, shown
 from poltergeist_hub.adapters.fluent_packs import FluentPacks
 from poltergeist_hub.adapters.plugins import (
@@ -20,14 +20,17 @@ from poltergeist_hub.adapters.plugins import (
     load_plugins,
     start_embedder,
     start_language_detector,
+    start_speech_to_text,
+    start_text_to_speech,
 )
 from poltergeist_hub.application.assistant import Assistant
 from poltergeist_hub.application.commands import CommandRegistry
 from poltergeist_hub.application.config import Config, ConfigError, json_schema, load
 from poltergeist_hub.application.intents import SemanticMatcher
 from poltergeist_hub.application.replies import Replies
+from poltergeist_hub.application.voice import Voice
 from poltergeist_protocol import Actor
-from poltergeist_sdk import LanguageDetector, Plugin
+from poltergeist_sdk import LanguageDetector, Plugin, SpeechToText, TextToSpeech
 
 PACKS = files("poltergeist_hub") / "language"
 
@@ -62,6 +65,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     )
     commands = parser.add_subparsers(dest="command", required=True)
     commands.add_parser("chat", help="type phrases, read answers; Ctrl-D to quit")
+    commands.add_parser("voice", help="Enter, speak, Enter: Polter answers aloud; Ctrl-D to quit")
     config = commands.add_parser("config", help="check the config or print its JSON Schema")
     actions = config.add_subparsers(dest="action", required=True)
     actions.add_parser("check", help="find every problem in the config and exit")
@@ -75,11 +79,14 @@ def main(argv: Sequence[str] | None = None) -> int:
         settings = read_config(plugins, args.config)
         if args.command == "config":
             choose_embedder(plugins, settings)
-            choose_provider(plugins, settings, LanguageDetector)
+            for port in (LanguageDetector, SpeechToText, TextToSpeech):
+                choose_provider(plugins, settings, port)
             _warn(settings)
             sys.stdout.write("config: ok\n")
             return 0
-        asyncio.run(_chat(plugins, settings))
+        asyncio.run(
+            _voice(plugins, settings) if args.command == "voice" else _chat(plugins, settings)
+        )
     except (ConfigError, StartupError) as error:
         sys.stderr.write(f"polter: {error}\n")
         return 1
@@ -92,6 +99,17 @@ async def _chat(plugins: Sequence[Plugin], config: Config) -> None:
     assistant = await build_assistant(plugins, config)
     _warn(config)
     await chat(assistant, actor=Actor(node="cli"))
+
+
+async def _voice(plugins: Sequence[Plugin], config: Config) -> None:
+    stt = start_speech_to_text(plugins, config)
+    tts = start_text_to_speech(plugins, config)
+    from poltergeist_hub.adapters import audio  # noqa: PLC0415 - PortAudio loads only for voice
+
+    assistant = await build_assistant(plugins, config)
+    _warn(config)
+    turns = Voice(assistant, stt, tts, audio.Speaker())
+    await voice(turns, audio.Recording, actor=Actor(node="cli"))
 
 
 def _warn(config: Config) -> None:

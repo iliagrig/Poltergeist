@@ -58,6 +58,10 @@ known-first-party = ["poltergeist_*"]
 strict = true
 files = ["packages", "plugins", "tests", "evals"]
 
+[[tool.mypy.overrides]]
+module = ["sounddevice"]  # no types; only the hub's audio adapter uses it
+ignore_missing_imports = true
+
 [tool.pytest]
 strict = true
 addopts = ["--import-mode=importlib"]

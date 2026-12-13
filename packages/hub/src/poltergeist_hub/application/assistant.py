@@ -37,6 +37,11 @@ class Assistant:
         self._replies = replies
         self._detector = detector
 
+    @property
+    def languages(self) -> frozenset[str]:
+        """Those it answers in: the ones with a language pack."""
+        return self._replies.languages
+
     async def answer(self, text: str, *, actor: Actor, language: str | None = None) -> Answer:
         """`language` is the input's, such as STT's; without it, the text's is detected."""
         language = self._replies.pack_for(language or await self._detect(text))
