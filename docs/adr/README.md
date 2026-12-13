@@ -16,6 +16,14 @@
 
 ## Rules
 
-1. Copy [template.md](template.md) to `NNNN-topic.md` with the next number and add it to the table.
-2. An accepted record is never edited. To change a decision, write a new record and set the old one's status to `Superseded by` with a link to the new one.
-3. A decision is worth a record if reverting it would touch many packages or plugins.
+1. A decision is worth a record if reverting it would touch many packages or plugins.
+2. Copy [template.md](template.md) to `NNNN-topic.md` with the next number and add it to the table.
+3. Change an accepted record only like this:
+
+| Change | How |
+|---|---|
+| Typo, link, wording | Edit in place |
+| Refinement, same decision | Add `- YYYY-MM-DD: …` under `## Updates` at the end |
+| A different decision | Write a new record; set the old one's status to `Superseded by` with a link to it |
+
+It's a refinement if someone who followed the old text still did the right thing.
