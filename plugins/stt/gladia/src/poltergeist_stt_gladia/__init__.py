@@ -17,7 +17,7 @@ API = "https://api.gladia.io/v2/live"
 
 class GladiaConfig(BaseModel):
     api_key: SecretStr = secret("GLADIA_API_KEY")
-    model: str = Field(default="solaria-1", description="Gladia's live model")
+    model: str | None = Field(default=None, description="Gladia's live model; unset: its default")
 
 
 plugin = Plugin("gladia", config=GladiaConfig)
@@ -74,7 +74,9 @@ class Gladia:
             API,
             headers={"x-gladia-key": self._config.api_key.get_secret_value()},
             json={
-                "model": self._config.model,
+                # Naming solaria-1, the documented default, hears worse than naming none:
+                # evals/stt, Russian WER 13% against 6%, with made-up endings.
+                **({"model": self._config.model} if self._config.model else {}),
                 "encoding": "wav/pcm",
                 "sample_rate": SAMPLE_RATE,
                 "bit_depth": 16,

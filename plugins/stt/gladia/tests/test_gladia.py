@@ -64,7 +64,10 @@ type Opener = Callable[[httpx.Request], Coroutine[None, None, httpx.Response]]
 
 
 def timed(
-    gladia: FakeGladia, recording: AsyncIterator[bytes], opener: Opener | None = None
+    gladia: FakeGladia,
+    recording: AsyncIterator[bytes],
+    opener: Opener | None = None,
+    config: GladiaConfig = CONFIG,
 ) -> tuple[Transcript, float]:
     """The transcript, and how long it took."""
 
@@ -74,7 +77,7 @@ def timed(
             httpx.AsyncClient(transport=httpx.MockTransport(opener or gladia.open)) as http,
         ):
             gladia.url = f"ws://127.0.0.1:{server.sockets[0].getsockname()[1]}"
-            gladia_stt = Gladia(CONFIG, http)
+            gladia_stt = Gladia(config, http)
             start = time.monotonic()
             try:
                 transcript = await gladia_stt.transcribe(recording, AMONG)
@@ -110,6 +113,15 @@ def test_audio_goes_as_recorded_then_the_phrase_ends() -> None:
     [session] = gladia.sessions
     assert session["sample_rate"] == 16_000
     assert session["language_config"] == {"languages": ["en", "ru"], "code_switching": False}
+    assert "model" not in session, "Gladia's default hears better than solaria-1 named"
+
+
+def test_a_model_set_in_the_config_is_asked_for() -> None:
+    gladia = FakeGladia([END])
+    config = CONFIG.model_copy(update={"model": "solaria-1"})
+    timed(gladia, audio([b"a"]), config=config)
+    [session] = gladia.sessions
+    assert session["model"] == "solaria-1"
 
 
 def test_the_transcript_doesnt_wait_for_the_session_to_close() -> None:
