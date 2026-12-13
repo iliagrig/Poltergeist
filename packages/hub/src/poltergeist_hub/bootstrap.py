@@ -30,10 +30,12 @@ def build_assistant() -> Assistant:
 def main(argv: Sequence[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="polter", description="Talk to Polter.")
     commands = parser.add_subparsers(dest="command", required=True)
-    commands.add_parser("chat", help="type phrases, read answers; Ctrl-D to quit")
-    parser.parse_args(argv)
+    talk = commands.add_parser("chat", help="type phrases, read answers; Ctrl-D to quit")
+    # Until text gets a language detector, the user says which language they type in.
+    talk.add_argument("--language", default=DEFAULT_LANGUAGE, help="e.g. ru; default: %(default)s")
+    args = parser.parse_args(argv)
     try:
-        asyncio.run(chat(build_assistant(), language=DEFAULT_LANGUAGE, actor=Actor(node="cli")))
+        asyncio.run(chat(build_assistant(), language=args.language, actor=Actor(node="cli")))
     except KeyboardInterrupt:
         return 130
     return 0
