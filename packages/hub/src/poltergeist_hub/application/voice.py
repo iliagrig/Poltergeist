@@ -1,6 +1,7 @@
 """A voice turn: hear a phrase, answer it, say the answer. See docs/architecture/voice.md."""
 
-from collections.abc import AsyncIterable, AsyncIterator
+from collections.abc import AsyncIterable, AsyncIterator, Iterator
+from contextlib import contextmanager
 from typing import Protocol
 
 from poltergeist_hub.application.assistant import Answer, Assistant
@@ -38,10 +39,8 @@ class Voice:
     async def hear(self, audio: AsyncIterable[bytes]) -> Transcript:
         """The phrase in `audio`, in one of the languages Polter answers in."""
         recording = _Recording(audio)
-        try:
+        with _stage("speech to text"):
             transcript = await self._stt.transcribe(recording, self._assistant.languages)
-        except Exception as error:
-            raise VoiceError(f"speech to text failed: {error}") from error
         if recording.silent:
             raise SilentMicrophoneError("the microphone sent only silence")
         return transcript
@@ -53,10 +52,19 @@ class Voice:
 
     async def say(self, answer: Answer) -> None:
         audio = whole_samples(self._tts.synthesize(answer.text, answer.language))
-        try:
+        with _stage("text to speech"):
             await self._speaker.play(audio, self._tts.sample_rate)
-        except Exception as error:
-            raise VoiceError(f"text to speech failed: {error}") from error
+
+
+@contextmanager
+def _stage(name: str) -> Iterator[None]:
+    """Names the stage that failed; a failure of an inner stage keeps its own name."""
+    try:
+        yield
+    except VoiceError:
+        raise
+    except Exception as error:
+        raise VoiceError(f"{name} failed: {error}") from error
 
 
 class _Recording:
