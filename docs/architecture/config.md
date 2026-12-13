@@ -1,0 +1,115 @@
+# Config
+
+One file holds every setting of the hub and its plugins, checked against one schema at startup; secrets stay in the environment. Decided in [0009](../adr/0009-config-as-typed-schema.md).
+
+## Goal
+
+```toml
+# ~/.config/poltergeist/config.toml
+#:schema ./schema.json
+version = 1
+
+[hub]
+language = "ru"             # when a turn's language is unknown
+timezone = "Europe/Vienna"  # home; a VPS clock runs in UTC
+
+[plugins.fastembed]
+threshold = 0.8
+```
+
+```
+$ uv run polter chat
+> what time is it
+Сейчас 14:05.
+
+$ uv run polter chat   # with "lanuage" in the file
+polter: ~/.config/poltergeist/config.toml: hub.lanuage: unknown setting
+```
+
+## Flow
+
+```mermaid
+flowchart LR
+    F["config.toml"] --> L{validate}
+    E["environment and .env<br/>secrets only"] --> L
+    H["hub model"] --> S["one schema"]
+    P["each plugin's model"] --> S
+    S --> L
+    S --> J["JSON Schema<br/>for editors"]
+    L -->|valid| C["typed settings<br/>for the hub and each plugin"]
+    L -->|invalid| X["stop: file, setting, reason"]
+```
+
+## API
+
+A plugin declares its settings as a pydantic model; a command or provider factory asks for them by type, as it asks for `Context`:
+
+```python
+class WeatherConfig(BaseModel):
+    city: str
+    api_key: SecretStr = secret("OPENWEATHER_API_KEY")
+
+
+plugin = Plugin("weather", config=WeatherConfig)
+
+
+@plugin.command(examples=["what's the weather"])
+async def now(config: WeatherConfig) -> Weather: ...
+```
+
+The file has one table per part:
+
+| Table | Holds |
+|---|---|
+| `version` | The schema version, 1 |
+| `[hub]` | `language`, `timezone` |
+| `[providers]` | Providers per port in order of preference, e.g. `embedder = ["fastembed"]` ([0008](../adr/0008-providers-with-fallbacks.md)) |
+| `[plugins.<name>]` | That plugin's settings, plus `enabled = false` to turn it off |
+
+The CLI:
+
+```sh
+polter --config path/to/config.toml chat
+polter chat --language en      # overrides hub.language until turns detect it
+polter config check            # validate and exit
+polter config schema > schema.json
+```
+
+## Decisions
+
+| Question | Options | Choice, and why |
+|---|---|---|
+| File format | TOML · YAML · JSON | TOML: Python reads it with no dependency, types are explicit, comments are allowed. Taplo-based editors autocomplete it from `#:schema`. YAML is familiar from Home Assistant, but needs a library and guesses types: `no` becomes `false` |
+| Secrets | `${VAR}` in the file · the plugin names the variable · `POLTERGEIST_<PLUGIN>_<FIELD>` | The plugin names it with `secret("OPENAI_API_KEY")`: standard names work as they are, and a secret in the file is an error, so the file can be shared |
+| `.env` | None · python-dotenv · pydantic-settings | python-dotenv (BSD-3-Clause): read from the working directory without touching the process environment; the environment wins |
+| File location | Working directory · XDG · flag | `--config`, else `$XDG_CONFIG_HOME/poltergeist/config.toml`. No file: defaults |
+| Unknown settings | Ignore · error | Error: a typo must not fall back to a default silently |
+| Which plugins run | Listed in config · every installed one | Every installed one; `enabled = false` turns one off ([0002](../adr/0002-microkernel.md)) |
+| A plugin's required setting missing | Skip the plugin · stop | Stop and name the setting, as 0009 says |
+| How code gets settings | A global object · asked for by type | By type: a handler sees only its plugin's settings, and tests pass them directly |
+| Provider choice | Config only · the one installed unless config lists | The one installed; with several, `[providers]` picks |
+| Version | None · required · default 1 | Default 1: a newer version than the hub knows stops startup |
+
+## Checklist
+
+| Concern | Answer |
+|---|---|
+| Languages: what the user says and hears | `hub.language` is the fallback for a turn. Config messages are in English, for the admin |
+| Time: zones, daylight saving | `hub.timezone` is an IANA name, checked at startup; default: the system's. A cloud hub needs it |
+| Errors: what the user hears, what the logs get | Startup stops with `file: setting: reason` and exit code 1, no traceback |
+| Offline: what works without internet | Everything: the file and `.env` are local |
+| Users: who asked, what they may do | One config per hub. Per-user settings come with users |
+| Security: untrusted input, secrets | Secrets only in the environment or `.env`, which git ignores. `SecretStr` hides them in logs and reprs |
+| Latency: how long, against which budget | Read once at startup |
+| Config: what is configurable | This doc |
+| Tests: how we check it, evals included | The loader on sample files: valid, typo, missing setting, secret in the file, unknown plugin, newer version. End to end: language and timezone from a file |
+| Plugin authors: what they have to write | Optionally a pydantic model, `config=` on the plugin, and a parameter of that type |
+
+## Out of scope
+
+- Editing from the admin panel: with the panel, by tomlkit to keep comments.
+- Migrations: with the first change to the schema.
+- `docs/reference/config.md` generated from the schema: when several plugins have settings.
+- Overriding any setting from the environment, for Docker: with the images.
+- Node settings: with the node.
+- Reloading without a restart.
