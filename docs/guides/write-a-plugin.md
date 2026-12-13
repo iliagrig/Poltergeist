@@ -30,19 +30,15 @@ The entry point's name is the plugin's name.
 plugin = Plugin("clock", replies=files(__name__) / "replies")
 
 
-class Now(BaseModel):
-    time: datetime
-
-
 @plugin.command(examples=["what time is it", "what's the time"])
-async def now() -> Now:
+async def now() -> CurrentTime:
     """Tell the current time."""
-    return Now(time=datetime.now(UTC))
+    return CurrentTime(time=datetime.now(UTC))
 ```
 
 - The command's name is `<plugin>.<function>`: `clock.now`.
 - Parameters are picked by type, so ask only for what you use: a `Context` parameter gets the caller, a pydantic model gets the arguments.
-- Return a pydantic model or `None`. Callers get it as JSON.
+- Return a reply kind such as `CurrentTime` when one fits, else a pydantic model or `None`. Callers get it as JSON.
 - The docstring describes the command; `examples` are phrases that run it.
 - Raise `CommandError(code, message)` for a failure the user should hear about.
 
