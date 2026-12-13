@@ -22,7 +22,7 @@ Layout, naming and dependency rules: [docs/architecture/repository.md](docs/arch
 
 A change to behavior or an API starts as a design the user approves. A typo or a rename doesn't need one.
 
-1. Write `docs/architecture/<topic>.md` from the [template](docs/architecture/template.md) as the branch's first commit, and open the PR as a draft.
+1. Write the design as the branch's first commit and open the PR as a draft. Docs follow the system's parts, not features: a change to a part extends its doc in `docs/architecture/`; only a new part gets a new doc, from the [template](docs/architecture/template.md).
 2. Discuss it until the user approves. A decision that is costly to revert also gets an [ADR](docs/adr/README.md).
 3. Code follows the design. If the code needs a decision the design doesn't cover, stop and ask; don't decide and report afterwards.
 4. Once merged, the doc describes how that part works and stays current like any other doc.
