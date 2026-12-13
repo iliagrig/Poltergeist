@@ -23,11 +23,23 @@ import pytest
 
 from poltergeist_hub.adapters.config_file import read_env
 from poltergeist_hub.adapters.fluent_packs import FluentPacks
-from poltergeist_hub.adapters.plugins import ENTRY_POINT_GROUP, load_plugins
-from poltergeist_hub.application.config import load
+from poltergeist_hub.adapters.plugins import (
+    ENTRY_POINT_GROUP,
+    load_plugins,
+    start_language_detector,
+)
+from poltergeist_hub.application.assistant import language_of
+from poltergeist_hub.application.config import Config, load
 from poltergeist_hub.application.voice import LONGEST, until_pause
 from poltergeist_hub.bootstrap import PACKS
-from poltergeist_sdk import SAMPLE_RATE, SpeechToText, Transcript, VoiceActivityDetector
+from poltergeist_sdk import (
+    SAMPLE_RATE,
+    LanguageDetector,
+    Plugin,
+    SpeechToText,
+    Transcript,
+    VoiceActivityDetector,
+)
 
 LANGUAGES = sorted(FluentPacks(PACKS).languages)
 FLEURS = {"en": "en_us", "ru": "ru_ru"}
@@ -158,10 +170,16 @@ async def _chunks(audio: bytes) -> AsyncIterator[bytes]:
         yield audio[start : start + CHUNK]
 
 
-def _providers[P](port: type[P]) -> list[tuple[str, P]]:
-    """Every installed one whose key is set, with default settings, not the user's file."""
+@cache
+def _setup() -> tuple[list[Plugin], Config]:
+    """Every installed plugin, with default settings and the keys, not the user's file."""
     plugins = load_plugins(entry_points(group=ENTRY_POINT_GROUP))
-    config = load(plugins, {}, read_env(Path.cwd()), languages=LANGUAGES)
+    return plugins, load(plugins, {}, read_env(Path.cwd()), languages=LANGUAGES)
+
+
+def _providers[P](port: type[P]) -> list[tuple[str, P]]:
+    """Every installed one whose key is set."""
+    plugins, config = _setup()
     found = []
     for plugin in plugins:
         if port in plugin.providers and plugin.name in config.plugins:
@@ -180,16 +198,18 @@ def _providers[P](port: type[P]) -> list[tuple[str, P]]:
 @pytest.mark.live
 @pytest.mark.parametrize("language", LANGUAGES)
 def test_speech_to_text(language: str, eval_report: list[str]) -> None:
+    detector = start_language_detector(*_setup())
     for name, stt in _providers(SpeechToText):  # type: ignore[type-abstract]
         heard = asyncio.run(_transcribe(stt, clips(language)))
         errors = sum(word_errors(words(clip.text), words(got.text)) for clip, got, _ in heard)
         wer = errors / sum(len(words(clip.text)) for clip in clips(language))
+        turns = [asyncio.run(_language(got, detector)) for _, got, _ in heard]
         wrong = [
-            (clip.name, got.language)
-            for clip, got, _ in heard
-            if got.language not in {None, language}
+            (clip.name, turn)
+            for (clip, _, _), turn in zip(heard, turns, strict=True)
+            if turn not in {None, language}
         ]
-        unsure = sum(got.language is None for _, got, _ in heard)
+        unsure = turns.count(None)
         right = len(heard) - len(wrong) - unsure
         latency = [seconds for _, _, seconds in heard]
         eval_report.append(
@@ -197,8 +217,18 @@ def test_speech_to_text(language: str, eval_report: list[str]) -> None:
             f" language {right} right, {len(wrong)} wrong, {unsure} unsure,"
             f" text {statistics.median(latency):.2f} s after the audio, at most {max(latency):.2f}"
         )
-        assert not wrong, f"clip, language heard: {wrong}"
+        assert not wrong, f"clip, turn's language: {wrong}"
         assert wer <= WER_LIMIT, f"{name} {language}: WER {wer:.1%}"
+
+
+async def _language(transcript: Transcript, detector: LanguageDetector | None) -> str | None:
+    """The turn's, as Polter picks it."""
+    return await language_of(
+        transcript.text,
+        heard_in=transcript.language,
+        detector=detector,
+        among=frozenset(LANGUAGES),
+    )
 
 
 async def _transcribe(stt: SpeechToText, clips: list[Clip]) -> list[tuple[Clip, Transcript, float]]:

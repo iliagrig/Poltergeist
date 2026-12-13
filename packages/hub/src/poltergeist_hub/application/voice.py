@@ -72,7 +72,7 @@ class Voice:
 
     async def answer(self, transcript: Transcript, *, actor: Actor) -> Answer:
         return await self._assistant.answer(
-            transcript.text, actor=actor, language=transcript.language
+            transcript.text, actor=actor, heard_in=transcript.language
         )
 
     async def say(self, answer: Answer) -> None:

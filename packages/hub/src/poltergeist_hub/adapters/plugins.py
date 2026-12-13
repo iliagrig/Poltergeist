@@ -88,7 +88,7 @@ def start_embedder(plugins: Sequence[Plugin], config: Config) -> Embedder:
 
 
 def start_language_detector(plugins: Sequence[Plugin], config: Config) -> LanguageDetector | None:
-    """The chosen detector; without one, every text turn is in `hub.language`."""
+    """The chosen detector; without one, a turn is in the language STT heard, or `hub.language`."""
     if (chosen := choose_provider(plugins, config, LanguageDetector)) is None:
         return None
     if isinstance(detector := _create(chosen, config), LanguageDetector):

@@ -27,7 +27,7 @@ sequenceDiagram
     participant C as Commands
     participant P as Plugin
     participant R as Replies
-    I->>A: turn: text, actor, language if known
+    I->>A: turn: text, actor, language STT heard if spoken
     A->>D: text, among en and ru
     D-->>A: ru
     A->>M: text
@@ -90,14 +90,15 @@ failed = Не получилось.
 
 ```mermaid
 flowchart LR
-    T[turn] --> V{"input carries<br/>a language?"}
-    V -->|"yes: STT, with voice"| L[turn language]
-    V -->|"no: text"| D{"detector, among<br/>the packs' languages"}
-    D -->|sure| L
-    D -->|"unsure, failed<br/>or none installed"| H[hub.language]
+    T[turn's text] --> D{"detector, among<br/>the packs' languages"}
+    D -->|sure| L[turn language]
+    D -->|"unsure, failed<br/>or none installed"| V{"STT heard<br/>a language?"}
+    V -->|"yes: voice"| L
+    V -->|"no: typed"| H[hub.language]
     H --> L
 ```
 
+- The text's language wins over STT's: STT labels a whole phrase by its first words, so a Russian one opening with "Sultan Morocco" came out `en`.
 - The detector chooses only among languages with a pack: Polter answers in no other, and among few languages even "ok" or "да" comes out right.
 - With one pack, nothing is detected.
 - Latin words in a phrase with another script are names, as in "включи Imagine Dragons"; detection ignores them.
@@ -158,11 +159,12 @@ raise CommandError("no_alarm", "no alarm is set")
 | Where kinds live | `sdk` · `protocol` | `protocol`: plugins in any language return them. `sdk` re-exports them |
 | Where packs live | In the hub · a plugin per language | In the hub while languages are few and change with the vocabulary |
 | Plugin error messages | Spoken · logged | Logged: they're in the developer's language |
-| Language of a turn | Configured · per turn | Per turn: the input's, else detected, else `hub.language` |
+| Language of a turn | Configured · per turn | Per turn: detected, else STT's, else `hub.language` |
+| Voice: STT's language or the text's | STT's · the text's, else STT's | The text's: we answer the text. STT mislabeled 1 of 40 [FLEURS](voice.md#evals) clips; detection got it right. Gladia's `code_switching` fixes its label too, but costs 1–2 points of WER |
 | Detect among | Every language · the packs' languages | The packs': among all, short phrases come out wrong or unsure, and Polter can't answer in a language without a pack |
 | Detector | lingua · py3langid · fastText lid.176 · langdetect · script only | lingua (Apache-2.0): the fewest mistakes where languages share a script, can say "unsure", 3 MB in memory. It installs 304 MB, as its wheel holds every language. fastText's model is CC-BY-SA-3.0; a script check can't tell English from German |
-| Where it runs | A hub adapter · a provider plugin | Plugin `plugins/langid/lingua`: a capability with alternatives, as [0008](../adr/0008-providers-with-fallbacks.md) says. Uninstalled or `enabled = false`: every text turn is in `hub.language` |
-| Unsure | `hub.language` · the conversation's last language | `hub.language`, the home's usual language. Conversations don't exist yet. The plugin is unsure below a minimum relative distance of 0.2: an unsure answer falls back to the likely language, a wrong one doesn't |
+| Where it runs | A hub adapter · a provider plugin | Plugin `plugins/langid/lingua`: a capability with alternatives, as [0008](../adr/0008-providers-with-fallbacks.md) says. Uninstalled or `enabled = false`: every typed turn is in `hub.language`, a spoken one in STT's |
+| Unsure | `hub.language` · the conversation's last language | STT's with voice, else `hub.language`, the home's usual language. Conversations don't exist yet. The plugin is unsure below a minimum relative distance of 0.2: an unsure answer falls back to the likely language, a wrong one doesn't |
 | Mixed scripts | The whole phrase · Latin words in another script are names | Names: artists and apps keep their Latin spelling in Russian. lingua alone says "включи Spotify" is English |
 | `chat --language` | Keep · remove | Remove: detection replaces it |
 
@@ -172,13 +174,13 @@ raise CommandError("no_alarm", "no alarm is set")
 |---|---|
 | Languages: what the user says and hears | Any language with a pack, detected per turn. Plugins carry no words. `en` and `ru` to start |
 | Time: zones, daylight saving | Kinds carry instants with an offset. Packs say them in the home zone, looked up at reply time so DST is right, in the locale's 12- or 24-hour format |
-| Errors: what the user hears, what the logs get | The user hears the pack's `failed`. Plugin messages and crashes go to the log. A failed detection is logged; the turn goes on in `hub.language` |
+| Errors: what the user hears, what the logs get | The user hears the pack's `failed`. Plugin messages and crashes go to the log. A failed detection is logged; the turn goes on as if unsure |
 | Offline: what works without internet | Packs and lingua work offline. A result without a kind needs the LLM; offline it gets `done` |
 | Users: who asked, what they may do | Unchanged: the actor travels with the command. Per-user language comes with users |
 | Security: untrusted input, secrets | Plugins send data, not templates, so nothing they send is executed as a format. Phrases stay on the hub |
-| Latency: how long, against which budget | Detecting and formatting take well under a millisecond each. The first detection loads two language models: 7 ms |
+| Latency: how long, against which budget | Detecting and formatting take well under a millisecond each: 0.03 ms to detect a spoken sentence. The first detection loads two language models: 7 ms |
 | Config: what is configurable | `hub.language` and `hub.timezone` in the [config](config.md); `[providers] language_detector` picks among several detectors |
-| Tests: how we check it, evals included | Every pack has every message; every kind renders in every language. `evals/langid`: every intents phrase plus short and mixed ones; any wrong language fails, unsure ones are reported. End to end: `en` and `ru` in one chat |
+| Tests: how we check it, evals included | Every pack has every message; every kind renders in every language. `evals/langid`: every intents phrase plus short and mixed ones; any wrong language fails, unsure ones are reported. `evals/stt`: the turn's language on real speech, [voice](voice.md#evals). End to end: `en` and `ru` in one chat |
 | Plugin authors: what they have to write | Return a kind when one fits. No reply files. A detector: one method |
 
 ## Out of scope

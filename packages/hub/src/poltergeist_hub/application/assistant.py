@@ -42,22 +42,30 @@ class Assistant:
         """Those it answers in: the ones with a language pack."""
         return self._replies.languages
 
-    async def answer(self, text: str, *, actor: Actor, language: str | None = None) -> Answer:
-        """`language` is the input's, such as STT's; without it, the text's is detected."""
-        language = self._replies.pack_for(language or await self._detect(text))
+    async def answer(self, text: str, *, actor: Actor, heard_in: str | None = None) -> Answer:
+        """`heard_in`: the language STT heard, the turn's if the text's own is unclear."""
+        among = self._replies.languages
+        language = self._replies.pack_for(
+            await language_of(text, heard_in=heard_in, detector=self._detector, among=among)
+        )
         intent = await self._matcher.match(text)
         if intent is None:
             return Answer(self._replies.not_understood(language), language)
         outcome = await self._commands.invoke(intent.command, intent.args, TurnContext(actor))
         return Answer(self._replies.outcome(outcome, language), language)
 
-    async def _detect(self, text: str) -> str | None:
-        """None leaves the turn to the replies' default language."""
-        among = self._replies.languages
-        if self._detector is None or len(among) <= 1:
-            return None
+
+async def language_of(
+    text: str, *, heard_in: str | None, detector: LanguageDetector | None, among: frozenset[str]
+) -> str | None:
+    """The text's, else the one heard; None leaves the turn to the default.
+
+    See docs/architecture/dialog.md#language-of-a-turn.
+    """
+    detected = None
+    if detector is not None and len(among) > 1:
         try:
-            return await self._detector.detect(text, among)
+            detected = await detector.detect(text, among)
         except Exception:
             log.exception("language detection failed")
-            return None
+    return detected or heard_in
