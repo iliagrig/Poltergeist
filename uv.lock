@@ -379,11 +379,17 @@ name = "poltergeist-hub"
 version = "0.1.0"
 source = { editable = "packages/hub" }
 dependencies = [
+    { name = "poltergeist-protocol" },
     { name = "poltergeist-sdk" },
+    { name = "pydantic" },
 ]
 
 [package.metadata]
-requires-dist = [{ name = "poltergeist-sdk", editable = "packages/sdk" }]
+requires-dist = [
+    { name = "poltergeist-protocol", editable = "packages/protocol" },
+    { name = "poltergeist-sdk", editable = "packages/sdk" },
+    { name = "pydantic", specifier = ">=2.14.4" },
+]
 
 [[package]]
 name = "poltergeist-protocol"
