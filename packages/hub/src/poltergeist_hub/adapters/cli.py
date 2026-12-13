@@ -11,7 +11,8 @@ async def chat(assistant: Assistant, *, actor: Actor) -> None:
     """Reads phrases from stdin until EOF and writes Polter's answers to stdout."""
     async for line in _lines(prompt="> " if sys.stdin.isatty() else ""):
         if line.strip():
-            sys.stdout.write(await assistant.answer(line, actor=actor) + "\n")
+            answer = await assistant.answer(line, actor=actor)
+            sys.stdout.write(answer.text + "\n")
 
 
 async def _lines(prompt: str) -> AsyncIterator[str]:

@@ -7,7 +7,7 @@ from zoneinfo import ZoneInfo
 import pytest
 from pydantic import BaseModel
 
-from poltergeist_hub.application.assistant import Assistant
+from poltergeist_hub.application.assistant import Answer, Assistant
 from poltergeist_hub.application.commands import CommandRegistry
 from poltergeist_hub.application.intents import Intent
 from poltergeist_hub.application.replies import Arg, Replies
@@ -94,16 +94,25 @@ class Detector:
         return self.language
 
 
+def reply(
+    text: str,
+    language: str | None = "en",
+    detector: Detector | None = None,
+    packs: Packs | None = None,
+) -> Answer:
+    replies = Replies(packs or Packs(), default="en", zone=VIENNA)
+    commands = CommandRegistry(clock().commands.values())
+    assistant = Assistant(Commands(), commands, replies, detector)
+    return asyncio.run(assistant.answer(text, language=language, actor=ANN))
+
+
 def answer(
     text: str,
     language: str | None = "en",
     detector: Detector | None = None,
     packs: Packs | None = None,
 ) -> str:
-    replies = Replies(packs or Packs(), default="en", zone=VIENNA)
-    commands = CommandRegistry(clock().commands.values())
-    assistant = Assistant(Commands(), commands, replies, detector)
-    return asyncio.run(assistant.answer(text, language=language, actor=ANN))
+    return reply(text, language, detector, packs).text
 
 
 @pytest.mark.parametrize(
@@ -127,6 +136,11 @@ def test_the_turns_language_picks_the_pack() -> None:
 
 def test_a_language_without_a_pack_gets_the_default() -> None:
     assert answer("tick", language="de") == "en done"
+
+
+@pytest.mark.parametrize(("language", "pack"), [("ru", "ru"), ("de", "en"), (None, "en")])
+def test_an_answer_names_the_language_its_in(language: str | None, pack: str) -> None:
+    assert reply("make me a sandwich", language=language).language == pack
 
 
 def test_text_gets_its_language_detected_among_the_packs() -> None:

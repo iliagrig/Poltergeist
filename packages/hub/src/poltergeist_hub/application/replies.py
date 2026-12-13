@@ -50,6 +50,10 @@ class Replies:
         """Those with a pack."""
         return self._packs.languages
 
+    def pack_for(self, language: str | None) -> str:
+        """The language a turn in `language` is answered in: its own if it has a pack."""
+        return language if language in self._packs.languages else self._default
+
     def not_understood(self, language: str | None) -> str:
         return self._say(language, NOT_UNDERSTOOD)
 
@@ -70,9 +74,8 @@ class Replies:
     def _say(
         self, language: str | None, message: str, fields: Mapping[str, object] | None = None
     ) -> str:
-        pack = language if language in self._packs.languages else self._default
         args = {name: self._arg(value) for name, value in (fields or {}).items()}
-        return self._packs.say(pack, message, args)
+        return self._packs.say(self.pack_for(language), message, args)
 
     def _arg(self, value: object) -> Arg:
         match value:
