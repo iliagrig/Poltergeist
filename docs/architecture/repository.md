@@ -34,7 +34,7 @@ poltergeist/
 ├── evals/
 │   ├── intents/              # phrase → expected command, per language
 │   ├── langid/               # phrase → its language
-│   └── stt/                  # recordings + transcripts → provider comparison
+│   └── stt/                  # FLEURS clips → WER, language, latency, VAD cut-offs
 ├── tests/                    # cross-package: repo conventions, end-to-end
 ├── .github/                  # CI
 └── .claude/                  # Claude Code skills and hooks

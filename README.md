@@ -24,6 +24,7 @@ uv run polter chat          # try "what's the time now" or "который ча�
 uv run polter voice         # Enter, then speak; needs GLADIA_API_KEY and ELEVENLABS_API_KEY in .env
 uv run polter config check  # checks ~/.config/poltergeist/config.toml
 uv run poe check            # everything CI runs
+uv run poe evals-stt        # speech evals on FLEURS; needs GLADIA_API_KEY
 ```
 
 ## Docs

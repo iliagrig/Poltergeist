@@ -15,6 +15,7 @@ Layout, naming and dependency rules: [docs/architecture/repository.md](docs/arch
 |---|---|
 | `uv sync` | Install all packages and tools |
 | `uv run poe check` | Everything CI runs: style, types, dependency rules, tests, evals |
+| `uv run poe evals-stt` | Speech evals on FLEURS: needs keys, costs provider minutes |
 | `uv run poe fmt` | Format and autofix |
 | `uv run polter chat` | Talk to Polter in text, one phrase per line |
 | `uv run polter voice` | Talk to Polter aloud: Enter, then speak; a pause ends the phrase |

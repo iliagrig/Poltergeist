@@ -36,6 +36,10 @@ cmd = "pytest"
 help = "Everything CI runs"
 sequence = ["lint", "types", "arch", "test"]
 
+[tool.poe.tasks.evals-stt]
+help = "Speech evals on FLEURS: needs keys, costs provider minutes"
+cmd = "pytest evals/stt -m live"
+
 [tool.ruff]
 line-length = 100
 target-version = "py314"
@@ -64,7 +68,8 @@ ignore_missing_imports = true
 
 [tool.pytest]
 strict = true
-addopts = ["--import-mode=importlib"]
+addopts = ["--import-mode=importlib", "-m", "not live"]
+markers = ["live: calls paid APIs and downloads data; `poe evals-stt` runs these"]
 
 # One contract per rule in docs/architecture/repository.md#dependency-rules
 [tool.importlinter]
