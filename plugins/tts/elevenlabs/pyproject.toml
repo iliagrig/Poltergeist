@@ -1,0 +1,21 @@
+[project]
+name = "poltergeist-tts-elevenlabs"
+version = "0.1.0"
+description = "Poltergeist text to speech with ElevenLabs"
+authors = [{ name = "Ilia Grigorev" }]
+license = "AGPL-3.0-only"
+requires-python = ">=3.14"
+dependencies = [
+    "httpx>=0.29.0",
+    "poltergeist-sdk",
+]
+
+[project.entry-points."poltergeist.plugins"]
+elevenlabs = "poltergeist_tts_elevenlabs:plugin"
+
+[build-system]
+requires = ["uv_build>=0.13.13,<0.14.0"]
+build-backend = "uv_build"
+
+[tool.uv.sources]
+poltergeist-sdk = { workspace = true }

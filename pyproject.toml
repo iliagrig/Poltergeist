@@ -72,6 +72,7 @@ root_packages = [
     "poltergeist_embedding_fastembed",
     "poltergeist_langid_lingua",
     "poltergeist_stt_gladia",
+    "poltergeist_tts_elevenlabs",
 ]
 
 [[tool.importlinter.contracts]]
@@ -100,6 +101,7 @@ source_modules = [
     "poltergeist_embedding_fastembed",
     "poltergeist_langid_lingua",
     "poltergeist_stt_gladia",
+    "poltergeist_tts_elevenlabs",
 ]
 forbidden_modules = ["poltergeist_hub", "poltergeist_protocol"]
 allow_indirect_imports = true
