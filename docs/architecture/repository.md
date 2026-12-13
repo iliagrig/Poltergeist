@@ -1,0 +1,86 @@
+# Repository
+
+## Layout
+
+A folder appears with its first code. The tree shows the target.
+
+```
+poltergeist/
+├── packages/                 # platform
+│   ├── sdk/                  # plugin API: ports, skills, tools, events, test fakes
+│   ├── protocol/             # hub ↔ node messages + JSON Schema for non-Python nodes
+│   ├── hub/                  # dialog, skills, state
+│   └── node/                 # audio, wake word, local devices
+├── plugins/                  # everything swappable, one package each
+│   ├── skill/                # timers, weather, home, music
+│   ├── stt/                  # openai, faster-whisper
+│   ├── tts/                  # piper
+│   ├── llm/                  # anthropic, ollama
+│   ├── wakeword/             # openwakeword
+│   ├── device/               # tuya
+│   └── media/                # mpv
+├── deploy/
+│   ├── docker/               # hub and node images, amd64 + arm64
+│   └── examples/             # cloud-hub, home-server, all-in-one
+├── docs/
+│   ├── architecture/         # C4, state machines, sequences
+│   ├── adr/                  # decision records
+│   ├── guides/               # install, write a plugin
+│   └── reference/            # config and protocol, generated
+├── evals/
+│   ├── intents/              # phrase → expected tool call
+│   └── stt/                  # recordings + transcripts → provider comparison
+├── tests/                    # cross-package: repo conventions, end-to-end
+└── .github/                  # CI
+```
+
+### Inside an app (`hub`, `node`)
+
+```
+packages/hub/
+├── pyproject.toml
+├── src/poltergeist_hub/
+│   ├── domain/               # entities, events, rules; no I/O
+│   ├── application/          # use cases, dialog pipeline, internal ports
+│   ├── adapters/             # SQLite, WebSocket, HTTP, CLI
+│   └── bootstrap.py          # composition root: config → plugins → object graph
+└── tests/
+```
+
+Each layer imports only the layers below it: `bootstrap → adapters → application → domain`.
+
+## Naming
+
+| Folder | Distribution | Import |
+|---|---|---|
+| `packages/<name>` | `poltergeist-<name>` | `poltergeist_<name>` |
+| `plugins/<kind>/<name>` | `poltergeist-<kind>-<name>` | `poltergeist_<kind>_<name>` |
+
+Example: `plugins/device/tuya` → `poltergeist-device-tuya` → `poltergeist_device_tuya`.
+
+## Dependency rules
+
+Arrow = may import.
+
+```mermaid
+flowchart TD
+    hub --> sdk
+    hub --> protocol
+    node --> sdk
+    node --> protocol
+    plugins["plugins/*"] --> sdk
+```
+
+- `hub` and `node` never import each other; they talk only through `protocol`.
+- Apps load plugins through entry points, never by import.
+- `sdk` and `protocol` are public contracts: strict semver.
+
+## Enforcement
+
+| Rule | Checked by |
+|---|---|
+| Dependency rules, layers | import-linter, contracts in `pyproject.toml` |
+| Naming, typed packages, license | `tests/repo/` |
+| Style, types | ruff, mypy `--strict` |
+
+A new package adds its contracts in the same change. All checks: `uv run poe check`.
