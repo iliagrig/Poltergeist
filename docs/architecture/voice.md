@@ -66,7 +66,7 @@ stateDiagram-v2
 ```
 
 - Enter ends the phrase early. Any phrase ends at 15 s: noise that never pauses mustn't stream to the cloud forever.
-- The turn hears the phrase's language from STT and speaks the reply's, which is `hub.language` when the phrase's has no pack ([dialog](dialog.md#language-of-a-turn)).
+- The turn's language is the text's, or STT's when the detector is unsure ([dialog](dialog.md#language-of-a-turn)). It speaks the reply's, which is `hub.language` when the turn's has no pack.
 - An empty transcript ends the turn without a reply.
 
 ## Latency
@@ -104,7 +104,7 @@ vad silero ru: phrases cut by a 0.3 / 0.5 / 0.8 s pause: 7 / 2 / 0 of 15; 5 over
 | Measure | How | Fails when |
 |---|---|---|
 | Words: WER per language | Word edit distance to FLEURS' transcription; both lowercased, without punctuation, ё as е | Over 15%: a broken provider or setting. Digits against spelled-out numbers count as errors |
-| Language | The transcript's against the clip's | Any is wrong: Polter would answer in it |
+| Language | The turn's, as Polter picks it from the transcript, against the clip's | Any is wrong: Polter would answer in it |
 | Latency: text after the audio ends | The last 2 s paced like a mic, the rest as fast as the provider takes it: the same latency as fully paced, in a fifth of the time | Never: the network varies |
 | VAD: phrases cut short | `until_pause` at each pause; cut if speech follows its end. Clips over 15 s are left out: the limit would end them, not a pause | Never: read sentences pause more than commands do |
 

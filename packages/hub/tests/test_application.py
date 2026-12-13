@@ -96,23 +96,23 @@ class Detector:
 
 def reply(
     text: str,
-    language: str | None = "en",
+    heard_in: str | None = "en",
     detector: Detector | None = None,
     packs: Packs | None = None,
 ) -> Answer:
     replies = Replies(packs or Packs(), default="en", zone=VIENNA)
     commands = CommandRegistry(clock().commands.values())
     assistant = Assistant(Commands(), commands, replies, detector)
-    return asyncio.run(assistant.answer(text, language=language, actor=ANN))
+    return asyncio.run(assistant.answer(text, heard_in=heard_in, actor=ANN))
 
 
 def answer(
     text: str,
-    language: str | None = "en",
+    heard_in: str | None = "en",
     detector: Detector | None = None,
     packs: Packs | None = None,
 ) -> str:
-    return reply(text, language, detector, packs).text
+    return reply(text, heard_in, detector, packs).text
 
 
 @pytest.mark.parametrize(
@@ -131,28 +131,32 @@ def test_answers(text: str, reply: str) -> None:
 
 
 def test_the_turns_language_picks_the_pack() -> None:
-    assert answer("tick", language="ru") == "ru done"
+    assert answer("tick", heard_in="ru") == "ru done"
 
 
 def test_a_language_without_a_pack_gets_the_default() -> None:
-    assert answer("tick", language="de") == "en done"
+    assert answer("tick", heard_in="de") == "en done"
 
 
-@pytest.mark.parametrize(("language", "pack"), [("ru", "ru"), ("de", "en"), (None, "en")])
-def test_an_answer_names_the_language_its_in(language: str | None, pack: str) -> None:
-    assert reply("make me a sandwich", language=language).language == pack
+@pytest.mark.parametrize(("heard_in", "pack"), [("ru", "ru"), ("de", "en"), (None, "en")])
+def test_an_answer_names_the_language_its_in(heard_in: str | None, pack: str) -> None:
+    assert reply("make me a sandwich", heard_in=heard_in).language == pack
 
 
 def test_text_gets_its_language_detected_among_the_packs() -> None:
     detector = Detector("ru")
-    assert answer("tick", language=None, detector=detector) == "ru done"
+    assert answer("tick", heard_in=None, detector=detector) == "ru done"
     assert detector.asked == [("tick", frozenset({"en", "ru"}))]
 
 
-def test_the_inputs_language_wins_over_detection() -> None:
-    detector = Detector("ru")
-    assert answer("tick", language="en", detector=detector) == "en done"
-    assert not detector.asked
+def test_the_texts_language_wins_over_the_heard_one() -> None:
+    """STT labels a phrase by its first words: "Sultan Morocco …" in Russian came out en."""
+    assert answer("tick", heard_in="en", detector=Detector("ru")) == "ru done"
+
+
+@pytest.mark.parametrize("detector", [Detector(None), Detector("crash")], ids=["unsure", "failed"])
+def test_the_heard_language_is_the_turns_if_the_texts_is_unclear(detector: Detector) -> None:
+    assert answer("tick", heard_in="ru", detector=detector) == "ru done"
 
 
 @pytest.mark.parametrize(
@@ -163,13 +167,13 @@ def test_the_inputs_language_wins_over_detection() -> None:
 def test_otherwise_the_turn_gets_the_default(
     detector: Detector | None, packs: Packs | None
 ) -> None:
-    assert answer("tick", language=None, detector=detector, packs=packs) == "en done"
+    assert answer("tick", heard_in=None, detector=detector, packs=packs) == "en done"
 
 
 def test_a_failed_detection_is_logged_and_the_default_used(
     caplog: pytest.LogCaptureFixture,
 ) -> None:
-    assert answer("tick", language=None, detector=Detector("crash")) == "en done"
+    assert answer("tick", heard_in=None, detector=Detector("crash")) == "en done"
     assert "language detection failed" in caplog.text
 
 
