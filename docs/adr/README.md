@@ -7,6 +7,7 @@
 | [0003](0003-ports-and-adapters.md) | Ports and adapters | Accepted |
 | [0004](0004-commands-run-as-jobs.md) | Commands run as jobs, events report facts | Accepted |
 | [0005](0005-streaming-voice-pipeline.md) | Streaming voice pipeline | Accepted |
+| [0006](0006-agent-loop-over-commands.md) | Agent: a loop over commands, long work in the background | Accepted |
 
 ## Rules
 

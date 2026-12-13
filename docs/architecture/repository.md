@@ -9,7 +9,7 @@ poltergeist/
 ├── packages/                 # platform
 │   ├── sdk/                  # plugin API: ports, commands, events, test fakes
 │   ├── protocol/             # hub ↔ node messages + JSON Schema for non-Python nodes
-│   ├── hub/                  # dialog, skills, state
+│   ├── hub/                  # kernel: dialog, agent, jobs, state
 │   └── node/                 # audio, wake word, local devices
 ├── plugins/                  # everything swappable, one package each
 │   ├── skill/                # timers, weather, home, music
