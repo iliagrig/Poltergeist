@@ -30,4 +30,4 @@ uv run poe check   # everything CI runs
 
 ## License
 
-[AGPL-3.0](LICENSE)
+[AGPL-3.0](LICENSE), except the plugin contracts `sdk` and `protocol`: [Apache-2.0](packages/sdk/LICENSE). [Why](docs/adr/0011-agpl-platform-apache-contracts.md).
