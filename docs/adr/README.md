@@ -11,6 +11,7 @@
 | [0007](0007-plugins-in-any-language.md) | Plugins in any language: one contract, three transports | Accepted |
 | [0008](0008-providers-with-fallbacks.md) | Providers with fallbacks | Accepted |
 | [0009](0009-config-as-typed-schema.md) | Config as a typed schema | Accepted |
+| [0010](0010-python-core-in-uv-workspace.md) | Python core in a uv workspace | Accepted |
 
 ## Rules
 
