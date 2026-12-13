@@ -8,6 +8,7 @@ import pytest
 
 ROOT = Path(__file__).parents[2]
 WORKSPACE = tomllib.loads((ROOT / "pyproject.toml").read_text())["tool"]["uv"]["workspace"]
+CONTRACTS = {"poltergeist-sdk", "poltergeist-protocol"}
 MEMBERS = sorted(path for glob in WORKSPACE["members"] for path in ROOT.glob(glob) if path.is_dir())
 
 each_member = pytest.mark.parametrize(
@@ -40,5 +41,11 @@ def test_ships_typed_package(member: Path) -> None:
 
 
 @each_member
-def test_license_matches_repo(member: Path) -> None:
-    assert project(member)["license"] == "AGPL-3.0-only"
+def test_license_follows_adr_0011(member: Path) -> None:
+    meta = project(member)
+    if meta["name"] in CONTRACTS:
+        assert meta["license"] == "Apache-2.0"
+        assert meta["license-files"] == ["LICENSE"]
+        assert "Apache License" in (member / "LICENSE").read_text()
+    else:
+        assert meta["license"] == "AGPL-3.0-only"
