@@ -184,7 +184,7 @@ raise CommandError("no_alarm", "no alarm is set")
 ## Out of scope
 
 - Wording results without a kind with the LLM: with the agent.
-- The language STT hears: with voice.
+- The language STT hears: [voice](voice.md).
 - Remembering a conversation's language for an unsure turn: with conversations.
 - Limiting detection to the languages a home speaks: once two packs share a script.
 - Error kinds such as `not_found`: with timers.
