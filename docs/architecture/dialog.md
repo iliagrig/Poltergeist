@@ -115,7 +115,7 @@ raise CommandError("no_alarm", "no alarm is set")
 
 | Question | Options | Choice, and why |
 |---|---|---|
-| Who picks the words | Plugin templates per language, as in the skeleton · plugin writes English, the hub translates · hub vocabulary of kinds, the LLM for the rest · the LLM for every reply | Kinds plus the LLM. Plugins write no words; common replies are instant, exact and offline in every language. Needs an ADR |
+| Who picks the words | Plugin templates per language, as in the skeleton · plugin writes English, the hub translates · hub vocabulary of kinds, the LLM for the rest · the LLM for every reply | Kinds plus the LLM. Plugins write no words; common replies are instant, exact and offline in every language: [0013](../adr/0013-plugins-return-data-hub-picks-words.md) |
 | Message format | `str.format` · gettext · ICU MessageFormat · Fluent | Fluent: plural rules per language, CLDR formats, built for translators. `fluent.runtime` (Apache-2.0) has had no release since 2023 but works on Python 3.14; it stays behind the pack adapter so it can be replaced |
 | Where kinds live | `sdk` · `protocol` | `protocol`: plugins in any language return them. `sdk` re-exports them |
 | Where packs live | In the hub · a plugin per language | In the hub while languages are few and change with the vocabulary |
