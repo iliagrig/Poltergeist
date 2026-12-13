@@ -1,81 +1,134 @@
 import asyncio
 import logging
-from datetime import UTC, datetime, timedelta, timezone
+from collections.abc import Mapping
+from datetime import UTC, datetime
+from zoneinfo import ZoneInfo
 
 import pytest
 from pydantic import BaseModel
 
-from poltergeist_hub.application.assistant import DONE, FAILED, NOT_UNDERSTOOD, Assistant
+from poltergeist_hub.application.assistant import Assistant
 from poltergeist_hub.application.commands import CommandRegistry
 from poltergeist_hub.application.intents import Intent
-from poltergeist_hub.application.replies import Replies
-from poltergeist_protocol import Actor, ErrorCode, Failed
+from poltergeist_hub.application.replies import Arg, Replies
+from poltergeist_protocol import Actor, CurrentTime, ErrorCode, Failed
 from poltergeist_sdk import CommandError, Plugin
 from poltergeist_sdk.testing import FakeContext
 
-VIENNA_WINTER = timezone(timedelta(hours=1))
+VIENNA = ZoneInfo("Europe/Vienna")
 ANN = Actor(node="test", user="ann")
+WINTER = datetime(2026, 12, 13, 13, 5, tzinfo=UTC)
+SUMMER = datetime(2026, 7, 13, 13, 5, tzinfo=UTC)
 
 
-class Now(BaseModel):
-    time: datetime
+class Stopwatch(BaseModel):
+    seconds: int
+
+
+class Fake(BaseModel):
+    kind: str = "current_time"
 
 
 def clock() -> Plugin:
     plugin = Plugin("clock")
 
     @plugin.command()
-    async def now() -> Now:
-        return Now(time=datetime(2026, 12, 13, 13, 5, tzinfo=UTC))
+    async def now() -> CurrentTime:
+        return CurrentTime(time=WINTER)
 
     @plugin.command()
-    async def alarm() -> None:
-        raise CommandError("no_alarm", "No alarm is set.")
+    async def summer() -> CurrentTime:
+        return CurrentTime(time=SUMMER)
+
+    @plugin.command()
+    async def stopwatch() -> Stopwatch:
+        return Stopwatch(seconds=3)
 
     @plugin.command()
     async def tick() -> None:
         pass
 
     @plugin.command()
+    async def alarm() -> None:
+        raise CommandError("no_alarm", "No alarm is set.")
+
+    @plugin.command()
     async def broken() -> None:
         raise RuntimeError("bug")
+
+    @plugin.command()
+    async def fake() -> Fake:
+        return Fake()
 
     return plugin
 
 
-class PhraseBook:
+class Commands:
     async def match(self, text: str) -> Intent | None:
-        return Intent(f"clock.{text}") if text in {"now", "alarm", "tick", "broken"} else None
+        command = f"clock.{text}"
+        return Intent(command) if command in clock().commands else None
 
 
-def assistant() -> Assistant:
-    templates = {
-        "clock.now": "It's {time:time}.",
-        NOT_UNDERSTOOD: "Sorry?",
-        DONE: "Done.",
-        FAILED: "Sorry: {message}",
-    }
-    commands = CommandRegistry(clock().commands.values())
-    return Assistant(PhraseBook(), commands, Replies(templates, VIENNA_WINTER))
+class Packs:
+    """Says which message and values it got, so tests see the hub's choice, not a wording."""
+
+    languages = frozenset({"en", "ru"})
+
+    def say(self, language: str, message: str, args: Mapping[str, Arg]) -> str:
+        values = (f"{k}={v.isoformat() if isinstance(v, datetime) else v}" for k, v in args.items())
+        return " ".join([language, message, *values])
+
+
+def answer(text: str, language: str = "en") -> str:
+    replies = Replies(Packs(), default="en", zone=VIENNA)
+    assistant = Assistant(Commands(), CommandRegistry(clock().commands.values()), replies)
+    return asyncio.run(assistant.answer(text, language=language, actor=ANN))
 
 
 @pytest.mark.parametrize(
     ("text", "reply"),
     [
-        ("now", "It's 14:05."),
-        ("tick", "Done."),
-        ("alarm", "Sorry: No alarm is set."),
-        ("make me a sandwich", "Sorry?"),
+        ("now", "en current_time time=2026-12-13T14:05:00+01:00"),
+        ("summer", "en current_time time=2026-07-13T15:05:00+02:00"),
+        ("stopwatch", "en done"),
+        ("tick", "en done"),
+        ("alarm", "en failed"),
+        ("make me a sandwich", "en not_understood"),
     ],
 )
 def test_answers(text: str, reply: str) -> None:
-    assert asyncio.run(assistant().answer(text, ANN)) == reply
+    assert answer(text) == reply
+
+
+def test_the_turns_language_picks_the_pack() -> None:
+    assert answer("tick", language="ru") == "ru done"
+
+
+def test_a_language_without_a_pack_gets_the_default() -> None:
+    assert answer("tick", language="de") == "en done"
+
+
+def test_the_default_language_needs_a_pack() -> None:
+    with pytest.raises(ValueError, match="'de'"):
+        Replies(Packs(), default="de", zone=UTC)
+
+
+def test_a_plugins_message_goes_to_the_log(caplog: pytest.LogCaptureFixture) -> None:
+    with caplog.at_level(logging.INFO):
+        assert answer("alarm") == "en failed"
+    assert "No alarm is set." in caplog.text
 
 
 def test_a_crash_is_logged_and_answered(caplog: pytest.LogCaptureFixture) -> None:
     with caplog.at_level(logging.ERROR):
-        assert asyncio.run(assistant().answer("broken", ANN)) == "Sorry: clock.broken crashed."
+        assert answer("broken") == "en failed"
     assert "RuntimeError: bug" in caplog.text
+
+
+def test_a_result_that_breaks_its_kind_is_a_failure(caplog: pytest.LogCaptureFixture) -> None:
+    with caplog.at_level(logging.ERROR):
+        assert answer("fake") == "en failed"
+    assert "current_time" in caplog.text
 
 
 def test_unknown_command_is_a_failure_not_an_exception() -> None:
@@ -88,9 +141,3 @@ def test_unknown_command_is_a_failure_not_an_exception() -> None:
 def test_two_plugins_cant_share_a_command() -> None:
     with pytest.raises(ValueError, match=r"clock\.now"):
         CommandRegistry([*clock().commands.values(), *clock().commands.values()])
-
-
-def test_templates_cant_reach_into_values() -> None:
-    replies = Replies({"leak": "{time.__class__}"}, UTC)
-    with pytest.raises(ValueError, match="plain name"):
-        replies.render("leak", {"time": "now"})

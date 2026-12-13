@@ -15,7 +15,7 @@ type Handler = Callable[..., Awaitable[BaseModel | None]]
 
 
 class CommandError(Exception):
-    """An expected failure the user should hear about, such as a timer that doesn't exist."""
+    """An expected failure, such as a timer that doesn't exist. The message is for the log."""
 
     def __init__(self, code: str, message: str) -> None:
         super().__init__(message)

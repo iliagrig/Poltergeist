@@ -4,22 +4,26 @@ import argparse
 import asyncio
 from collections.abc import Sequence
 from importlib.metadata import entry_points
+from importlib.resources import files
 
 from poltergeist_hub.adapters.cli import chat
 from poltergeist_hub.adapters.exact_matcher import ExactMatcher
+from poltergeist_hub.adapters.fluent_packs import FluentPacks
 from poltergeist_hub.adapters.plugins import ENTRY_POINT_GROUP, load_plugins
-from poltergeist_hub.adapters.replies import load_templates
 from poltergeist_hub.application.assistant import Assistant
 from poltergeist_hub.application.commands import CommandRegistry
 from poltergeist_hub.application.replies import Replies
 from poltergeist_protocol import Actor
 
+DEFAULT_LANGUAGE = "en"
 
-def build_assistant(language: str = "en") -> Assistant:
+
+def build_assistant() -> Assistant:
     plugins = load_plugins(entry_points(group=ENTRY_POINT_GROUP))
     commands = CommandRegistry(c for plugin in plugins for c in plugin.commands.values())
-    # The home zone becomes config with docs/adr/0009; until then, the system's.
-    replies = Replies(load_templates(plugins, language), zone=None)
+    packs = FluentPacks(files("poltergeist_hub") / "language")
+    # The default language and home zone become config with docs/adr/0009.
+    replies = Replies(packs, default=DEFAULT_LANGUAGE, zone=None)
     return Assistant(ExactMatcher(commands.specs), commands, replies)
 
 
@@ -29,7 +33,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     commands.add_parser("chat", help="type phrases, read answers; Ctrl-D to quit")
     parser.parse_args(argv)
     try:
-        asyncio.run(chat(build_assistant(), Actor(node="cli")))
+        asyncio.run(chat(build_assistant(), language=DEFAULT_LANGUAGE, actor=Actor(node="cli")))
     except KeyboardInterrupt:
         return 130
     return 0
