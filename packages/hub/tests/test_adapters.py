@@ -5,6 +5,8 @@ import pytest
 
 from poltergeist_hub.adapters.exact_matcher import ExactMatcher
 from poltergeist_hub.adapters.plugins import load_plugins
+from poltergeist_hub.adapters.replies import load_templates
+from poltergeist_hub.application.assistant import DONE, FAILED, NOT_UNDERSTOOD
 from poltergeist_hub.application.intents import Intent
 from poltergeist_protocol import CommandSpec
 from poltergeist_sdk import Plugin
@@ -57,3 +59,9 @@ def test_entry_point_must_name_a_plugin() -> None:
 def test_entry_point_name_is_the_plugin_name() -> None:
     with pytest.raises(ValueError, match="loads plugin 'timers'"):
         load_plugins([FakeEntryPoint("clock", Plugin("timers"))])
+
+
+def test_templates_cover_every_reply_the_hub_gives() -> None:
+    clock = Plugin("clock")
+    templates = load_templates([clock], "en")
+    assert {NOT_UNDERSTOOD, DONE, FAILED} <= templates.keys()
