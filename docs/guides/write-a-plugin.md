@@ -45,6 +45,18 @@ async def now() -> CurrentTime:
 
 Plugins write no words. Return a reply kind such as `CurrentTime` when one fits, and Polter says it in the user's language; for any other result it says "Done." How: [dialog](../architecture/dialog.md).
 
+## Providers
+
+A plugin can also provide a capability the hub needs, such as embeddings for [intents](../architecture/intents.md). Annotate a factory with the port it returns:
+
+```python
+@plugin.provider
+def embedder() -> Embedder:
+    return FastEmbedder()
+```
+
+The hub calls the factory only if it picks this plugin, so load models there, not at import.
+
 ## Test
 
 Handlers stay plain functions, so call them directly. `FakeContext` from `poltergeist_sdk.testing` stands in for the hub.
