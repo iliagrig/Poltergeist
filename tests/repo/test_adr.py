@@ -57,3 +57,13 @@ def test_index_lists_every_record() -> None:
         for row in INDEX_ROW.finditer((ADR / "README.md").read_text())
     }
     assert index == {record.name: summary(record) for record in RECORDS}
+
+
+@each_record
+def test_updates_are_dated_and_last(record: Path) -> None:
+    _, found, updates = record.read_text().partition("\n## Updates\n")
+    if not found:
+        return
+    assert "\n## " not in updates, "## Updates must be the last section"
+    for line in filter(None, updates.splitlines()):
+        assert re.fullmatch(r"- \d{4}-\d{2}-\d{2}: .+", line), line
