@@ -38,7 +38,7 @@ async def now() -> CurrentTime:
 - The command's name is `<plugin>.<function>`: `clock.now`.
 - Parameters are picked by type, so ask only for what you use: a `Context` parameter gets the caller, a pydantic model gets the arguments.
 - Return a pydantic model or `None`. Callers get it as JSON.
-- The docstring describes the command; `examples` are phrases that run it.
+- The docstring describes the command. `examples` are a few English phrases; Polter matches other wordings and languages [by meaning](../architecture/intents.md). Commands that require arguments aren't matched yet.
 - Raise `CommandError(code, message)` for an expected failure. Callers get the code, the log gets the message.
 
 ## Replies

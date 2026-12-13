@@ -1,0 +1,28 @@
+# Phrases by the command they must run; none: no installed command should run.
+# A phrase moves from none to its command when a plugin for it arrives.
+
+"clock.now" = [
+    "what's the time now",
+    "got the time?",
+    "do you know what time it is",
+    "time please",
+    "how late is it",
+    "can you tell me the current time",
+]
+
+none = [
+    "make me a sandwich",
+    "what time is it in Tokyo",
+    "what time does the store close",
+    "how much time is left on the timer",
+    "which date is it",
+    "what day of the week is it",
+    "set a timer for 3 minutes",
+    "will it rain today",
+    "turn off the light",
+    "play some music",
+    "how old are you",
+    "tell me a joke",
+    "what is the capital of France",
+    "thank you",
+]

@@ -1,38 +1,10 @@
-import asyncio
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 
 import pytest
 
-from poltergeist_hub.adapters.exact_matcher import ExactMatcher
-from poltergeist_hub.adapters.plugins import load_plugins
-from poltergeist_hub.application.intents import Intent
-from poltergeist_protocol import CommandSpec
-from poltergeist_sdk import Plugin
-
-NOW = CommandSpec(name="clock.now", examples=("What's the time?", "what time is it"))
-
-
-@pytest.mark.parametrize(
-    "text",
-    [
-        "what time is it",
-        "  What TIME is it?!",
-        "whats the time",
-        "what\N{RIGHT SINGLE QUOTATION MARK}s the time",
-    ],
-)
-def test_exact_matcher_ignores_case_and_punctuation(text: str) -> None:
-    assert asyncio.run(ExactMatcher([NOW]).match(text)) == Intent("clock.now")
-
-
-def test_exact_matcher_doesnt_guess() -> None:
-    assert asyncio.run(ExactMatcher([NOW]).match("what time is it in Tokyo")) is None
-
-
-def test_two_commands_cant_share_an_example() -> None:
-    later = CommandSpec(name="clock.later", examples=("what time is it",))
-    with pytest.raises(ValueError, match="share"):
-        ExactMatcher([NOW, later])
+from poltergeist_hub.adapters.plugins import StartupError, load_plugins, pick_embedder
+from poltergeist_sdk import Embedder, Plugin
 
 
 @dataclass(frozen=True)
@@ -57,3 +29,52 @@ def test_entry_point_must_name_a_plugin() -> None:
 def test_entry_point_name_is_the_plugin_name() -> None:
     with pytest.raises(ValueError, match="loads plugin 'timers'"):
         load_plugins([FakeEntryPoint("clock", Plugin("timers"))])
+
+
+class Letters:
+    threshold = 0.9
+    margin = 0.05
+
+    async def embed(self, texts: Sequence[str]) -> list[list[float]]:
+        return [[float(len(text))] for text in texts]
+
+
+def embedder_plugin(name: str, factory: Callable[[], Embedder]) -> Plugin:
+    plugin = Plugin(name)
+    plugin.provider(factory)
+    return plugin
+
+
+def letters() -> Embedder:
+    return Letters()
+
+
+def broken() -> Embedder:
+    raise OSError("no network")
+
+
+def not_an_embedder() -> Embedder:
+    return object()  # type: ignore[return-value]
+
+
+def test_the_one_embedder_is_picked() -> None:
+    assert isinstance(
+        pick_embedder([Plugin("clock"), embedder_plugin("letters", letters)]), Letters
+    )
+
+
+@pytest.mark.parametrize(
+    ("plugins", "reason"),
+    [
+        ([Plugin("clock")], "install poltergeist-embedding-fastembed"),
+        (
+            [embedder_plugin("a", letters), embedder_plugin("b", letters)],
+            r"several embedders installed \(a, b\)",
+        ),
+        ([embedder_plugin("letters", broken)], "letters failed to start: no network"),
+        ([embedder_plugin("letters", not_an_embedder)], "doesn't implement Embedder"),
+    ],
+)
+def test_without_a_working_embedder_the_hub_says_why(plugins: list[Plugin], reason: str) -> None:
+    with pytest.raises(StartupError, match=reason):
+        pick_embedder(plugins)
