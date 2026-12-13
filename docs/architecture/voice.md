@@ -77,7 +77,7 @@ From the last word to the first sound, measured on a Mac over home Wi-Fi:
 |---|---|
 | The pause that ends the phrase | 0.5 s |
 | Silero noticing it | 0.05–0.2 s: the model's lag and the 0.1 s mic chunk |
-| Final text after the audio ends: Gladia | 0.17–0.24 s |
+| Final text after the audio ends: Gladia | 0.13–0.14 s median, at most 0.25 s in [evals](#evals) |
 | Intents and reply | ~2 ms |
 | First audio: ElevenLabs Flash v2.5 | 0.16–0.21 s; 0.3–0.8 s on a new connection |
 | Speaker | Built-in: none to speak of; Bluetooth: +0.1–0.3 s |
@@ -95,10 +95,10 @@ Live, the whole turn on recorded phrases: text 0.76–0.91 s, first audio 0.95�
 
 ```
 $ uv run poe evals-stt     # ~2 min; needs GLADIA_API_KEY; ~7 min of Gladia audio
-stt gladia en: 20 clips, WER …%, language 20 right, 0 wrong, 0 unsure, text … s after the audio
-stt gladia ru: …
-vad silero en: phrases cut by a 0.3 / 0.5 / 0.8 s pause: … / … / … of 20
-vad silero ru: …
+stt gladia en: 20 clips, WER 8.0%, language 20 right, 0 wrong, 0 unsure, text 0.14 s after the audio, at most 0.23
+stt gladia ru: 20 clips, WER 13.4%, language 20 right, 0 wrong, 0 unsure, text 0.13 s after the audio, at most 0.25
+vad silero en: phrases cut by a 0.3 / 0.5 / 0.8 s pause: 6 / 3 / 1 of 19; 1 over 15 s left out
+vad silero ru: phrases cut by a 0.3 / 0.5 / 0.8 s pause: 7 / 2 / 0 of 15; 5 over 15 s left out
 ```
 
 | Measure | How | Fails when |
@@ -106,7 +106,7 @@ vad silero ru: …
 | Words: WER per language | Word edit distance to FLEURS' transcription; both lowercased, without punctuation, ё as е | Over 15%: a broken provider or setting. Digits against spelled-out numbers count as errors |
 | Language | The transcript's against the clip's | Any is wrong: Polter would answer in it |
 | Latency: text after the audio ends | The last 2 s paced like a mic, the rest as fast as the provider takes it: the same latency as fully paced, in a fifth of the time | Never: the network varies |
-| VAD: phrases cut short | `until_pause` at each pause; cut if speech follows its end | Never: read sentences pause more than commands do |
+| VAD: phrases cut short | `until_pause` at each pause; cut if speech follows its end. Clips over 15 s are left out: the limit would end them, not a pause | Never: read sentences pause more than commands do |
 
 - Every installed STT provider whose key is set runs, as [0008](../adr/0008-providers-with-fallbacks.md) asks; now that's Gladia. Every installed VAD too.
 - Not in `poe check` or CI: they need keys, cost provider minutes and download ~20 MB. The pytest marker `live` keeps them out; `poe evals-stt` runs only them.
