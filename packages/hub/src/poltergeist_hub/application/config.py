@@ -44,6 +44,15 @@ class HubConfig(BaseModel, extra="forbid", frozen=True):
         return ZoneInfo(self.timezone) if self.timezone else None
 
 
+class VoiceConfig(BaseModel, extra="forbid", frozen=True):
+    pause: float = Field(
+        default=0.5,
+        gt=0,
+        le=5,  # rejects milliseconds such as 500
+        description="Seconds without speech that end a spoken phrase",
+    )
+
+
 @dataclass(frozen=True)
 class Config:
     hub: HubConfig
@@ -53,6 +62,7 @@ class Config:
     """Enabled plugins and their settings; None for a plugin without settings."""
     off: Mapping[str, str] = field(default_factory=dict)
     """Enabled plugins that can't run on this machine, and what to do: set a missing key."""
+    voice: VoiceConfig = field(default_factory=VoiceConfig)
 
 
 class ConfigError(Exception):
@@ -89,6 +99,7 @@ def load(
     if hub and hub.language not in languages:
         known = ", ".join(sorted(languages))
         problems.append(f"hub.language: no language pack for {hub.language!r}; there are {known}")
+    voice = _validate(VoiceConfig, data.pop("voice", {}), "voice", problems)
     tables = _table(data.pop("plugins", {}), "plugins", problems)
     installed = {plugin.name: plugin for plugin in plugins}
     problems += [f"plugins.{name}: no such plugin installed" for name in tables.keys() - installed]
@@ -115,15 +126,15 @@ def load(
         problems,
     )
     problems += [f"{key}: unknown setting" for key in data]
-    if problems or hub is None:
+    if problems or hub is None or voice is None:
         raise ConfigError(problems)
-    return Config(hub, providers, settings, off)
+    return Config(hub, providers, settings, off, voice)
 
 
 def json_schema(plugins: Sequence[Plugin]) -> dict[str, Any]:
     """The file's schema, for editors: secrets aren't in it, as they can't be in the file."""
     tables = {plugin.name: _file_model(plugin) for plugin in plugins}
-    models: list[type[BaseModel]] = [HubConfig, *tables.values()]
+    models: list[type[BaseModel]] = [HubConfig, VoiceConfig, *tables.values()]
     refs, defs = models_json_schema([(model, "validation") for model in models])
     ports = {
         port_key(port): {"type": "array", "items": {"enum": names}}
@@ -138,6 +149,7 @@ def json_schema(plugins: Sequence[Plugin]) -> dict[str, Any]:
             {
                 "version": {"const": VERSION, "default": VERSION},
                 "hub": refs[HubConfig, "validation"],
+                "voice": refs[VoiceConfig, "validation"],
                 "providers": _table_schema(ports),
                 "plugins": _table_schema(plugin_tables),
             }

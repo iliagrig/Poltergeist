@@ -2,7 +2,14 @@ from collections.abc import Iterable, Sequence
 from typing import Protocol
 
 from poltergeist_hub.application.config import Config, port_key
-from poltergeist_sdk import Embedder, LanguageDetector, Plugin, SpeechToText, TextToSpeech
+from poltergeist_sdk import (
+    Embedder,
+    LanguageDetector,
+    Plugin,
+    SpeechToText,
+    TextToSpeech,
+    VoiceActivityDetector,
+)
 from poltergeist_sdk.providers import Provider
 
 ENTRY_POINT_GROUP = "poltergeist.plugins"
@@ -103,6 +110,18 @@ def start_text_to_speech(plugins: Sequence[Plugin], config: Config) -> TextToSpe
     if isinstance(tts := _create(chosen, config), TextToSpeech):
         return tts
     raise StartupError(f"text to speech {chosen[0]} doesn't implement TextToSpeech")
+
+
+def start_voice_activity_detector(
+    plugins: Sequence[Plugin], config: Config
+) -> VoiceActivityDetector:
+    """Voice runs without it, ending each phrase on Enter: the caller warns why."""
+    chosen = require_provider(plugins, config, VoiceActivityDetector, "poltergeist-vad-silero")
+    if isinstance(vad := _create(chosen, config), VoiceActivityDetector):
+        return vad
+    raise StartupError(
+        f"voice activity detector {chosen[0]} doesn't implement VoiceActivityDetector"
+    )
 
 
 def _create(chosen: Chosen, config: Config) -> object:

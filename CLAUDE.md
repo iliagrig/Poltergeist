@@ -17,7 +17,7 @@ Layout, naming and dependency rules: [docs/architecture/repository.md](docs/arch
 | `uv run poe check` | Everything CI runs: style, types, dependency rules, tests, evals |
 | `uv run poe fmt` | Format and autofix |
 | `uv run polter chat` | Talk to Polter in text, one phrase per line |
-| `uv run polter voice` | Talk to Polter aloud: Enter, speak, Enter |
+| `uv run polter voice` | Talk to Polter aloud: Enter, then speak; a pause ends the phrase |
 
 ## Design before code
 

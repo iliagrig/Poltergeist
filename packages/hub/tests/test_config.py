@@ -52,12 +52,14 @@ def test_a_file_sets_the_hub_and_each_plugin() -> None:
     data = {
         "version": 1,
         "hub": {"language": "ru", "timezone": "Europe/Vienna"},
+        "voice": {"pause": 0.8},
         "providers": {"embedder": ["letters"]},
         "plugins": {"letters": {"threshold": 0.5}, **WEATHER},
     }
     config = load(plugins(), data, ENV, languages=LANGUAGES)
     assert config.hub.language == "ru"
     assert config.hub.zone == ZoneInfo("Europe/Vienna")
+    assert config.voice.pause == 0.8
     assert config.providers == {"embedder": ("letters",)}
     assert config.plugins == {
         "clock": None,
@@ -69,6 +71,7 @@ def test_a_file_sets_the_hub_and_each_plugin() -> None:
 def test_settings_left_out_take_their_defaults() -> None:
     config = load(plugins(), {"plugins": WEATHER}, ENV, languages=LANGUAGES)
     assert (config.hub.language, config.hub.zone) == ("en", None)
+    assert config.voice.pause == 0.5
     assert config.plugins["letters"] == LettersConfig(api_key=SecretStr("sk-test-123"))
 
 
@@ -85,6 +88,8 @@ def test_a_disabled_plugin_is_left_out_and_unchecked() -> None:
         ({"hub": {"timezone": "Mars/Base"}}, "hub.timezone: unknown time zone 'Mars/Base'"),
         ({"hub": {"language": "xx"}}, "hub.language: no language pack for 'xx'; there are en, ru"),
         ({"hub": "ru"}, "hub: input should be a valid dictionary"),
+        ({"voice": {"pause": 500}}, "voice.pause: input should be less than or equal to 5"),
+        ({"voice": {"paus": 1}}, "voice.paus: unknown setting"),
         ({"version": 2}, "version: this hub reads version 1, not 2"),
         ({"langauge": "ru"}, "langauge: unknown setting"),
         ({"plugins": {"nope": {}}}, "plugins.nope: no such plugin installed"),
@@ -151,6 +156,7 @@ def test_the_schema_describes_the_file_without_secrets() -> None:
     assert letters["properties"].keys() == {"enabled", "threshold"}
     assert letters["additionalProperties"] is False
     assert defs["HubConfig"]["properties"].keys() == {"language", "timezone"}
+    assert defs["VoiceConfig"]["properties"].keys() == {"pause"}
 
 
 class SpeechToText:
