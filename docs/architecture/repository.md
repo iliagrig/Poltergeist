@@ -15,6 +15,7 @@ poltergeist/
 │   ├── skill/                # clock, timers, weather, home, music
 │   ├── stt/                  # gladia, faster-whisper
 │   ├── tts/                  # elevenlabs, piper
+│   ├── vad/                  # silero
 │   ├── llm/                  # anthropic, ollama
 │   ├── embedding/            # fastembed
 │   ├── langid/               # lingua
