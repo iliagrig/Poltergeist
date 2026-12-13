@@ -12,6 +12,7 @@
 | [0008](0008-providers-with-fallbacks.md) | Providers with fallbacks | Accepted |
 | [0009](0009-config-as-typed-schema.md) | Config as a typed schema | Accepted |
 | [0010](0010-python-core-in-uv-workspace.md) | Python core in a uv workspace | Accepted |
+| [0011](0011-agpl-platform-apache-contracts.md) | AGPL for the platform, Apache-2.0 for its contracts | Accepted |
 
 ## Rules
 
