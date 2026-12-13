@@ -17,6 +17,7 @@ poltergeist/
 │   ├── tts/                  # piper
 │   ├── llm/                  # anthropic, ollama
 │   ├── embedding/            # fastembed
+│   ├── langid/               # lingua
 │   ├── wakeword/             # openwakeword
 │   ├── device/               # tuya
 │   ├── notify/               # phone push, messengers
@@ -31,6 +32,7 @@ poltergeist/
 │   └── reference/            # config and protocol, generated
 ├── evals/
 │   ├── intents/              # phrase → expected command, per language
+│   ├── langid/               # phrase → its language
 │   └── stt/                  # recordings + transcripts → provider comparison
 ├── tests/                    # cross-package: repo conventions, end-to-end
 ├── .github/                  # CI

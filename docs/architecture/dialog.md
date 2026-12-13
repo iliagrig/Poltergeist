@@ -5,15 +5,13 @@ One turn: a phrase comes in, a reply in the same language goes out. Plugins retu
 ## Goal
 
 ```
-$ uv run polter chat --language ru
-> what time is it
-Сейчас 14:05.
-> make me a sandwich
-Не понимаю.
-
 $ uv run polter chat
 > what time is it
 It's 2:05 PM.
+> который час
+Сейчас 14:05.
+> включи Imagine Dragons
+Не понимаю.
 ```
 
 Russian phrases on the way in: [intents](intents.md).
@@ -24,11 +22,14 @@ Russian phrases on the way in: [intents](intents.md).
 sequenceDiagram
     participant I as Chat or voice
     participant A as Assistant
+    participant D as Language detector
     participant M as Intents
     participant C as Commands
     participant P as Plugin
     participant R as Replies
-    I->>A: turn: text, language, actor
+    I->>A: turn: text, actor, language if known
+    A->>D: text, among en and ru
+    D-->>A: ru
     A->>M: text
     M-->>A: clock.now
     A->>C: invoke clock.now
@@ -87,7 +88,36 @@ failed = Не получилось.
 
 ## Language of a turn
 
-A turn's language comes from its input: the language STT detects in speech, or a detector for text. If the input can't tell, the configured default applies. A reply uses the pack of the turn's language, or the default's if that language has no pack.
+```mermaid
+flowchart LR
+    T[turn] --> V{"input carries<br/>a language?"}
+    V -->|"yes: STT, with voice"| L[turn language]
+    V -->|"no: text"| D{"detector, among<br/>the packs' languages"}
+    D -->|sure| L
+    D -->|"unsure, failed<br/>or none installed"| H[hub.language]
+    H --> L
+```
+
+- The detector chooses only among languages with a pack: Polter answers in no other, and among few languages even "ok" or "да" comes out right.
+- With one pack, nothing is detected.
+- Latin words in a phrase with another script are names, as in "включи Imagine Dragons"; detection ignores them.
+- A reply uses the pack of the turn's language, or `hub.language`'s if it has none.
+
+### Language detector
+
+A port in the sdk; the provider plugin `plugins/langid/lingua` implements it, as [0008](../adr/0008-providers-with-fallbacks.md) requires.
+
+Measured on the 42 intents eval phrases plus 18 short ones such as "ok", "next song", "да" and "громче"; for languages sharing a script, 31 German and French ones added:
+
+| Detector | Among all its languages, wrong of 60 | Among en, ru, wrong of 60 | Among en, de, fr, ru, wrong of 91 | Mixed, right of 7 | Per phrase | Memory | Installed |
+|---|---|---|---|---|---|---|---|
+| **lingua** | 1, unsure 35 | **0** | **1, unsure 8** | 3; **7 with names ignored** | 0.004 ms | **3 MB** | 304 MB |
+| py3langid | 14 | 0 | 6 | 7 | 0.14 ms | 121 MB | 4 MB |
+| fastText lid.176 | 3 | 1 | 3 | 7 | 0.014 ms | 3 MB | 1 MB |
+| langdetect | 18 | | | | 0.6 ms | 65 MB | |
+| Script: Cyrillic or Latin | 0 | 0 | 31 | 2 | | 0 | 0 |
+
+Mixed: Russian commands with Latin names, such as "открой YouTube". lingua at minimum relative distance 0.2; at 0 it is never unsure, and gets 13 and 3 wrong: "ok" → Zulu. On an Apple M-series CPU.
 
 ## API
 
@@ -105,6 +135,14 @@ async def now() -> CurrentTime:
     return CurrentTime(time=datetime.now(UTC))
 ```
 
+A language detector returns one of the languages it is given, or None when unsure:
+
+```python
+@runtime_checkable
+class LanguageDetector(Protocol):
+    async def detect(self, text: str, among: Collection[str]) -> str | None: ...
+```
+
 A failure carries a code for callers and a message for the log. The user hears the pack's `failed`:
 
 ```python
@@ -120,26 +158,34 @@ raise CommandError("no_alarm", "no alarm is set")
 | Where kinds live | `sdk` · `protocol` | `protocol`: plugins in any language return them. `sdk` re-exports them |
 | Where packs live | In the hub · a plugin per language | In the hub while languages are few and change with the vocabulary |
 | Plugin error messages | Spoken · logged | Logged: they're in the developer's language |
-| Language of a turn | Configured · per turn | Per turn, falling back to config. Detection comes with intents and voice |
+| Language of a turn | Configured · per turn | Per turn: the input's, else detected, else `hub.language` |
+| Detect among | Every language · the packs' languages | The packs': among all, short phrases come out wrong or unsure, and Polter can't answer in a language without a pack |
+| Detector | lingua · py3langid · fastText lid.176 · langdetect · script only | lingua (Apache-2.0): the fewest mistakes where languages share a script, can say "unsure", 3 MB in memory. It installs 304 MB, as its wheel holds every language. fastText's model is CC-BY-SA-3.0; a script check can't tell English from German |
+| Where it runs | A hub adapter · a provider plugin | Plugin `plugins/langid/lingua`: a capability with alternatives, as [0008](../adr/0008-providers-with-fallbacks.md) says. Uninstalled or `enabled = false`: every text turn is in `hub.language` |
+| Unsure | `hub.language` · the conversation's last language | `hub.language`, the home's usual language. Conversations don't exist yet. The plugin is unsure below a minimum relative distance of 0.2: an unsure answer falls back to the likely language, a wrong one doesn't |
+| Mixed scripts | The whole phrase · Latin words in another script are names | Names: artists and apps keep their Latin spelling in Russian. lingua alone says "включи Spotify" is English |
+| `chat --language` | Keep · remove | Remove: detection replaces it |
 
 ## Checklist
 
 | Concern | Answer |
 |---|---|
-| Languages: what the user says and hears | Any language with a pack, per turn. Plugins carry no words. `en` and `ru` to start |
+| Languages: what the user says and hears | Any language with a pack, detected per turn. Plugins carry no words. `en` and `ru` to start |
 | Time: zones, daylight saving | Kinds carry instants with an offset. Packs say them in the home zone, looked up at reply time so DST is right, in the locale's 12- or 24-hour format |
-| Errors: what the user hears, what the logs get | The user hears the pack's `failed`. Plugin messages and crashes go to the log |
-| Offline: what works without internet | Packs work offline. A result without a kind needs the LLM; offline it gets `done` |
+| Errors: what the user hears, what the logs get | The user hears the pack's `failed`. Plugin messages and crashes go to the log. A failed detection is logged; the turn goes on in `hub.language` |
+| Offline: what works without internet | Packs and lingua work offline. A result without a kind needs the LLM; offline it gets `done` |
 | Users: who asked, what they may do | Unchanged: the actor travels with the command. Per-user language comes with users |
-| Security: untrusted input, secrets | Plugins send data, not templates, so nothing they send is executed as a format |
-| Latency: how long, against which budget | Formatting a message takes well under a millisecond |
-| Config: what is configurable | `hub.language` and `hub.timezone` in the [config](config.md). `chat --language` overrides the language until text gets a detector |
-| Tests: how we check it, evals included | Every pack has every message; every kind renders in every language; end to end in `en` and `ru` |
-| Plugin authors: what they have to write | Return a kind when one fits. No reply files |
+| Security: untrusted input, secrets | Plugins send data, not templates, so nothing they send is executed as a format. Phrases stay on the hub |
+| Latency: how long, against which budget | Detecting and formatting take well under a millisecond each. The first detection loads two language models: 7 ms |
+| Config: what is configurable | `hub.language` and `hub.timezone` in the [config](config.md); `[providers] language_detector` picks among several detectors |
+| Tests: how we check it, evals included | Every pack has every message; every kind renders in every language. `evals/langid`: every intents phrase plus short and mixed ones; any wrong language fails, unsure ones are reported. End to end: `en` and `ru` in one chat |
+| Plugin authors: what they have to write | Return a kind when one fits. No reply files. A detector: one method |
 
 ## Out of scope
 
 - Wording results without a kind with the LLM: with the agent.
-- Detecting a turn's language: with intents and voice.
+- The language STT hears: with voice.
+- Remembering a conversation's language for an unsure turn: with conversations.
+- Limiting detection to the languages a home speaks: once two packs share a script.
 - Error kinds such as `not_found`: with timers.
 - Per-user language and a 12- or 24-hour preference: with users.
