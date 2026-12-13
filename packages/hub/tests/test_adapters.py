@@ -3,6 +3,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 import pytest
+from pydantic import BaseModel, SecretStr
 
 from poltergeist_hub.adapters.config_file import read_env, read_file
 from poltergeist_hub.adapters.plugins import (
@@ -12,7 +13,7 @@ from poltergeist_hub.adapters.plugins import (
     start_language_detector,
 )
 from poltergeist_hub.application.config import ConfigError, load
-from poltergeist_sdk import Embedder, LanguageDetector, Plugin
+from poltergeist_sdk import Embedder, LanguageDetector, Plugin, secret
 
 
 @dataclass(frozen=True)
@@ -69,6 +70,20 @@ def start(plugins: list[Plugin], data: dict[str, object] | None = None) -> Embed
     return start_embedder(plugins, load(plugins, data or {}, {}, languages={"en"}))
 
 
+class KeyConfig(BaseModel):
+    api_key: SecretStr = secret("LETTERS_API_KEY")
+
+
+def keyed(name: str) -> Plugin:
+    plugin = Plugin(name, config=KeyConfig)
+
+    @plugin.provider
+    def embedder() -> Embedder:
+        return Letters()
+
+    return plugin
+
+
 def test_the_one_embedder_is_picked() -> None:
     assert isinstance(start([Plugin("clock"), embedder_plugin("letters", letters)]), Letters)
 
@@ -76,6 +91,12 @@ def test_the_one_embedder_is_picked() -> None:
 def test_config_picks_among_several_embedders() -> None:
     plugins = [embedder_plugin("broken", broken), embedder_plugin("letters", letters)]
     assert isinstance(start(plugins, {"providers": {"embedder": ["letters"]}}), Letters)
+
+
+def test_an_embedder_without_its_key_is_skipped_for_the_next() -> None:
+    plugins = [keyed("keyed"), embedder_plugin("letters", letters)]
+    data: dict[str, object] = {"providers": {"embedder": ["keyed", "letters"]}}
+    assert isinstance(start(plugins, data), Letters)
 
 
 @pytest.mark.parametrize(
@@ -94,6 +115,11 @@ def test_config_picks_among_several_embedders() -> None:
         ),
         ([embedder_plugin("letters", broken)], {}, "letters failed to start: no network"),
         ([embedder_plugin("letters", not_an_embedder)], {}, "doesn't implement Embedder"),
+        (
+            [keyed("keyed")],
+            {},
+            r"embedder keyed is off: set LETTERS_API_KEY in the environment or \.env",
+        ),
     ],
 )
 def test_without_a_working_embedder_the_hub_says_why(

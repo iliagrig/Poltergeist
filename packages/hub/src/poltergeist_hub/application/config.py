@@ -2,7 +2,7 @@
 
 import re
 from collections.abc import Collection, Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import tzinfo
 from typing import Any
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
@@ -51,6 +51,8 @@ class Config:
     """Plugins in order of preference, per port: `embedder`."""
     plugins: Mapping[str, BaseModel | None]
     """Enabled plugins and their settings; None for a plugin without settings."""
+    off: Mapping[str, str] = field(default_factory=dict)
+    """Enabled plugins that can't run on this machine, and what to do: set a missing key."""
 
 
 class ConfigError(Exception):
@@ -92,21 +94,30 @@ def load(
     problems += [f"plugins.{name}: no such plugin installed" for name in tables.keys() - installed]
 
     settings: dict[str, BaseModel | None] = {}
+    off: dict[str, str] = {}
     for plugin in plugins:
         table = _table(tables.get(plugin.name, {}), f"plugins.{plugin.name}", problems)
         enabled = table.pop("enabled", True)
         if enabled is True:
-            settings[plugin.name] = _settings(plugin, table, env, problems)
+            missing = _missing_keys(plugin, env)
+            config = _settings(plugin, table, env, problems)
+            if missing:
+                off[plugin.name] = f"set {', '.join(missing)} in the environment or .env"
+            else:
+                settings[plugin.name] = config
         elif enabled is not False:
             problems.append(f"plugins.{plugin.name}.enabled: true or false")
 
     providers = _providers(
-        _table(data.pop("providers", {}), "providers", problems), plugins, settings, problems
+        _table(data.pop("providers", {}), "providers", problems),
+        plugins,
+        settings.keys() | off.keys(),
+        problems,
     )
     problems += [f"{key}: unknown setting" for key in data]
     if problems or hub is None:
         raise ConfigError(problems)
-    return Config(hub, providers, settings)
+    return Config(hub, providers, settings, off)
 
 
 def json_schema(plugins: Sequence[Plugin]) -> dict[str, Any]:
@@ -148,8 +159,8 @@ def _settings(
     problems += [f"{where}.{key}: unknown setting" for key in table if key not in fields]
     values = {key: value for key, value in table.items() if key in fields}
     missing: set[str] = set()
-    for name, field in fields.items():
-        if (variable := secret_env(field)) is None:
+    for name, setting in fields.items():
+        if (variable := secret_env(setting)) is None:
             continue
         if name in values:
             problems.append(f"{where}.{name}: secrets go in the environment or .env, as {variable}")
@@ -157,17 +168,23 @@ def _settings(
         if variable in env:
             values[name] = env[variable]
         else:
-            problems.append(f"{where}.{name}: set {variable} in the environment or .env")
             missing.add(name)
     if model is None:
         return None
     return _validate(model, values, where, problems, skip=missing)
 
 
+def _missing_keys(plugin: Plugin, env: Mapping[str, str]) -> list[str]:
+    """The environment variables of its secrets that aren't set."""
+    fields = plugin.config_model.model_fields if plugin.config_model else {}
+    variables = (secret_env(setting) for setting in fields.values())
+    return [variable for variable in variables if variable is not None and variable not in env]
+
+
 def _providers(
     table: dict[str, Any],
     plugins: Sequence[Plugin],
-    enabled: Mapping[str, object],
+    enabled: Collection[str],
     problems: list[str],
 ) -> dict[str, tuple[str, ...]]:
     ports = {port_key(port): port for port in PORTS}
@@ -226,9 +243,9 @@ def _file_model(plugin: Plugin) -> type[BaseModel]:
     """A plugin's table as the file holds it: its settings without secrets, plus `enabled`."""
     model = plugin.config_model
     fields: dict[str, Any] = {
-        name: (field.annotation, field)
-        for name, field in (model.model_fields.items() if model else ())
-        if secret_env(field) is None
+        name: (setting.annotation, setting)
+        for name, setting in (model.model_fields.items() if model else ())
+        if secret_env(setting) is None
     }
     enabled = Field(default=True, description="false turns the plugin off")
     return create_model(

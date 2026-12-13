@@ -40,3 +40,7 @@ flowchart LR
 | Untyped dicts | Errors surface deep at runtime |
 | Environment variables only | Don't fit nested, per-plugin config |
 | Config in a database, edited only in the UI | Can't be versioned, reviewed or copied as a file |
+
+## Updates
+
+- 2026-12-13: A key missing from the environment turns its plugin off with a warning; only what needs the plugin stops: [config](../architecture/config.md#decisions).

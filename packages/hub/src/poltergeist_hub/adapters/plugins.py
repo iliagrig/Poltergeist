@@ -36,7 +36,7 @@ def load_plugins(entries: Iterable[EntryPoint]) -> list[Plugin]:
 
 
 def choose_provider(plugins: Sequence[Plugin], config: Config, port: type) -> Chosen | None:
-    """The first in `[providers]`, else the only one enabled; None if none is."""
+    """The first in `[providers]` that's on, else the only one on; None if none is."""
     offers = {
         p.name: provider
         for p in plugins
@@ -44,7 +44,7 @@ def choose_provider(plugins: Sequence[Plugin], config: Config, port: type) -> Ch
     }
     key = port_key(port)
     if order := config.providers.get(key):
-        return order[0], offers[order[0]]
+        return next(((name, offers[name]) for name in order if name in offers), None)
     if len(offers) > 1:
         names = ", ".join(offers)
         raise StartupError(
@@ -53,13 +53,23 @@ def choose_provider(plugins: Sequence[Plugin], config: Config, port: type) -> Ch
     return next(iter(offers.items()), None)
 
 
+def require_provider(plugins: Sequence[Plugin], config: Config, port: type, install: str) -> Chosen:
+    """For what can't run without the port: none says why, and what to do."""
+    if chosen := choose_provider(plugins, config, port):
+        return chosen
+    noun = _noun(port)
+    offering = [p.name for p in plugins if port in p.providers]
+    for name in offering:
+        if reason := config.off.get(name):
+            raise StartupError(f"{noun} {name} is off: {reason}")
+    if offering:
+        raise StartupError(f"no {noun} enabled: enable {', '.join(offering)}")
+    raise StartupError(f"no {noun} installed: install {install}")
+
+
 def choose_embedder(plugins: Sequence[Plugin], config: Config) -> Chosen:
     """Intents need an embedder: none is an error."""
-    if chosen := choose_provider(plugins, config, Embedder):
-        return chosen
-    if disabled := [p.name for p in plugins if Embedder in p.providers]:
-        raise StartupError(f"no embedder enabled: enable {', '.join(disabled)}")
-    raise StartupError("no embedder installed: install poltergeist-embedding-fastembed")
+    return require_provider(plugins, config, Embedder, "poltergeist-embedding-fastembed")
 
 
 def start_embedder(plugins: Sequence[Plugin], config: Config) -> Embedder:
