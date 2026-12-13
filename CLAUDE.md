@@ -25,7 +25,7 @@ Layout, naming and dependency rules: [docs/architecture/repository.md](docs/arch
 2. Commit on the branch as described in [Commits](#commits).
 3. When the work is done, push the branch and open a PR: what changed, why, how to check it.
 
-A branch holds one finished piece of work and lives hours to a couple of days. If it grows longer, split it.
+A branch holds one finished piece of work, sliced vertically: behavior you can run, not a layer nobody calls yet. It lives hours to a couple of days; if it grows longer, split it.
 
 ## Commits
 
