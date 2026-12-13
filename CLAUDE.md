@@ -18,13 +18,22 @@ Layout, naming and dependency rules: [docs/architecture/repository.md](docs/arch
 | `uv run poe fmt` | Format and autofix |
 | `uv run polter chat` | Talk to Polter in text, one phrase per line |
 
+## Design before code
+
+A change to behavior or an API starts as a design the user approves. A typo or a rename doesn't need one.
+
+1. Write `docs/architecture/<topic>.md` from the [template](docs/architecture/template.md) as the branch's first commit, and open the PR as a draft.
+2. Discuss it until the user approves. A decision that is costly to revert also gets an [ADR](docs/adr/README.md).
+3. Code follows the design. If the code needs a decision the design doesn't cover, stop and ask; don't decide and report afterwards.
+4. Once merged, the doc describes how that part works and stays current like any other doc.
+
 ## Branches
 
 `main` takes changes only through PRs with green CI, merged by rebase. It never takes a direct push or a force push.
 
 1. Branch from an up-to-date `main`: `<type>/<topic>` with a commit type, e.g. `feat/timers`, `docs/adr-foundations`.
 2. Commit on the branch as described in [Commits](#commits).
-3. When the work is done, push the branch and open a PR: what changed, why, how to check it.
+3. Push the branch and open a PR: what changed, why, how to check it. A design opens it as a draft; mark it ready when the code is done.
 
 A branch holds one finished piece of work, sliced vertically: behavior you can run, not a layer nobody calls yet. It lives hours to a couple of days; if it grows longer, split it.
 
