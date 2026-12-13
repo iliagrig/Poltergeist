@@ -5,15 +5,13 @@ A phrase in any language → the command it asks for, by meaning; when unsure, n
 ## Goal
 
 ```
-$ uv run polter chat --language ru
+$ uv run polter chat
+> what's the time now
+It's 2:05 PM.
 > подскажи, который час
 Сейчас 14:05.
 > таймер на час
 Не понимаю.
-
-$ uv run polter chat
-> what's the time now
-It's 2:05 PM.
 ```
 
 The clock still gives only English examples.

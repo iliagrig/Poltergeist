@@ -1,13 +1,18 @@
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Collection, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 
 import pytest
 
 from poltergeist_hub.adapters.config_file import read_env, read_file
-from poltergeist_hub.adapters.plugins import StartupError, load_plugins, start_embedder
+from poltergeist_hub.adapters.plugins import (
+    StartupError,
+    load_plugins,
+    start_embedder,
+    start_language_detector,
+)
 from poltergeist_hub.application.config import ConfigError, load
-from poltergeist_sdk import Embedder, Plugin
+from poltergeist_sdk import Embedder, LanguageDetector, Plugin
 
 
 @dataclass(frozen=True)
@@ -124,3 +129,54 @@ def test_the_environment_wins_over_dotenv(tmp_path: Path, monkeypatch: pytest.Mo
     monkeypatch.setenv("POLTERGEIST_TEST_B", "from-env")
     env = read_env(tmp_path)
     assert (env["POLTERGEIST_TEST_A"], env["POLTERGEIST_TEST_B"]) == ("from-file", "from-env")
+
+
+class English:
+    async def detect(self, text: str, among: Collection[str]) -> str | None:
+        return "en" if text.isascii() and "en" in among else None
+
+
+def detector_plugin(name: str, factory: Callable[[], LanguageDetector]) -> Plugin:
+    plugin = Plugin(name)
+    plugin.provider(factory)
+    return plugin
+
+
+def english() -> LanguageDetector:
+    return English()
+
+
+def not_a_detector() -> LanguageDetector:
+    return object()  # type: ignore[return-value]
+
+
+def detector(plugins: list[Plugin], data: dict[str, object] | None = None) -> object:
+    return start_language_detector(plugins, load(plugins, data or {}, {}, languages={"en"}))
+
+
+def test_the_one_detector_is_started() -> None:
+    assert isinstance(detector([Plugin("clock"), detector_plugin("english", english)]), English)
+
+
+@pytest.mark.parametrize(
+    "data", [None, {"plugins": {"english": {"enabled": False}}}], ids=["none", "disabled"]
+)
+def test_without_a_detector_the_hub_runs_on(data: dict[str, object] | None) -> None:
+    plugins = [Plugin("clock")] if data is None else [detector_plugin("english", english)]
+    assert detector(plugins, data) is None
+
+
+@pytest.mark.parametrize(
+    ("plugins", "reason"),
+    [
+        (
+            [detector_plugin("a", english), detector_plugin("b", english)],
+            r"several language detectors enabled \(a, b\): pick one in \[providers\] "
+            "language_detector",
+        ),
+        ([detector_plugin("x", not_a_detector)], "x doesn't implement LanguageDetector"),
+    ],
+)
+def test_a_detector_that_cant_start_stops_the_hub(plugins: list[Plugin], reason: str) -> None:
+    with pytest.raises(StartupError, match=reason):
+        detector(plugins)

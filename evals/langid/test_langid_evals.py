@@ -6,10 +6,13 @@ from importlib.metadata import entry_points
 from pathlib import Path
 
 from poltergeist_hub.adapters.fluent_packs import FluentPacks
-from poltergeist_hub.adapters.plugins import ENTRY_POINT_GROUP, choose_provider, load_plugins
+from poltergeist_hub.adapters.plugins import (
+    ENTRY_POINT_GROUP,
+    load_plugins,
+    start_language_detector,
+)
 from poltergeist_hub.application.config import load
 from poltergeist_hub.bootstrap import PACKS
-from poltergeist_sdk import LanguageDetector
 
 HERE = Path(__file__).parent
 
@@ -27,11 +30,8 @@ def test_no_phrase_gets_a_wrong_language(eval_report: list[str]) -> None:
     languages = FluentPacks(PACKS).languages
     plugins = load_plugins(entry_points(group=ENTRY_POINT_GROUP))
     config = load(plugins, {}, {}, languages=languages)  # defaults, not the user's file
-    chosen = choose_provider(plugins, config, LanguageDetector)
-    assert chosen, "no language detector installed"
-    name, provider = chosen
-    detector = provider.create(config.plugins[name])
-    assert isinstance(detector, LanguageDetector)
+    detector = start_language_detector(plugins, config)
+    assert detector, "no language detector installed"
 
     async def run() -> list[tuple[str, str, str | None]]:
         return [
@@ -43,7 +43,7 @@ def test_no_phrase_gets_a_wrong_language(eval_report: list[str]) -> None:
     unsure = [phrase for phrase, _, got in results if got is None]
     wrong = [(phrase, got) for phrase, expected, got in results if got not in {None, expected}]
     eval_report.append(
-        f"langid {name} among {', '.join(sorted(languages))}: {len(results)} phrases,"
+        f"langid among {', '.join(sorted(languages))}: {len(results)} phrases,"
         f" {len(wrong)} wrong, {len(unsure)} unsure {unsure}"
     )
     assert not wrong, f"phrase, detected: {wrong}"
