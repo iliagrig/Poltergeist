@@ -89,6 +89,28 @@ Live, the whole turn on recorded phrases: text 0.76–0.91 s, first audio 0.95�
 - Opening a Gladia session takes 0.3–0.7 s. It overlaps the phrase: the plugin opens it at the first audio and buffers until connected.
 - ElevenLabs reuses one connection, alive after 90 s idle; only the first reply pays for a new one.
 
+## Evals
+
+`evals/stt` checks hearing on real speech: the first 20 test clips per language of [FLEURS](https://huggingface.co/datasets/google/fleurs), read sentences under CC-BY-4.0. They download once to `~/.cache/poltergeist/evals/fleurs` and stay out of git.
+
+```
+$ uv run poe evals-stt     # ~2 min; needs GLADIA_API_KEY; ~7 min of Gladia audio
+stt gladia en: 20 clips, WER …%, language 20 right, 0 wrong, 0 unsure, text … s after the audio
+stt gladia ru: …
+vad silero en: phrases cut by a 0.3 / 0.5 / 0.8 s pause: … / … / … of 20
+vad silero ru: …
+```
+
+| Measure | How | Fails when |
+|---|---|---|
+| Words: WER per language | Word edit distance to FLEURS' transcription; both lowercased, without punctuation, ё as е | Over 15%: a broken provider or setting. Digits against spelled-out numbers count as errors |
+| Language | The transcript's against the clip's | Any is wrong: Polter would answer in it |
+| Latency: text after the audio ends | The last 2 s paced like a mic, the rest as fast as the provider takes it: the same latency as fully paced, in a fifth of the time | Never: the network varies |
+| VAD: phrases cut short | `until_pause` at each pause; cut if speech follows its end | Never: read sentences pause more than commands do |
+
+- Every installed STT provider whose key is set runs, as [0008](../adr/0008-providers-with-fallbacks.md) asks; now that's Gladia. Every installed VAD too.
+- Not in `poe check` or CI: they need keys, cost provider minutes and download ~20 MB. The pytest marker `live` keeps them out; `poe evals-stt` runs only them.
+
 ## API
 
 ```python
@@ -203,6 +225,9 @@ Enter: talk, Enter again: done, Ctrl-D: quit
 | Voice settings | The hub's, for every provider · each provider's own | Each provider's, in its `[plugins.<name>]`: voice IDs, models and styles don't map across providers. The hub passes only the language |
 | A plugin's key is missing | Stop every start · the plugin is off, with a warning | Off, with a warning: Polter starts with what it has, and CI has no keys. A `polter` command that needs the plugin stops and names the key; `enabled = false` silences the warning. Refines the [config](config.md#decisions) rule for missing settings |
 | Fallback chains | Now · with a second provider | With a second provider: one per port until then |
+| Eval speech | Own recordings · Common Voice · FLEURS | FLEURS: `en`, `ru` and 100 more languages, ungated, a standard benchmark. Common Voice needs an account; own recordings come with the node. Its sentences are longer than commands, so VAD cut-offs are a worst case |
+| Eval clips | Random · the first N of the test archive | The first 20 per language at a pinned revision: the same clips every run, and the download stops after them, ~10 MB instead of 290–430 MB |
+| When `evals/stt` runs | `poe check` · on demand | On demand: CI has no keys, and each run costs ~7 min of provider audio |
 
 ## Checklist
 
@@ -216,12 +241,12 @@ Enter: talk, Enter again: done, Ctrl-D: quit
 | Security: untrusted input, secrets | Keys only from the environment. Audio goes to Gladia, reply text to ElevenLabs; Gladia's free plan trains on audio unless opted out in its settings. A transcript is untrusted, like typed text |
 | Latency: how long, against which budget | [Latency](#latency): ~1.0 s of 1 s |
 | Config: what is configurable | `[voice] pause`; `[providers] voice_activity_detector, speech_to_text, text_to_speech`; `threshold` in `[plugins.silero]`, `voice`, `voices` and `model` in `[plugins.elevenlabs]`, `model` in `[plugins.gladia]` |
-| Tests: how we check it, evals included | The voice turn on fake VAD, STT, TTS, mic and speaker: each way a phrase ends. Silero on silence, noise, a tone and vowels synthesized in the test, so no audio files. Plugins against a fake ElevenLabs over httpx's mock transport and a fake Gladia WebSocket server. The console by hand: CI has no mic and no keys |
+| Tests: how we check it, evals included | The voice turn on fake VAD, STT, TTS, mic and speaker: each way a phrase ends. Silero on silence, noise, a tone and vowels synthesized in the test, so no audio files. Plugins against a fake ElevenLabs over httpx's mock transport and a fake Gladia WebSocket server. The console by hand: CI has no mic and no keys. [Evals](#evals) on FLEURS, on demand |
 | Plugin authors: what they have to write | VAD: `listen`. STT: `transcribe`. TTS: `sample_rate` and `synthesize`. One factory each, the port as return annotation |
 
 ## Out of scope
 
-- `evals/stt` on FLEURS clips, with latency per stage: next.
+- TTS evals: with a second TTS provider to compare.
 - Wake word, nodes, audio over protocol: with the Raspberry Pi.
 - Answering before the pause ends, on a turn-end model or the STT's finals: after `evals/stt` counts cut-off phrases.
 - Barge-in, filler phrases, acting on partials: need echo cancellation.
