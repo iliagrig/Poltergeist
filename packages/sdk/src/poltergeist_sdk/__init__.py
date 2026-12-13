@@ -11,6 +11,7 @@ from poltergeist_sdk.providers import (
     SpeechToText,
     TextToSpeech,
     Transcript,
+    VoiceActivityDetector,
 )
 from poltergeist_sdk.settings import secret
 
@@ -28,5 +29,6 @@ __all__ = [
     "SpeechToText",
     "TextToSpeech",
     "Transcript",
+    "VoiceActivityDetector",
     "secret",
 ]
