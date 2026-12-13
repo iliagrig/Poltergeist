@@ -42,3 +42,7 @@ flowchart LR
 |---|---|
 | A batch pipeline | 3–5 s per turn |
 | A speech-to-speech model only | One vendor, no local option. It can join later as a provider |
+
+## Updates
+
+- 2026-12-13: The fast path matches by meaning, not by templates: [0012](0012-intents-by-meaning-agent-fallback.md).

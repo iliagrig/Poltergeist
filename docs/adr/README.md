@@ -13,6 +13,7 @@
 | [0009](0009-config-as-typed-schema.md) | Config as a typed schema | Accepted |
 | [0010](0010-python-core-in-uv-workspace.md) | Python core in a uv workspace | Accepted |
 | [0011](0011-agpl-platform-apache-contracts.md) | AGPL for the platform, Apache-2.0 for its contracts | Accepted |
+| [0012](0012-intents-by-meaning-agent-fallback.md) | Intents: match by meaning, fall back to the agent | Accepted |
 
 ## Rules
 
@@ -25,5 +26,6 @@
 | Typo, link, wording | Edit in place |
 | Refinement, same decision | Add `- YYYY-MM-DD: …` under `## Updates` at the end |
 | A different decision | Write a new record; set the old one's status to `Superseded by` with a link to it |
+| [0012](0012-intents-by-meaning-agent-fallback.md) | Intents: match by meaning, fall back to the agent | Accepted |
 
 It's a refinement if someone who followed the old text still did the right thing.

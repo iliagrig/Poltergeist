@@ -29,7 +29,7 @@ poltergeist/
 │   ├── guides/               # install, write a plugin
 │   └── reference/            # config and protocol, generated
 ├── evals/
-│   ├── intents/              # phrase → expected tool call
+│   ├── intents/              # phrase → expected command, per language
 │   └── stt/                  # recordings + transcripts → provider comparison
 ├── tests/                    # cross-package: repo conventions, end-to-end
 ├── .github/                  # CI
