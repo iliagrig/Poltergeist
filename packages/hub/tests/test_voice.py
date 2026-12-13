@@ -1,7 +1,16 @@
 import asyncio
 import io
 import sys
-from collections.abc import AsyncIterable, AsyncIterator, Collection, Iterable, Mapping
+import threading
+from collections.abc import (
+    AsyncIterable,
+    AsyncIterator,
+    Callable,
+    Collection,
+    Iterable,
+    Iterator,
+    Mapping,
+)
 
 import pytest
 
@@ -11,16 +20,22 @@ from poltergeist_hub.application.commands import CommandRegistry
 from poltergeist_hub.application.intents import Intent
 from poltergeist_hub.application.replies import Arg, Replies
 from poltergeist_hub.application.voice import (
+    LONGEST,
+    WAIT,
     SilentMicrophoneError,
     Voice,
     VoiceError,
     whole_samples,
 )
 from poltergeist_protocol import Actor
-from poltergeist_sdk import Plugin, Transcript
+from poltergeist_sdk import SAMPLE_RATE, Plugin, Transcript, VoiceActivityDetector
 
 ANN = Actor(node="test", user="ann")
 TICK = Transcript("tick", "ru")
+SPEECH = b"\x7f\x00" * (SAMPLE_RATE // 10)
+"""0.1 s, loud."""
+HUSH = b"\x01\x00" * (SAMPLE_RATE // 10)
+"""0.1 s, quiet: no speech, but a mic that works."""
 
 
 class Packs:
@@ -85,11 +100,28 @@ class Speaker:
         self.played.append(([chunk async for chunk in audio], sample_rate))
 
 
+class Loudness:
+    """Hears speech in loud chunks."""
+
+    def __init__(self, fails: Exception | None = None) -> None:
+        self.fails = fails
+
+    def listen(self) -> Callable[[bytes], bool]:
+        def speech(chunk: bytes) -> bool:
+            if self.fails:
+                raise self.fails
+            return max(chunk, default=0) >= 0x40
+
+        return speech
+
+
 def voice(
-    heard: Transcript | Exception = TICK, mouth: Mouth | None = None
+    heard: Transcript | Exception = TICK,
+    mouth: Mouth | None = None,
+    vad: VoiceActivityDetector | None = None,
 ) -> tuple[Voice, Ears, Speaker]:
     ears, speaker = Ears(heard), Speaker()
-    return Voice(assistant(), ears, mouth or Mouth(), speaker), ears, speaker
+    return Voice(assistant(), ears, mouth or Mouth(), speaker, vad, pause=0.5), ears, speaker
 
 
 async def chunks(*recorded: bytes) -> AsyncIterator[bytes]:
@@ -148,15 +180,47 @@ def test_only_zeros_mean_a_blocked_microphone() -> None:
     assert asyncio.run(turn.hear(chunks())) == Transcript("", None), "no audio isn't silence"
 
 
+@pytest.mark.parametrize(
+    ("recorded", "sent"),
+    [
+        ([SPEECH, *[HUSH] * 8], [SPEECH, *[HUSH] * 5]),
+        ([SPEECH, *[HUSH] * 4, SPEECH, *[HUSH] * 8], [SPEECH, *[HUSH] * 4, SPEECH, *[HUSH] * 5]),
+        ([HUSH] * 80, [HUSH] * round(WAIT * 10)),
+        ([SPEECH] * 200, [SPEECH] * round(LONGEST * 10)),
+        ([HUSH, SPEECH], [HUSH, SPEECH]),
+    ],
+    ids=["a pause", "a shorter pause goes on", "nothing said", "the longest", "the audio ends"],
+)
+def test_a_phrase_ends_on(recorded: list[bytes], sent: list[bytes]) -> None:
+    turn, ears, _ = voice(vad=Loudness())
+    assert asyncio.run(turn.hear(chunks(*recorded))) == TICK
+    assert ears.audio == b"".join(sent)
+
+
+def test_without_a_voice_activity_detector_the_phrase_lasts_as_long_as_its_audio() -> None:
+    turn, ears, _ = voice()
+    assert not turn.ends_on_pause
+    asyncio.run(turn.hear(chunks(SPEECH, *[HUSH] * 80)))
+    assert len(ears.audio) == len(SPEECH) + len(HUSH) * 80
+
+
+def test_a_failing_voice_activity_detector_is_named() -> None:
+    turn, _, _ = voice(vad=Loudness(fails=RuntimeError("no model")))
+    with pytest.raises(VoiceError, match=r"^voice activity detection failed: no model$"):
+        asyncio.run(turn.hear(chunks(SPEECH)))
+
+
 class Recording:
     """What the mic records before `stop`."""
 
-    def __init__(self, recorded: Iterable[bytes]) -> None:
+    def __init__(self, recorded: Iterable[bytes], on_stop: Callable[[], object] = list) -> None:
         self.recorded = list(recorded)
         self.stopped = asyncio.Event()
+        self.on_stop = on_stop
 
     def stop(self) -> None:
         self.stopped.set()
+        self.on_stop()
 
     async def __aiter__(self) -> AsyncIterator[bytes]:
         for chunk in self.recorded:
@@ -222,6 +286,46 @@ def test_ctrl_d_while_listening_ends_after_the_turn(
     turn, _, _ = voice()
     out, _ = console(monkeypatch, capsys, turn, "\n")
     assert out.endswith("listening…\n> tick\nru done\n")
+
+
+class Keyboard:
+    """Presses Enter `times`, each after the mic stopped: a pause, not a key, ends each phrase."""
+
+    def __init__(self, times: int) -> None:
+        self.times = times
+        self.stopped = threading.Semaphore(0)
+
+    def __iter__(self) -> Iterator[str]:
+        for _ in range(self.times):
+            yield "\n"
+            self.stopped.acquire(timeout=5)
+
+
+def test_a_pause_ends_the_phrase_and_the_next_enter_starts_another(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    keyboard = Keyboard(times=2)
+    monkeypatch.setattr(sys, "stdin", keyboard)
+    turn, _, speaker = voice(vad=Loudness())
+    recorded = [SPEECH, *[HUSH] * 5]
+
+    def record() -> Recording:
+        return Recording(recorded, on_stop=keyboard.stopped.release)
+
+    asyncio.run(cli.voice(turn, record, actor=ANN))
+    out, err = capsys.readouterr()
+    assert out == "Enter: talk, a pause: done, Ctrl-D: quit\n" + "listening…\n> tick\nru done\n" * 2
+    assert err == ""
+    assert len(speaker.played) == 2
+
+
+def test_enter_ends_a_phrase_before_the_pause(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    turn, ears, _ = voice(vad=Loudness())
+    out, _ = console(monkeypatch, capsys, turn, "\n\n", recorded=[SPEECH])
+    assert out.endswith("listening…\n> tick\nru done\n")
+    assert ears.audio == SPEECH
 
 
 def test_a_microphone_that_cant_open_is_reported(

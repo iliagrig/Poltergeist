@@ -3,7 +3,7 @@ import logging
 import sys
 import threading
 from collections.abc import AsyncIterator, Callable
-from typing import Protocol
+from typing import Any, Protocol
 
 from poltergeist_hub.application.assistant import Assistant
 from poltergeist_hub.application.voice import SilentMicrophoneError, Voice, VoiceError
@@ -30,10 +30,13 @@ class Recording(Protocol):
 
 
 async def voice(turns: Voice, record: Callable[[], Recording], *, actor: Actor) -> None:
-    """Enter starts a phrase, Enter ends it; Polter prints the answer and says it."""
-    sys.stdout.write("Enter: talk, Enter again: done, Ctrl-D: quit\n")
+    """Enter starts a phrase; a pause or Enter ends it. Polter prints the answer and says it."""
+    done = "a pause" if turns.ends_on_pause else "Enter again"
+    sys.stdout.write(f"Enter: talk, {done}: done, Ctrl-D: quit\n")
     keys = _lines(prompt="")
-    while await anext(keys, None) is not None:
+    key = _next(keys)
+    while await key is not None:
+        key = _next(keys)
         try:
             recording = record()
         except Exception as error:
@@ -41,8 +44,12 @@ async def voice(turns: Voice, record: Callable[[], Recording], *, actor: Actor) 
             continue
         sys.stdout.write("listening…\n")
         hearing = asyncio.create_task(turns.hear(recording))
-        ended = await anext(keys, None) is None
+        either: set[asyncio.Future[Any]] = {key, hearing}
+        await asyncio.wait(either, return_when=asyncio.FIRST_COMPLETED)
         recording.stop()
+        ended = key.done() and key.result() is None
+        if key.done() and not ended:
+            key = _next(keys)  # that Enter ended the phrase; the next one starts another
         try:
             await _turn(turns, await hearing, actor)
         except SilentMicrophoneError as error:
@@ -53,6 +60,11 @@ async def voice(turns: Voice, record: Callable[[], Recording], *, actor: Actor) 
             sys.stderr.write(f"polter: {error}\n")
         if ended:
             return
+
+
+def _next(keys: AsyncIterator[str]) -> asyncio.Future[str | None]:
+    """The next line, or None at EOF; pending until the user types it."""
+    return asyncio.ensure_future(anext(keys, None))
 
 
 async def _turn(turns: Voice, transcript: Transcript, actor: Actor) -> None:

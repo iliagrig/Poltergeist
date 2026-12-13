@@ -83,7 +83,7 @@ From the last word to the first sound, measured on a Mac over home Wi-Fi:
 | Speaker | Built-in: none to speak of; Bluetooth: +0.1–0.3 s |
 | **Total** | **~1.0 s: the whole 1 s budget** |
 
-Live, Silero and Gladia on recorded phrases: the text is ready 0.80–0.87 s after the last word; with a 0.3 s pause, 0.57–0.72 s.
+Live, the whole turn on recorded phrases: text 0.76–0.91 s, first audio 0.95–1.08 s after the last word. A 0.3 s pause brings the text 0.2 s sooner.
 
 - Silero takes 0.07 ms per 32 ms window on a Mac: it runs in the event loop.
 - Opening a Gladia session takes 0.3–0.7 s. It overlaps the phrase: the plugin opens it at the first audio and buffers until connected.

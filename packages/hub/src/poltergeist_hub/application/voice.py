@@ -2,11 +2,22 @@
 
 from collections.abc import AsyncIterable, AsyncIterator, Iterator
 from contextlib import contextmanager
-from typing import Protocol
+from typing import Final, Protocol
 
 from poltergeist_hub.application.assistant import Answer, Assistant
 from poltergeist_protocol import Actor
-from poltergeist_sdk import SpeechToText, TextToSpeech, Transcript
+from poltergeist_sdk import (
+    SAMPLE_RATE,
+    SpeechToText,
+    TextToSpeech,
+    Transcript,
+    VoiceActivityDetector,
+)
+
+WAIT: Final = 5.0
+"""Seconds without any speech that end a phrase: nothing was said."""
+LONGEST: Final = 15.0
+"""Seconds that end any phrase: noise that never pauses mustn't stream to the cloud forever."""
 
 
 class Speaker(Protocol):
@@ -24,23 +35,37 @@ class SilentMicrophoneError(VoiceError):
 
 
 class Voice:
-    def __init__(
+    def __init__(  # noqa: PLR0913 - a port each, and the pause
         self,
         assistant: Assistant,
         stt: SpeechToText,
         tts: TextToSpeech,
         speaker: Speaker,
+        vad: VoiceActivityDetector | None,
+        *,
+        pause: float,
     ) -> None:
         self._assistant = assistant
         self._stt = stt
         self._tts = tts
         self._speaker = speaker
+        self._vad = vad
+        self._pause = pause
+
+    @property
+    def ends_on_pause(self) -> bool:
+        """Else a phrase lasts as long as its audio."""
+        return self._vad is not None
 
     async def hear(self, audio: AsyncIterable[bytes]) -> Transcript:
-        """The phrase in `audio`, in one of the languages Polter answers in."""
+        """The phrase in `audio`, in one of the languages Polter answers in.
+
+        With a voice activity detector, it ends on a pause, before the audio does.
+        """
         recording = _Recording(audio)
+        phrase = until_pause(recording, self._vad, self._pause) if self._vad else recording
         with _stage("speech to text"):
-            transcript = await self._stt.transcribe(recording, self._assistant.languages)
+            transcript = await self._stt.transcribe(phrase, self._assistant.languages)
         if recording.silent:
             raise SilentMicrophoneError("the microphone sent only silence")
         return transcript
@@ -85,6 +110,28 @@ class _Recording:
             if not self._sounded and chunk.strip(b"\0"):
                 self._sounded = True
             yield chunk
+
+
+async def until_pause(
+    audio: AsyncIterable[bytes], vad: VoiceActivityDetector, pause: float
+) -> AsyncIterator[bytes]:
+    """`audio` up to `pause` without speech after speech, `WAIT` without any, or `LONGEST`."""
+    with _stage("voice activity detection"):
+        speech = vad.listen()
+    heard = False
+    quiet = total = 0  # samples: seconds would add up rounding errors
+    async for chunk in audio:
+        yield chunk
+        with _stage("voice activity detection"):
+            speaking = speech(chunk)
+        samples = len(chunk) // 2
+        heard = heard or speaking
+        quiet = 0 if speaking else quiet + samples
+        total += samples
+        if heard and quiet >= pause * SAMPLE_RATE:
+            return
+        if total >= (LONGEST if heard else WAIT) * SAMPLE_RATE:
+            return
 
 
 async def whole_samples(audio: AsyncIterable[bytes]) -> AsyncIterator[bytes]:

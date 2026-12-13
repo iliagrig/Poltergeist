@@ -13,6 +13,7 @@ from poltergeist_hub.adapters.plugins import (
     start_language_detector,
     start_speech_to_text,
     start_text_to_speech,
+    start_voice_activity_detector,
 )
 from poltergeist_hub.application.config import ConfigError, load
 from poltergeist_sdk import (
@@ -21,6 +22,7 @@ from poltergeist_sdk import (
     Plugin,
     SpeechToText,
     TextToSpeech,
+    VoiceActivityDetector,
     secret,
 )
 
@@ -253,3 +255,24 @@ def test_a_speech_provider_without_its_key_names_the_key() -> None:
     config = load(plugins, {}, {}, languages={"en"})
     with pytest.raises(StartupError, match="speech to text speech is off: set LETTERS_API_KEY"):
         start_speech_to_text(plugins, config)
+
+
+class Ears:
+    def listen(self) -> Callable[[bytes], bool]:
+        return bool
+
+
+def test_a_voice_activity_detector_starts_for_voice_if_installed() -> None:
+    plugin = Plugin("ears")
+
+    @plugin.provider
+    def vad() -> VoiceActivityDetector:
+        return Ears()
+
+    config = load([plugin], {}, {}, languages={"en"})
+    assert isinstance(start_voice_activity_detector([plugin], config), Ears)
+    with pytest.raises(
+        StartupError,
+        match=r"^no voice activity detector installed: install poltergeist-vad-silero$",
+    ):
+        start_voice_activity_detector([], load([], {}, {}, languages={"en"}))
