@@ -908,6 +908,7 @@ dependencies = [
     { name = "fastembed" },
     { name = "huggingface-hub" },
     { name = "poltergeist-sdk" },
+    { name = "pydantic" },
 ]
 
 [package.metadata]
@@ -915,6 +916,7 @@ requires-dist = [
     { name = "fastembed", specifier = ">=0.9.1" },
     { name = "huggingface-hub", specifier = ">=1.33.0" },
     { name = "poltergeist-sdk", editable = "packages/sdk" },
+    { name = "pydantic", specifier = ">=2.14.4" },
 ]
 
 [[package]]

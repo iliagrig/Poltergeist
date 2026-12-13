@@ -9,6 +9,7 @@ from fastembed import TextEmbedding
 from fastembed.common.model_description import ModelSource, PoolingType
 from huggingface_hub import snapshot_download
 from huggingface_hub.errors import LocalEntryNotFoundError
+from pydantic import BaseModel, Field
 
 from poltergeist_sdk import Embedder, Plugin
 
@@ -35,15 +36,24 @@ TextEmbedding.add_custom_model(
     model_file=MODEL_FILE,
 )
 
-plugin = Plugin("fastembed")
+
+class FastEmbedConfig(BaseModel):
+    # The defaults are set by evals/intents: just above the closest phrase that must run no command.
+    threshold: float = Field(
+        default=0.77, gt=0, le=1, description="Least similarity to act on; higher: fewer mistakes"
+    )
+    margin: float = Field(
+        default=0.02, ge=0, lt=1, description="Least lead of the best command over the next"
+    )
+
+
+plugin = Plugin("fastembed", config=FastEmbedConfig)
 
 
 class FastEmbedder:
-    # Set by evals/intents: just above the closest phrase that must run no command.
-    threshold = 0.77
-    margin = 0.02
-
-    def __init__(self, cache: Path) -> None:
+    def __init__(self, cache: Path, config: FastEmbedConfig) -> None:
+        self.threshold = config.threshold
+        self.margin = config.margin
         self._model = TextEmbedding(MODEL, specific_model_path=str(_download(cache)))
 
     async def embed(self, texts: Sequence[str]) -> list[list[float]]:
@@ -71,5 +81,5 @@ def _download(cache: Path) -> Path:
 
 
 @plugin.provider
-def embedder() -> Embedder:
-    return FastEmbedder(cache_dir())
+def embedder(config: FastEmbedConfig) -> Embedder:
+    return FastEmbedder(cache_dir(), config)

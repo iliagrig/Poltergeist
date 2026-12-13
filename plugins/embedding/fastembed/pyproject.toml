@@ -9,6 +9,7 @@ dependencies = [
     "fastembed>=0.9.1",
     "huggingface-hub>=1.33.0",
     "poltergeist-sdk",
+    "pydantic>=2.14.4",
 ]
 
 [project.entry-points."poltergeist.plugins"]
