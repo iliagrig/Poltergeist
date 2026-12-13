@@ -4,6 +4,7 @@
 |---|---|---|
 | [0001](0001-hub-and-nodes-are-roles.md) | Hub and nodes are roles | Accepted |
 | [0002](0002-microkernel.md) | Microkernel: a small hub, everything else a plugin | Accepted |
+| [0003](0003-ports-and-adapters.md) | Ports and adapters | Accepted |
 
 ## Rules
 
