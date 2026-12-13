@@ -68,7 +68,25 @@ class TextToSpeech(Protocol):
         ...
 
 
-PORTS: tuple[type, ...] = (Embedder, LanguageDetector, SpeechToText, TextToSpeech)
+@runtime_checkable
+class VoiceActivityDetector(Protocol):
+    """Where speech is in audio, so a phrase can end on a pause. See docs/architecture/voice.md."""
+
+    def listen(self) -> Callable[[bytes], bool]:
+        """A check for one audio stream: whether its next chunk holds speech.
+
+        Chunks: audio at `SAMPLE_RATE`, any length. Runs in the event loop: keep it fast.
+        """
+        ...
+
+
+PORTS: tuple[type, ...] = (
+    Embedder,
+    LanguageDetector,
+    SpeechToText,
+    TextToSpeech,
+    VoiceActivityDetector,
+)
 
 type Factory = Callable[..., object]
 

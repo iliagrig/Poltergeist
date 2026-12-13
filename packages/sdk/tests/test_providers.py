@@ -1,4 +1,4 @@
-from collections.abc import AsyncIterable, AsyncIterator, Collection, Sequence
+from collections.abc import AsyncIterable, AsyncIterator, Callable, Collection, Sequence
 
 import pytest
 
@@ -9,6 +9,7 @@ from poltergeist_sdk import (
     SpeechToText,
     TextToSpeech,
     Transcript,
+    VoiceActivityDetector,
 )
 
 
@@ -67,6 +68,11 @@ class Echo:
             yield word.encode()
 
 
+class Loud:
+    def listen(self) -> Callable[[bytes], bool]:
+        return lambda chunk: bool(chunk.strip(b"\0"))
+
+
 def test_the_hub_can_check_a_provider_against_its_port() -> None:
     assert isinstance(Letters(), Embedder)
     assert isinstance(Scripts(), LanguageDetector)
@@ -74,6 +80,8 @@ def test_the_hub_can_check_a_provider_against_its_port() -> None:
     assert isinstance(Echo(), SpeechToText)
     assert isinstance(Echo(), TextToSpeech)
     assert not isinstance(Letters(), TextToSpeech)
+    assert isinstance(Loud(), VoiceActivityDetector)
+    assert not isinstance(Echo(), VoiceActivityDetector)
 
 
 def test_speech_ports_are_registered_like_any_port() -> None:
@@ -87,7 +95,15 @@ def test_speech_ports_are_registered_like_any_port() -> None:
     def says() -> TextToSpeech:
         return Echo()
 
-    assert plugin.providers.keys() == {SpeechToText, TextToSpeech}
+    @plugin.provider
+    def listens() -> VoiceActivityDetector:
+        return Loud()
+
+    assert plugin.providers.keys() == {SpeechToText, TextToSpeech, VoiceActivityDetector}
+    speech = plugin.providers[VoiceActivityDetector].create(None)
+    assert isinstance(speech, VoiceActivityDetector)
+    heard = speech.listen()
+    assert (heard(bytes(4)), heard(b"\0\1")) == (False, True)
 
 
 def no_annotation():  # type: ignore[no-untyped-def]
