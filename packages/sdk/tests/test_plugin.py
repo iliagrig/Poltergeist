@@ -1,5 +1,6 @@
 import asyncio
 from datetime import UTC, datetime, timedelta
+from pathlib import Path
 
 import pytest
 from pydantic import BaseModel
@@ -108,3 +109,27 @@ def test_names_are_unique_and_snake_case() -> None:
         plugin.command()(noop)
     with pytest.raises(ValueError, match="snake_case"):
         Plugin("Clock")
+
+
+def test_replies_load_per_language(tmp_path: Path) -> None:
+    (tmp_path / "en.toml").write_text('start = "Timer set."\n')
+    plugin = Plugin("timers", replies=tmp_path)
+    plugin.command()(noop)
+    plugin.command()(start)
+    assert plugin.replies("en") == {"timers.start": "Timer set."}
+    assert plugin.replies("ru") == {}
+
+
+def test_replies_for_unknown_commands_are_rejected(tmp_path: Path) -> None:
+    (tmp_path / "en.toml").write_text('stop = "Stopped."\n')
+    with pytest.raises(ValueError, match=r"timers\.stop"):
+        Plugin("timers", replies=tmp_path).replies("en")
+
+
+def test_language_cant_escape_the_folder(tmp_path: Path) -> None:
+    with pytest.raises(ValueError, match="ISO 639"):
+        Plugin("timers", replies=tmp_path).replies("../secrets")
+
+
+async def start() -> None:
+    pass
