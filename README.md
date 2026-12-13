@@ -1,0 +1,32 @@
+# Poltergeist
+
+Self-hosted voice assistant platform. Say "Polter" and ask for a timer, the weather, music or the lights.
+
+**Status:** early development, not usable yet.
+
+```mermaid
+flowchart LR
+    subgraph Home
+        N1["Node · living room<br/>mic, speaker, Tuya"]
+        N2["Node · kitchen"]
+    end
+    N1 <-->|WebSocket| H["Hub<br/>dialog, skills, state"]
+    N2 <-->|WebSocket| H
+```
+
+Speech, AI, skills and devices are plugins. Run everything on one box or put the hub in the cloud.
+
+## Develop
+
+```sh
+uv sync
+uv run poe check   # everything CI runs
+```
+
+## Docs
+
+- [Repository layout](docs/architecture/repository.md)
+
+## License
+
+[AGPL-3.0](LICENSE)
