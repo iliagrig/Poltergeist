@@ -1,0 +1,92 @@
+# Overview
+
+Nodes in rooms hear and speak, one hub understands and acts, plugins do everything specific. This is the target; today only a text chat with exact phrases runs.
+
+## Context
+
+```mermaid
+flowchart LR
+    U((User)) -- speaks, hears --> N["Nodes<br/>speakers in rooms"]
+    U -- types, taps --> A["Phone, admin panel"]
+    N <--> H[Hub]
+    A <--> H
+    H <--> D["Devices<br/>lights, plugs, media"]
+    H <-. optional .-> C["Cloud AI<br/>STT, LLM, TTS"]
+    H <--> X["Plugins in other processes<br/>any language, any machine"]
+```
+
+## Parts
+
+| Part | Does | Package | Decided in |
+|---|---|---|---|
+| Node | Wake word, voice detection, audio in and out, local devices | `poltergeist-node` | [0001](../adr/0001-hub-and-nodes-are-roles.md) |
+| Hub | The kernel: dialog, agent, commands and jobs, events, config | `poltergeist-hub` | [0002](../adr/0002-microkernel.md) |
+| Plugins | Everything specific: skills, speech and LLM providers, devices, notifiers | `plugins/<kind>/<name>` | [0002](../adr/0002-microkernel.md) |
+| `sdk` | Plugin API for Python | `poltergeist-sdk` | [0007](../adr/0007-plugins-in-any-language.md) |
+| `protocol` | The contract for every language and machine | `poltergeist-protocol` | [0007](../adr/0007-plugins-in-any-language.md) |
+
+## Inside the hub
+
+```mermaid
+flowchart LR
+    S["STT<br/>speech → text"] --> I{Intents}
+    I -->|sure| C["Commands<br/>run as jobs"]
+    I -->|not sure| A["Agent<br/>LLM loop"]
+    A --> C
+    C <--> X[Plugins]
+    C -- data --> R["Replies<br/>data → words"]
+    R --> T["TTS<br/>words → speech"]
+    A -- words --> T
+    X -. events .-> E[Event bus]
+    E -.-> X
+```
+
+- Plugins return data and never words. The hub says it in the user's language, so a new language is added once, for all plugins.
+- Every stage streams, so Polter starts speaking before the answer is complete ([0005](../adr/0005-streaming-voice-pipeline.md)).
+- Frequent phrases take the fast path; the agent handles the rest ([0012](../adr/0012-intents-by-meaning-agent-fallback.md), [0006](../adr/0006-agent-loop-over-commands.md)).
+
+## A turn
+
+```mermaid
+sequenceDiagram
+    actor U as User
+    participant N as Node
+    participant H as Hub
+    participant P as Plugin
+    U->>N: what time is it
+    N->>H: audio, from the wake word on
+    Note over H: STT → text and language<br/>intents → clock.now
+    H->>P: clock.now
+    P-->>H: {"time": "2026-12-13T13:05:00Z"}
+    Note over H: replies → "It's 14:05." in the user's language<br/>TTS → audio
+    H-->>N: audio
+    N-->>U: It's 14:05.
+```
+
+## Where it runs
+
+Roles are processes, so one config picks the topology.
+
+| Topology | Hub | Nodes | Offline |
+|---|---|---|---|
+| All in one | Laptop | Same laptop | With local providers |
+| Home server | Server at home | Raspberry Pi in rooms | With local providers |
+| Cloud hub | VPS | Raspberry Pi in rooms | No |
+
+## Across the system
+
+Answers every part shares; a design only adds what is specific to it.
+
+| Concern | Answer |
+|---|---|
+| Languages | The user speaks any supported language and hears the same one back. Plugins are language-free: data, plus English examples for matching |
+| Time | Data carries instants in UTC; replies say them in the home time zone |
+| Errors | Every command ends in an outcome. The hub words failures; crashes go to the log |
+| Offline | A home hub with local providers works without internet ([0008](../adr/0008-providers-with-fallbacks.md)) |
+| Users | Every command carries its actor. Permissions get their own ADR |
+| Security | In-process plugins are trusted code. Secrets come from the environment, never the config file ([0009](../adr/0009-config-as-typed-schema.md)) |
+| Latency | One second from the end of speech to the first sound ([0005](../adr/0005-streaming-voice-pipeline.md)) |
+| Config | One typed schema composed from every plugin's ([0009](../adr/0009-config-as-typed-schema.md)) |
+| Tests | Unit tests on fakes, end-to-end tests, and evals for intents and speech |
+
+All decisions: [ADR index](../adr/README.md).
