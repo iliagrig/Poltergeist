@@ -7,6 +7,9 @@ from poltergeist_sdk.providers import Provider
 
 ENTRY_POINT_GROUP = "poltergeist.plugins"
 
+type Chosen = tuple[str, Provider]
+"""A plugin's name and its provider."""
+
 
 class StartupError(Exception):
     """The hub can't start; the message says why and what to do."""
@@ -32,33 +35,48 @@ def load_plugins(entries: Iterable[EntryPoint]) -> list[Plugin]:
     return sorted(plugins, key=lambda plugin: plugin.name)
 
 
-def choose_embedder(plugins: Sequence[Plugin], config: Config) -> tuple[str, Provider]:
-    """The first in `[providers] embedder`, else the only one installed."""
+def choose_provider(plugins: Sequence[Plugin], config: Config, port: type) -> Chosen | None:
+    """The first in `[providers]`, else the only one enabled; None if none is."""
     offers = {
         p.name: provider
         for p in plugins
-        if p.name in config.plugins and (provider := p.providers.get(Embedder))
+        if p.name in config.plugins and (provider := p.providers.get(port))
     }
-    if order := config.providers.get(port_key(Embedder)):
+    key = port_key(port)
+    if order := config.providers.get(key):
         return order[0], offers[order[0]]
-    if not offers:
-        if disabled := [p.name for p in plugins if Embedder in p.providers]:
-            raise StartupError(f"no embedder enabled: enable {', '.join(disabled)}")
-        raise StartupError("no embedder installed: install poltergeist-embedding-fastembed")
     if len(offers) > 1:
         names = ", ".join(offers)
-        raise StartupError(f"several embedders enabled ({names}): pick one in [providers] embedder")
-    [(name, provider)] = offers.items()
-    return name, provider
+        raise StartupError(
+            f"several {_noun(port)}s enabled ({names}): pick one in [providers] {key}"
+        )
+    return next(iter(offers.items()), None)
+
+
+def choose_embedder(plugins: Sequence[Plugin], config: Config) -> Chosen:
+    """Intents need an embedder: none is an error."""
+    if chosen := choose_provider(plugins, config, Embedder):
+        return chosen
+    if disabled := [p.name for p in plugins if Embedder in p.providers]:
+        raise StartupError(f"no embedder enabled: enable {', '.join(disabled)}")
+    raise StartupError("no embedder installed: install poltergeist-embedding-fastembed")
 
 
 def start_embedder(plugins: Sequence[Plugin], config: Config) -> Embedder:
     """The chosen embedder, created with its plugin's settings."""
-    name, provider = choose_embedder(plugins, config)
+    chosen = choose_embedder(plugins, config)
+    if isinstance(embedder := _create(chosen, config), Embedder):
+        return embedder
+    raise StartupError(f"embedder {chosen[0]} doesn't implement Embedder")
+
+
+def _create(chosen: Chosen, config: Config) -> object:
+    name, provider = chosen
     try:
-        embedder = provider.create(config.plugins[name])
+        return provider.create(config.plugins[name])
     except Exception as error:
-        raise StartupError(f"embedder {name} failed to start: {error}") from error
-    if not isinstance(embedder, Embedder):
-        raise StartupError(f"embedder {name} doesn't implement Embedder")
-    return embedder
+        raise StartupError(f"{_noun(provider.port)} {name} failed to start: {error}") from error
+
+
+def _noun(port: type) -> str:
+    return port_key(port).replace("_", " ")
