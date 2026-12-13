@@ -1,0 +1,13 @@
+[project]
+name = "poltergeist-protocol"
+version = "0.1.0"
+description = "Language-neutral contract of Poltergeist: commands, outcomes, events"
+authors = [{ name = "Ilia Grigorev" }]
+license = "Apache-2.0"
+license-files = ["LICENSE"]
+requires-python = ">=3.14"
+dependencies = []
+
+[build-system]
+requires = ["uv_build>=0.13.13,<0.14.0"]
+build-backend = "uv_build"

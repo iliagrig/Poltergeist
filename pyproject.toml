@@ -60,10 +60,16 @@ addopts = ["--import-mode=importlib"]
 
 # One contract per rule in docs/architecture/repository.md#dependency-rules
 [tool.importlinter]
-root_packages = ["poltergeist_sdk", "poltergeist_hub"]
+root_packages = ["poltergeist_protocol", "poltergeist_sdk", "poltergeist_hub"]
 
 [[tool.importlinter.contracts]]
-name = "sdk imports nothing from the project"
+name = "protocol imports nothing from the project"
+type = "forbidden"
+source_modules = ["poltergeist_protocol"]
+forbidden_modules = ["poltergeist_sdk", "poltergeist_hub"]
+
+[[tool.importlinter.contracts]]
+name = "sdk imports only protocol"
 type = "forbidden"
 source_modules = ["poltergeist_sdk"]
 forbidden_modules = ["poltergeist_hub"]

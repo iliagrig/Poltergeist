@@ -70,6 +70,7 @@ flowchart TD
     hub --> protocol
     node --> sdk
     node --> protocol
+    sdk --> protocol
     plugins["plugins/*"] --> sdk
 ```
 
