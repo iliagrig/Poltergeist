@@ -30,7 +30,7 @@ Readers trust docs, so a stale doc does more harm than a missing one. Before eac
 | `README.md` | What Poltergeist is, status, quick start |
 | `CLAUDE.md` | How Claude works here: commands, commit and writing rules |
 | `docs/` | One topic per folder, see the [layout](../../../docs/architecture/repository.md#layout) |
-| `docs/adr/` | Decisions. Never edit an accepted ADR: write a new one that supersedes it |
+| `docs/adr/` | Decisions. Never edit an accepted ADR, see the [rules](../../../docs/adr/README.md#rules) |
 | `docs/reference/` | Generated. Rerun the generator, never edit by hand |
 
 If the change makes an architecture decision that no ADR records, say so in the report. Writing the ADR is a separate step.

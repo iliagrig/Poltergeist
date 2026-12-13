@@ -26,6 +26,7 @@ uv run poe check   # everything CI runs
 ## Docs
 
 - [Repository layout](docs/architecture/repository.md)
+- [Architecture decisions](docs/adr/README.md)
 
 ## License
 
