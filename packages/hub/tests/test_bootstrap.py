@@ -3,9 +3,10 @@ from collections.abc import Sequence
 from pathlib import Path
 
 import pytest
+from pydantic import BaseModel, SecretStr
 
 from poltergeist_hub import bootstrap
-from poltergeist_sdk import Embedder, Plugin
+from poltergeist_sdk import Embedder, Plugin, secret
 
 
 class Letters:
@@ -79,6 +80,23 @@ def test_config_check_passes_without_a_file(
     installed(monkeypatch, letters())
     assert bootstrap.main(["config", "check"]) == 0
     assert capsys.readouterr().out == "config: ok\n"
+
+
+class WeatherConfig(BaseModel):
+    api_key: SecretStr = secret("WEATHER_API_KEY")
+
+
+@pytest.mark.usefixtures("home")
+def test_polter_runs_without_a_plugin_whose_key_is_missing(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.delenv("WEATHER_API_KEY", raising=False)
+    installed(monkeypatch, letters(), Plugin("weather", config=WeatherConfig))
+    assert bootstrap.main(["config", "check"]) == 0
+    assert capsys.readouterr() == (
+        "config: ok\n",
+        "polter: warning: weather is off: set WEATHER_API_KEY in the environment or .env\n",
+    )
 
 
 def test_a_named_file_must_exist(home: Path, capsys: pytest.CaptureFixture[str]) -> None:

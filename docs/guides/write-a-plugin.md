@@ -56,7 +56,7 @@ class WeatherConfig(BaseModel):
 plugin = Plugin("weather", config=WeatherConfig)
 ```
 
-Users set them under `[plugins.weather]` in the [config file](../architecture/config.md). A `secret()` comes only from the named environment variable or `.env`, never from the file.
+Users set them under `[plugins.weather]` in the [config file](../architecture/config.md). A `secret()` comes only from the named environment variable or `.env`, never from the file; without it, the plugin is off and Polter warns.
 
 ## Providers
 

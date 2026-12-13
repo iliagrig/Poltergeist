@@ -85,6 +85,7 @@ polter config schema > schema.json
 | Unknown settings | Ignore · error | Error: a typo must not fall back to a default silently |
 | Which plugins run | Listed in config · every installed one | Every installed one; `enabled = false` turns one off ([0002](../adr/0002-microkernel.md)) |
 | A plugin's required setting missing | Skip the plugin · stop | Stop and name the setting, as 0009 says |
+| A plugin's key missing from the environment | Stop · the plugin is off, with a warning | Off, with a warning: keys differ per machine, and Polter starts with what it has. What can't run without the plugin stops and names the key |
 | How code gets settings | A global object · asked for by type | By type: a handler sees only its plugin's settings, and tests pass them directly |
 | Provider choice | Config only · the one installed unless config lists | The one installed; with several, `[providers]` picks |
 | Version | None · required · default 1 | Default 1: a newer version than the hub knows stops startup |
@@ -95,13 +96,13 @@ polter config schema > schema.json
 |---|---|
 | Languages: what the user says and hears | `hub.language` is the fallback for a turn. Config messages are in English, for the admin |
 | Time: zones, daylight saving | `hub.timezone` is an IANA name, checked at startup; default: the system's. A cloud hub needs it |
-| Errors: what the user hears, what the logs get | Startup stops with `file: setting: reason` and exit code 1, no traceback |
+| Errors: what the user hears, what the logs get | Startup stops with `file: setting: reason` and exit code 1, no traceback. A missing key warns: `polter: warning: weather is off: set OPENWEATHER_API_KEY in the environment or .env` |
 | Offline: what works without internet | Everything: the file and `.env` are local |
 | Users: who asked, what they may do | One config per hub. Per-user settings come with users |
 | Security: untrusted input, secrets | Secrets only in the environment or `.env`, which git ignores. `SecretStr` hides them in logs and reprs |
 | Latency: how long, against which budget | Read once at startup |
 | Config: what is configurable | This doc |
-| Tests: how we check it, evals included | The loader on sample files: valid, typo, missing setting, secret in the file, unknown plugin, newer version. End to end: language and timezone from a file |
+| Tests: how we check it, evals included | The loader on sample files: valid, typo, missing setting, secret in the file, missing key, unknown plugin, newer version. End to end: language and timezone from a file |
 | Plugin authors: what they have to write | Optionally a pydantic model, `config=` on the plugin, and a parameter of that type |
 
 ## Out of scope

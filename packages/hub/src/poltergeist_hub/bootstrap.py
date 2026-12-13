@@ -76,6 +76,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         if args.command == "config":
             choose_embedder(plugins, settings)
             choose_provider(plugins, settings, LanguageDetector)
+            _warn(settings)
             sys.stdout.write("config: ok\n")
             return 0
         asyncio.run(_chat(plugins, settings))
@@ -88,4 +89,12 @@ def main(argv: Sequence[str] | None = None) -> int:
 
 
 async def _chat(plugins: Sequence[Plugin], config: Config) -> None:
-    await chat(await build_assistant(plugins, config), actor=Actor(node="cli"))
+    assistant = await build_assistant(plugins, config)
+    _warn(config)
+    await chat(assistant, actor=Actor(node="cli"))
+
+
+def _warn(config: Config) -> None:
+    """Once Polter runs: what it runs without."""
+    for name, reason in config.off.items():
+        sys.stderr.write(f"polter: warning: {name} is off: {reason}\n")

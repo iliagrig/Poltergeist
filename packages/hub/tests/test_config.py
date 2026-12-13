@@ -111,18 +111,30 @@ def test_a_required_setting_must_be_set() -> None:
 
 def test_a_secret_comes_only_from_the_environment() -> None:
     data = {"plugins": {"letters": {"api_key": "sk-test-123"}, **WEATHER}}
-    assert problems(data, env={}) == (
+    assert problems(data) == (
         "plugins.letters.api_key: secrets go in the environment or .env, as LETTERS_API_KEY",
-        "plugins.letters.api_key: set LETTERS_API_KEY in the environment or .env",
     )
+
+
+def test_a_missing_key_turns_its_plugin_off() -> None:
+    data = {"providers": {"embedder": ["letters"]}, "plugins": WEATHER}
+    config = load(plugins(), data, {}, languages=LANGUAGES)
+    assert config.plugins.keys() == {"clock", "weather"}
+    assert config.off == {"letters": "set LETTERS_API_KEY in the environment or .env"}
+    assert config.providers == {"embedder": ("letters",)}
+
+
+def test_a_plugin_without_its_key_still_has_its_settings_checked() -> None:
+    data = {"plugins": {"letters": {"threshold": "high"}, **WEATHER}}
+    [found] = problems(data, env={})
+    assert found.startswith("plugins.letters.threshold: input")
 
 
 def test_every_problem_is_found_at_once() -> None:
     data = {"version": 2, "hub": {"lanuage": "ru"}}
-    assert problems(data, env={}) == (
+    assert problems(data) == (
         "version: this hub reads version 1, not 2",
         "hub.lanuage: unknown setting",
-        "plugins.letters.api_key: set LETTERS_API_KEY in the environment or .env",
         "plugins.weather.city: required",
     )
 
