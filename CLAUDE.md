@@ -17,9 +17,19 @@ Layout, naming and dependency rules: [docs/architecture/repository.md](docs/arch
 | `uv run poe check` | Everything CI runs: style, types, dependency rules, tests |
 | `uv run poe fmt` | Format and autofix |
 
+## Branches
+
+`main` takes changes only through PRs with green CI, merged by rebase. It never takes a direct push or a force push.
+
+1. Branch from an up-to-date `main`: `<type>/<topic>` with a commit type, e.g. `feat/timers`, `docs/adr-foundations`.
+2. Commit on the branch as described in [Commits](#commits).
+3. When the work is done, push the branch and open a PR: what changed, why, how to check it.
+
+A branch holds one finished piece of work and lives hours to a couple of days. If it grows longer, split it.
+
 ## Commits
 
-Commit to `main` on your own, without asking, each time a logical change is done and `uv run poe check` passes. Push only when asked.
+Commit on your own, without asking, each time a logical change is done and `uv run poe check` passes.
 
 1. Stage by path. Never `git add -A` or `git add .`.
 2. Run the `sync-docs` skill: it updates the docs for the staged change and approves it.
