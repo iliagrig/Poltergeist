@@ -5,6 +5,7 @@ from poltergeist_sdk.commands import Command, CommandError
 from poltergeist_sdk.context import Context
 from poltergeist_sdk.plugin import Plugin
 from poltergeist_sdk.providers import Embedder
+from poltergeist_sdk.settings import secret
 
 __all__ = [
     "Actor",
@@ -15,4 +16,5 @@ __all__ = [
     "Embedder",
     "Plugin",
     "Reply",
+    "secret",
 ]

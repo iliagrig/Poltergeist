@@ -36,7 +36,7 @@ async def now() -> CurrentTime:
 ```
 
 - The command's name is `<plugin>.<function>`: `clock.now`.
-- Parameters are picked by type, so ask only for what you use: a `Context` parameter gets the caller, a pydantic model gets the arguments.
+- Parameters are picked by type, so ask only for what you use: a `Context` parameter gets the caller, the plugin's config model its [settings](#settings), any other pydantic model the arguments.
 - Return a pydantic model or `None`. Callers get it as JSON.
 - The docstring describes the command. `examples` are a few English phrases; Polter matches other wordings and languages [by meaning](../architecture/intents.md). Commands that require arguments aren't matched yet.
 - Raise `CommandError(code, message)` for an expected failure. Callers get the code, the log gets the message.
@@ -44,6 +44,19 @@ async def now() -> CurrentTime:
 ## Replies
 
 Plugins write no words. Return a reply kind such as `CurrentTime` when one fits, and Polter says it in the user's language; for any other result it says "Done." How: [dialog](../architecture/dialog.md).
+
+## Settings
+
+```python
+class WeatherConfig(BaseModel):
+    city: str
+    api_key: SecretStr = secret("OPENWEATHER_API_KEY")
+
+
+plugin = Plugin("weather", config=WeatherConfig)
+```
+
+Users set them under `[plugins.weather]` in the [config file](../architecture/config.md). A `secret()` comes only from the named environment variable or `.env`, never from the file.
 
 ## Providers
 
@@ -55,7 +68,7 @@ def embedder() -> Embedder:
     return FastEmbedder()
 ```
 
-The hub calls the factory only if it picks this plugin, so load models there, not at import.
+The hub calls the factory only if it picks this plugin, so load models there, not at import. A factory can ask for the plugin's settings, like a command.
 
 ## Test
 

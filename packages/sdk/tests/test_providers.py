@@ -26,8 +26,9 @@ def test_provider_is_registered_for_its_return_annotation() -> None:
         created.append(True)
         return Letters()
 
-    assert plugin.providers == {Embedder: embedder}
+    assert plugin.providers[Embedder].factory is embedder
     assert not created, "the hub creates a provider only if it picks it"
+    assert isinstance(plugin.providers[Embedder].create(None), Letters)
 
 
 def test_the_hub_can_check_a_provider_against_its_port() -> None:

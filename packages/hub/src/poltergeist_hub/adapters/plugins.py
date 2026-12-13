@@ -32,15 +32,15 @@ def load_plugins(entries: Iterable[EntryPoint]) -> list[Plugin]:
 
 def pick_embedder(plugins: Sequence[Plugin]) -> Embedder:
     """The one installed embedder. Config will choose among several: docs/adr/0009."""
-    offers = [(p.name, factory) for p in plugins if (factory := p.providers.get(Embedder))]
+    offers = [(p.name, provider) for p in plugins if (provider := p.providers.get(Embedder))]
     if not offers:
         raise StartupError("no embedder installed: install poltergeist-embedding-fastembed")
     if len(offers) > 1:
         names = ", ".join(name for name, _ in offers)
         raise StartupError(f"several embedders installed ({names}); keep one until config exists")
-    [(name, factory)] = offers
+    [(name, provider)] = offers
     try:
-        embedder = factory()
+        embedder = provider.create(None)
     except Exception as error:
         raise StartupError(f"embedder {name} failed to start: {error}") from error
     if not isinstance(embedder, Embedder):
