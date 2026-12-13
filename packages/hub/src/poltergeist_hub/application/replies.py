@@ -11,9 +11,10 @@ class Replies:
 
     Results are JSON, so a format spec says how to read a value: `{time:time}`
     reads an ISO 8601 timestamp and says it in the home time zone.
+    `zone=None` means the system's zone at the moment of the reply, so DST is right.
     """
 
-    def __init__(self, templates: Mapping[str, str], zone: tzinfo) -> None:
+    def __init__(self, templates: Mapping[str, str], zone: tzinfo | None) -> None:
         self._templates = dict(templates)
         self._formatter = _Formatter(zone)
 
@@ -26,7 +27,7 @@ class Replies:
 
 
 class _Formatter(string.Formatter):
-    def __init__(self, zone: tzinfo) -> None:
+    def __init__(self, zone: tzinfo | None) -> None:
         self._zone = zone
 
     def get_field(

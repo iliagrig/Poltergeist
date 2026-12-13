@@ -2,7 +2,7 @@
 
 Self-hosted voice assistant platform. Say "Polter" and ask for a timer, the weather, music or the lights.
 
-**Status:** early development, not usable yet.
+**Status:** early development. A text chat works; voice comes next.
 
 ```mermaid
 flowchart LR
@@ -20,7 +20,8 @@ Speech, AI, skills and devices are plugins. Run everything on one box or put the
 
 ```sh
 uv sync
-uv run poe check   # everything CI runs
+uv run polter chat  # try "what time is it"
+uv run poe check    # everything CI runs
 ```
 
 ## Docs

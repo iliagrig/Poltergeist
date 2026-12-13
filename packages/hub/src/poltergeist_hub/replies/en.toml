@@ -1,0 +1,3 @@
+not_understood = "Sorry, I didn't get that."
+done = "Done."
+failed = "Sorry, that didn't work. {message}"

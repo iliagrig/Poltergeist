@@ -16,6 +16,7 @@ Layout, naming and dependency rules: [docs/architecture/repository.md](docs/arch
 | `uv sync` | Install all packages and tools |
 | `uv run poe check` | Everything CI runs: style, types, dependency rules, tests |
 | `uv run poe fmt` | Format and autofix |
+| `uv run polter chat` | Talk to Polter in text, one phrase per line |
 
 ## Branches
 
