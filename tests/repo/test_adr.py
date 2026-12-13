@@ -52,11 +52,11 @@ def test_status_is_valid(record: Path) -> None:
 
 
 def test_index_lists_every_record() -> None:
-    index = {
-        row["file"]: (row["number"], row["title"], row["status"])
+    index = [
+        (row["file"], (row["number"], row["title"], row["status"]))
         for row in INDEX_ROW.finditer((ADR / "README.md").read_text())
-    }
-    assert index == {record.name: summary(record) for record in RECORDS}
+    ]
+    assert index == [(record.name, summary(record)) for record in RECORDS]
 
 
 @each_record
