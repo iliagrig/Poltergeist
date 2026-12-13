@@ -14,7 +14,7 @@ poltergeist/
 ├── plugins/                  # everything swappable, one package each
 │   ├── skill/                # clock, timers, weather, home, music
 │   ├── stt/                  # gladia, faster-whisper
-│   ├── tts/                  # piper
+│   ├── tts/                  # elevenlabs, piper
 │   ├── llm/                  # anthropic, ollama
 │   ├── embedding/            # fastembed
 │   ├── langid/               # lingua

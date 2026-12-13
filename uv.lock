@@ -15,6 +15,7 @@ members = [
     "poltergeist-sdk",
     "poltergeist-skill-clock",
     "poltergeist-stt-gladia",
+    "poltergeist-tts-elevenlabs",
 ]
 
 [manifest.dependency-groups]
@@ -1030,6 +1031,21 @@ requires-dist = [
     { name = "httpx", specifier = ">=0.29.0" },
     { name = "poltergeist-sdk", editable = "packages/sdk" },
     { name = "websockets", specifier = ">=17.4" },
+]
+
+[[package]]
+name = "poltergeist-tts-elevenlabs"
+version = "0.1.0"
+source = { editable = "plugins/tts/elevenlabs" }
+dependencies = [
+    { name = "httpx" },
+    { name = "poltergeist-sdk" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "httpx", specifier = ">=0.29.0" },
+    { name = "poltergeist-sdk", editable = "packages/sdk" },
 ]
 
 [[package]]
