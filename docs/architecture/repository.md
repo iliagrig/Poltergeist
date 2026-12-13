@@ -80,7 +80,7 @@ flowchart TD
 | Rule | Checked by |
 |---|---|
 | Dependency rules, layers | import-linter, contracts in `pyproject.toml` |
-| Naming, typed packages, license | `tests/repo/` |
+| Naming, typed packages, license, relative links in docs | `tests/repo/` |
 | Style, types | ruff, mypy `--strict` |
 
 A new package adds its contracts in the same change. All checks: `uv run poe check`.
