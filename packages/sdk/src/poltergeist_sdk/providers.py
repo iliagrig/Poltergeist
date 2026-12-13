@@ -1,7 +1,7 @@
 """Provider ports: capabilities the hub takes from plugins, see docs/adr/0008."""
 
 import inspect
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Collection, Sequence
 from dataclasses import dataclass
 from typing import Protocol, runtime_checkable
 
@@ -25,7 +25,16 @@ class Embedder(Protocol):
     async def embed(self, texts: Sequence[str]) -> list[list[float]]: ...
 
 
-PORTS: tuple[type, ...] = (Embedder,)
+@runtime_checkable
+class LanguageDetector(Protocol):
+    """A phrase's language. See docs/architecture/dialog.md#language-of-a-turn."""
+
+    async def detect(self, text: str, among: Collection[str]) -> str | None:
+        """One of `among`, codes as the language packs name them; None if unsure."""
+        ...
+
+
+PORTS: tuple[type, ...] = (Embedder, LanguageDetector)
 
 type Factory = Callable[..., object]
 
