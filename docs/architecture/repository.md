@@ -8,7 +8,7 @@ A folder appears with its first code. The tree shows the target.
 poltergeist/
 ├── packages/                 # platform
 │   ├── sdk/                  # plugin API: ports, commands, events, test fakes
-│   ├── protocol/             # hub ↔ node messages + JSON Schema for non-Python nodes
+│   ├── protocol/             # hub ↔ node messages + JSON Schema for other languages
 │   ├── hub/                  # kernel: dialog, agent, jobs, state
 │   └── node/                 # audio, wake word, local devices
 ├── plugins/                  # everything swappable, one package each
