@@ -46,3 +46,7 @@ flowchart LR
 | Fuzzy string matching | Catches typos, not meaning |
 | The LLM for every request | About a second and money each time; slow offline on a CPU |
 | A trained intent classifier | Needs training data and retraining for every new command |
+
+## Updates
+
+- 2026-12-13: Reply templates belong to the hub, not to plugins: [0013](0013-plugins-return-data-hub-picks-words.md).
