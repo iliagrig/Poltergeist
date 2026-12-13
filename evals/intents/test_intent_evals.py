@@ -7,7 +7,8 @@ from pathlib import Path
 
 import pytest
 
-from poltergeist_hub.adapters.plugins import ENTRY_POINT_GROUP, load_plugins, pick_embedder
+from poltergeist_hub.adapters.plugins import ENTRY_POINT_GROUP, load_plugins, start_embedder
+from poltergeist_hub.application.config import load
 from poltergeist_hub.application.intents import SemanticMatcher
 from poltergeist_sdk import Embedder
 
@@ -20,7 +21,8 @@ LANGUAGES = sorted(path.stem for path in HERE.glob("*.toml"))
 def system() -> tuple[SemanticMatcher, Embedder, set[str]]:
     plugins = load_plugins(entry_points(group=ENTRY_POINT_GROUP))
     specs = [command.spec for plugin in plugins for command in plugin.commands.values()]
-    embedder = pick_embedder(plugins)
+    defaults = load(plugins, {}, {}, languages={"en"})  # not the user's file
+    embedder = start_embedder(plugins, defaults)
     matcher = asyncio.run(SemanticMatcher.create(embedder, specs))
     return matcher, embedder, {spec.name for spec in specs}
 

@@ -86,7 +86,7 @@ Answers every part shares; a design only adds what is specific to it.
 | Users | Every command carries its actor. Permissions get their own ADR |
 | Security | In-process plugins are trusted code. Secrets come from the environment, never the config file ([0009](../adr/0009-config-as-typed-schema.md)) |
 | Latency | One second from the end of speech to the first sound ([0005](../adr/0005-streaming-voice-pipeline.md)) |
-| Config | One typed schema composed from every plugin's ([0009](../adr/0009-config-as-typed-schema.md)) |
+| Config | One file, checked against a schema composed from every plugin's: [config](config.md), [0009](../adr/0009-config-as-typed-schema.md) |
 | Tests | Unit tests on fakes, end-to-end tests, and evals for intents and speech |
 
 All decisions: [ADR index](../adr/README.md).
