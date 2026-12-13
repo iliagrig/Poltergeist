@@ -24,7 +24,7 @@ poltergeist/
 │   ├── docker/               # hub and node images, amd64 + arm64
 │   └── examples/             # cloud-hub, home-server, all-in-one
 ├── docs/
-│   ├── architecture/         # C4, state machines, sequences
+│   ├── architecture/         # how each part works, one doc per part
 │   ├── adr/                  # decision records
 │   ├── guides/               # install, write a plugin
 │   └── reference/            # config and protocol, generated
