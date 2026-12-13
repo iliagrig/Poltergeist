@@ -99,6 +99,7 @@ A provider plugin, as for any port:
 class ElevenLabsConfig(BaseModel):
     api_key: SecretStr = secret("ELEVENLABS_API_KEY")
     voice: str = Field(default="JBFqnCBsd6RMkjVDRZzb", description="Voice ID")
+    voices: dict[str, str] = Field(default={}, description="Voice ID per language")
     model: str = "eleven_flash_v2_5"
 
 
@@ -115,8 +116,9 @@ def speech(config: ElevenLabsConfig) -> TextToSpeech:
 speech_to_text = ["gladia"]
 text_to_speech = ["elevenlabs"]
 
-[plugins.elevenlabs]
-voice = "JBFqnCBsd6RMkjVDRZzb"
+[plugins.elevenlabs]            # its own settings: voice IDs mean nothing to another provider
+voice = "JBFqnCBsd6RMkjVDRZzb"  # for every language
+voices = { ru = "…" }           # except these
 ```
 
 Keys: `GLADIA_API_KEY` and `ELEVENLABS_API_KEY` in the environment or `.env`.
@@ -135,6 +137,7 @@ Keys: `GLADIA_API_KEY` and `ELEVENLABS_API_KEY` in the environment or `.env`.
 | Where mic and speaker live | The node, over protocol · a hub adapter, like `chat` | A hub adapter: the node comes with the Raspberry Pi. sounddevice (MIT) loads only for `polter voice`, so a hub without PortAudio still chats |
 | End of the phrase | Enter · local VAD · the STT's endpointing | Enter, for now. VAD on the node, as [0005](../adr/0005-streaming-voice-pipeline.md) says, comes next; Enter still ends early |
 | Reply language for TTS | The phrase's · the reply's | The reply's: `Assistant.answer` returns the text and its language |
+| Voice settings | The hub's, for every provider · each provider's own | Each provider's, in its `[plugins.<name>]`: voice IDs, models and styles don't map across providers. The hub passes only the language |
 | A provider's key is missing | Stop every start · stop only what uses the provider | Only what uses it: `polter chat` runs without voice keys, and CI has none. `polter voice` and `config check` name the missing key |
 | Fallback chains | Now · with a second provider | With a second provider: one per port until then |
 
@@ -149,7 +152,7 @@ Keys: `GLADIA_API_KEY` and `ELEVENLABS_API_KEY` in the environment or `.env`.
 | Users: who asked, what they may do | Unchanged: the console's actor, as in `chat` |
 | Security: untrusted input, secrets | Keys only from the environment. Audio goes to Gladia, reply text to ElevenLabs; Gladia's free plan trains on audio unless opted out in its settings. A transcript is untrusted, like typed text |
 | Latency: how long, against which budget | [Latency](#latency): ~0.4 s of 1 s |
-| Config: what is configurable | `[providers] speech_to_text, text_to_speech`; `voice` and `model` in `[plugins.elevenlabs]`, `model` in `[plugins.gladia]` |
+| Config: what is configurable | `[providers] speech_to_text, text_to_speech`; `voice`, `voices` and `model` in `[plugins.elevenlabs]`, `model` in `[plugins.gladia]` |
 | Tests: how we check it, evals included | The voice turn on fake STT, TTS, mic and speaker. Plugins against a fake ElevenLabs over httpx's mock transport and a fake Gladia WebSocket server. The console by hand: CI has no mic and no keys |
 | Plugin authors: what they have to write | STT: `transcribe`. TTS: `sample_rate` and `synthesize`. One factory each, the port as return annotation |
 
@@ -160,6 +163,6 @@ Keys: `GLADIA_API_KEY` and `ELEVENLABS_API_KEY` in the environment or `.env`.
 - Wake word, nodes, audio over protocol: with the Raspberry Pi.
 - Barge-in, filler phrases, acting on partials: need echo cancellation.
 - Streaming LLM sentences into TTS: with the agent.
-- Choosing voices, a voice per language: once the loop runs.
+- Listing a provider's voices from `polter`: its website lists them.
 - Caching spoken phrases: when credits run short.
 - Local providers and fallback chains: with a second provider per port.
