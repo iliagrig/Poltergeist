@@ -1,4 +1,6 @@
 import asyncio
+import logging
+import re
 from collections.abc import AsyncIterable, AsyncIterator, Awaitable, Callable
 from contextlib import asynccontextmanager, suppress
 
@@ -172,6 +174,21 @@ def test_a_phrase_goes_to_the_hub_and_its_answer_plays(capsys: pytest.CaptureFix
     assert hub.got == [PhraseStart(turn=1), AUDIO, AUDIO, PhraseEnd(turn=1)]
     assert speaker.played == [(b"answer", 24_000)]
     assert capsys.readouterr().out.startswith("polter-node: connected to ws://127.0.0.1:")
+
+
+def test_a_turn_logs_how_long_the_answer_took_to_start(caplog: pytest.LogCaptureFixture) -> None:
+    caplog.set_level(logging.INFO, logger=hub_link.__name__)
+    hub = Hub()
+
+    async def talk() -> None:
+        async with hub.serving() as port, linked(port) as link:
+            await link.turn(phrase(AUDIO), Speaker())
+
+    run(talk)
+    [line] = [
+        record.getMessage() for record in caplog.records if "first audio" in record.getMessage()
+    ]
+    assert re.fullmatch(r"turn 1: first audio in 0\.\d\d s", line)
 
 
 async def ends(connection: ServerConnection, message: NodeMessage) -> None:
