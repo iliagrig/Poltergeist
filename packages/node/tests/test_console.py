@@ -110,12 +110,18 @@ def test_enter_starts_and_ends_a_phrase_and_the_answer_plays(
 
 
 @pytest.mark.parametrize(
-    ("hub", "said"),
+    ("hub", "keys", "said"),
     [
-        (Hub(Outcome.NOTHING_HEARD), ("(nothing heard)\n", "")),
-        (Hub(Outcome.FAILED), ("", "polter-node: the hub couldn't answer; its console says why\n")),
+        (Hub(Outcome.NOTHING_HEARD), "\n\n", ("(nothing heard)\n", "")),
+        # One Enter: the hub ends a failed turn itself, and a second Enter would start another.
+        (
+            Hub(Outcome.FAILED),
+            "\n",
+            ("", "polter-node: the hub couldn't answer; its console says why\n"),
+        ),
         (
             Hub(HubUnreachableError("no pong within 3 s")),
+            "\n\n",
             ("", "polter-node: hub unreachable: no pong within 3 s\n"),
         ),
     ],
@@ -125,9 +131,10 @@ def test_a_turn_without_an_answer_says_why(
     monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture[str],
     hub: Hub,
+    keys: str,
     said: tuple[str, str],
 ) -> None:
-    out, err = talk(monkeypatch, capsys, hub, "\n\n")
+    out, err = talk(monkeypatch, capsys, hub, keys)
     assert out.removeprefix("Enter: talk, Enter again: done, Ctrl-D: quit\nlistening…\n") == said[0]
     assert err == said[1]
 
