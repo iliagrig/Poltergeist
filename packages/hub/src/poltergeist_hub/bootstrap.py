@@ -110,25 +110,32 @@ def _main(args: argparse.Namespace) -> int:
         if args.command == "config" and args.action == "schema":
             sys.stdout.write(json.dumps(json_schema(plugins), indent=2, ensure_ascii=False) + "\n")
             return 0
-        settings = read_config(plugins, args.config, elsewhere=elsewhere)
-        if args.command == "config":
-            choose_embedder(plugins, settings)
-            for port in (LanguageDetector, SpeechToText, TextToSpeech):
-                choose_provider(plugins, settings, port)
-            _warn(settings)
-            sys.stdout.write("config: ok\n")
-            return 0
-        if args.command == "invite":
-            _invite(settings)
-            return 0
-        run = {"hub": _hub, "chat": _chat, "prepare": _prepare}[args.command]
-        asyncio.run(run(plugins, settings))
+        return _command(args, plugins, read_config(plugins, args.config, elsewhere=elsewhere))
     except (ConfigError, StartupError, StateError) as error:
         sys.stderr.write(f"polter: {error}\n")
         return 1
     except KeyboardInterrupt:
         return 130
+
+
+def _command(args: argparse.Namespace, plugins: Sequence[Plugin], config: Config) -> int:
+    """Runs a command that needs the config; returns its exit status."""
+    if args.command == "config":
+        _check(plugins, config)
+    elif args.command == "invite":
+        _invite(config)
+    else:
+        run = {"hub": _hub, "chat": _chat, "prepare": _prepare}[args.command]
+        asyncio.run(run(plugins, config))
     return 0
+
+
+def _check(plugins: Sequence[Plugin], config: Config) -> None:
+    choose_embedder(plugins, config)
+    for port in (LanguageDetector, SpeechToText, TextToSpeech):
+        choose_provider(plugins, config, port)
+    _warn(config)
+    sys.stdout.write("config: ok\n")
 
 
 async def _hub(plugins: Sequence[Plugin], config: Config) -> None:
