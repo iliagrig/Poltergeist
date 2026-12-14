@@ -10,6 +10,7 @@ from pydantic import BaseModel, SecretStr
 
 import poltergeist_hub.adapters
 from poltergeist_hub import bootstrap
+from poltergeist_hub.application.listening import Listener
 from poltergeist_hub.application.voice import Voice
 from poltergeist_sdk import (
     Embedder,
@@ -177,22 +178,22 @@ def speech(engine: Speech, *, vad: bool) -> Plugin:
     return plugin
 
 
-def started_voice(monkeypatch: pytest.MonkeyPatch, *plugins: Plugin) -> Voice:
-    """Runs `polter voice` with no mic, speaker or keyboard; returns its voice turn."""
+def started_voice(monkeypatch: pytest.MonkeyPatch, *plugins: Plugin) -> tuple[Voice, Listener]:
+    """Runs `polter voice` with no mic, speaker or keyboard; returns its voice turn and listener."""
     audio = ModuleType("audio")
     audio.Speaker = audio.Recording = object  # type: ignore[attr-defined]
     monkeypatch.setitem(sys.modules, "poltergeist_hub.adapters.audio", audio)
     monkeypatch.setattr(poltergeist_hub.adapters, "audio", audio, raising=False)
-    started: list[Voice] = []
+    started: list[tuple[Voice, Listener]] = []
 
-    async def console(turns: Voice, *_: object, **__: object) -> None:
-        started.append(turns)
+    async def console(turns: Voice, listener: Listener, *_: object, **__: object) -> None:
+        started.append((turns, listener))
 
     monkeypatch.setattr(bootstrap, "voice", console)
     installed(monkeypatch, letters(), *plugins)
     assert bootstrap.main(["voice"]) == 0
-    [turns] = started
-    return turns
+    [voice] = started
+    return voice
 
 
 async def chunks(*recorded: bytes) -> AsyncIterator[bytes]:
@@ -206,10 +207,10 @@ def test_voice_ends_a_phrase_on_the_pause_set_in_the_file(
     (home / "poltergeist").mkdir()
     (home / "poltergeist" / "hub.toml").write_text("[voice]\npause = 0.8\n", encoding="utf-8")
     engine = Speech()
-    turns = started_voice(monkeypatch, speech(engine, vad=True))
+    turns, listener = started_voice(monkeypatch, speech(engine, vad=True))
     assert capsys.readouterr().err == ""
     loud, hush = b"\x01\x00" * 1600, bytes(3200)
-    asyncio.run(turns.hear(chunks(loud, *[hush] * 20)))
+    asyncio.run(turns.hear(listener.phrase(chunks(loud, *[hush] * 20))))
     assert engine.chunks == 1 + 8
 
 
@@ -217,8 +218,8 @@ def test_voice_ends_a_phrase_on_the_pause_set_in_the_file(
 def test_voice_without_a_voice_activity_detector_ends_a_phrase_on_enter(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    turns = started_voice(monkeypatch, speech(Speech(), vad=False))
-    assert not turns.ends_on_pause
+    _, listener = started_voice(monkeypatch, speech(Speech(), vad=False))
+    assert not listener.ends_on_pause
     assert capsys.readouterr().err == (
         "polter: warning: no voice activity detector installed: "
         "install poltergeist-vad-silero; Enter ends a phrase\n"

@@ -23,6 +23,7 @@ from poltergeist_hub.application.assistant import Assistant
 from poltergeist_hub.application.commands import CommandRegistry
 from poltergeist_hub.application.config import Config, json_schema, load
 from poltergeist_hub.application.intents import SemanticMatcher
+from poltergeist_hub.application.listening import Listener
 from poltergeist_hub.application.replies import Replies
 from poltergeist_hub.application.voice import Voice
 from poltergeist_protocol import Actor
@@ -124,8 +125,9 @@ async def _voice(plugins: Sequence[Plugin], config: Config) -> None:
 
     assistant = await build_assistant(plugins, config)
     _warn(config, *without)
-    turns = Voice(assistant, stt, tts, audio.Speaker(), vad, pause=config.voice.pause)
-    await voice(turns, audio.Recording, actor=Actor(node="cli"))
+    listener = Listener(vad, pause=config.voice.pause)
+    turns = Voice(assistant, stt, tts)
+    await voice(turns, listener, audio.Speaker(), audio.Recording, actor=Actor(node="cli"))
 
 
 def _warn(config: Config, *more: str) -> None:

@@ -42,9 +42,10 @@ Where the parts live:
 ```mermaid
 flowchart LR
     K["keyboard, mic, speaker"] <--> C["voice console<br/>hub adapter"]
+    C --> L["listener: where a phrase ends<br/>hub application"]
     C --> V["voice turn<br/>hub application"]
     V --> A[Assistant]
-    V --> D["VoiceActivityDetector<br/>port in sdk"]
+    L --> D["VoiceActivityDetector<br/>port in sdk"]
     V --> S["SpeechToText<br/>port in sdk"]
     V --> T["TextToSpeech<br/>port in sdk"]
     SI["plugins/vad/silero"] -. implements .-> D
