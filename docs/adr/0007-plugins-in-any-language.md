@@ -43,3 +43,7 @@ flowchart LR
 | WebAssembly plugins | The sandbox is appealing, but network and device access is awkward |
 | An SDK per language up front | Upkeep for languages nobody uses yet; generated types cover most needs |
 | gRPC | Needs HTTP/2 and codegen; JSON over WebSocket also works in browsers and on microcontrollers |
+
+## Updates
+
+- 2026-12-14: Audio travels as binary WebSocket frames between the JSON messages: base64 in JSON would add a third. See [node](../architecture/node.md#protocol).
