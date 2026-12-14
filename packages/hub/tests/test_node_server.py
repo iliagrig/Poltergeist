@@ -1,5 +1,6 @@
 import asyncio
 import logging
+import re
 from collections.abc import AsyncIterable, AsyncIterator, Awaitable, Callable, Collection, Mapping
 
 import pytest
@@ -323,15 +324,51 @@ def test_a_node_connecting_again_replaces_its_old_connection(
     assert capsys.readouterr().out.count("mac disconnected") == 1
 
 
-def test_the_hub_logs_each_nodes_round_trip(
+def test_the_hub_logs_each_nodes_round_trip_at_debug(
     monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
 ) -> None:
     monkeypatch.setattr(node_server, "PING_EVERY", 0.05)
-    caplog.set_level(logging.INFO, logger=node_server.__name__)
+    caplog.set_level(logging.DEBUG, logger=node_server.__name__)
 
     async def idle(url: str) -> None:
         async with await node(url):
             await asyncio.sleep(0.2)
 
     run(idle)
-    assert any(record.getMessage().startswith("mac: round trip ") for record in caplog.records)
+    [first, *_] = [record for record in caplog.records if "round trip" in record.getMessage()]
+    assert re.fullmatch(r"mac: round trip \d+ ms", first.getMessage())
+    assert first.levelno == logging.DEBUG
+
+
+def logged_turns(caplog: pytest.LogCaptureFixture) -> list[str]:
+    return [record.getMessage() for record in caplog.records if ": turn " in record.getMessage()]
+
+
+def test_each_turn_logs_its_timings_from_the_end_of_the_phrase(
+    monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    monkeypatch.setattr(node_server, "PING_EVERY", 0.05)
+    caplog.set_level(logging.INFO, logger=node_server.__name__)
+
+    async def after_a_ping(url: str) -> None:
+        async with await node(url) as connection:
+            await asyncio.sleep(0.2)
+            await say(connection, 1, SECOND)
+            await answer(connection)
+
+    run(after_a_ping)
+    [line] = logged_turns(caplog)
+    assert re.fullmatch(
+        r"mac: turn 1: text in 0\.\d\d s, first audio in 0\.\d\d s, round trip \d+ ms", line
+    )
+
+
+def test_a_turn_without_audio_logs_only_when_the_text_came(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    caplog.set_level(logging.INFO, logger=node_server.__name__)
+    run(lambda url: turn(url, SECOND), Ears(Transcript("", None)))
+    run(lambda url: turn(url, SECOND, capabilities=[Capability.AUDIO_IN]))
+    lines = logged_turns(caplog)
+    assert len(lines) == 2
+    assert all(re.fullmatch(r"mac: turn 1: text in 0\.\d\d s", line) for line in lines)
