@@ -76,6 +76,7 @@ markers = ["live: calls paid APIs and downloads data; `poe evals-stt` runs these
 root_packages = [
     "poltergeist_protocol",
     "poltergeist_sdk",
+    "poltergeist_runtime",
     "poltergeist_hub",
     "poltergeist_skill_clock",
     "poltergeist_embedding_fastembed",
@@ -89,12 +90,18 @@ root_packages = [
 name = "protocol imports nothing from the project"
 type = "forbidden"
 source_modules = ["poltergeist_protocol"]
-forbidden_modules = ["poltergeist_sdk", "poltergeist_hub"]
+forbidden_modules = ["poltergeist_sdk", "poltergeist_runtime", "poltergeist_hub"]
 
 [[tool.importlinter.contracts]]
 name = "sdk imports only protocol"
 type = "forbidden"
 source_modules = ["poltergeist_sdk"]
+forbidden_modules = ["poltergeist_runtime", "poltergeist_hub"]
+
+[[tool.importlinter.contracts]]
+name = "runtime imports only sdk and protocol"
+type = "forbidden"
+source_modules = ["poltergeist_runtime"]
 forbidden_modules = ["poltergeist_hub"]
 
 [[tool.importlinter.contracts]]
@@ -114,5 +121,5 @@ source_modules = [
     "poltergeist_tts_elevenlabs",
     "poltergeist_vad_silero",
 ]
-forbidden_modules = ["poltergeist_hub", "poltergeist_protocol"]
+forbidden_modules = ["poltergeist_hub", "poltergeist_runtime", "poltergeist_protocol"]
 allow_indirect_imports = true

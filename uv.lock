@@ -12,6 +12,7 @@ members = [
     "poltergeist-hub",
     "poltergeist-langid-lingua",
     "poltergeist-protocol",
+    "poltergeist-runtime",
     "poltergeist-sdk",
     "poltergeist-skill-clock",
     "poltergeist-stt-gladia",
@@ -1005,9 +1006,9 @@ dependencies = [
     { name = "fluent-runtime" },
     { name = "numpy" },
     { name = "poltergeist-protocol" },
+    { name = "poltergeist-runtime" },
     { name = "poltergeist-sdk" },
     { name = "pydantic" },
-    { name = "python-dotenv" },
     { name = "sounddevice" },
 ]
 
@@ -1016,9 +1017,9 @@ requires-dist = [
     { name = "fluent-runtime", specifier = ">=0.4.0" },
     { name = "numpy", specifier = ">=2.5.5" },
     { name = "poltergeist-protocol", editable = "packages/protocol" },
+    { name = "poltergeist-runtime", editable = "packages/runtime" },
     { name = "poltergeist-sdk", editable = "packages/sdk" },
     { name = "pydantic", specifier = ">=2.14.4" },
-    { name = "python-dotenv", specifier = ">=1.2.4" },
     { name = "sounddevice", specifier = ">=0.5.6" },
 ]
 
@@ -1047,6 +1048,23 @@ dependencies = [
 
 [package.metadata]
 requires-dist = [{ name = "pydantic", specifier = ">=2.14.4" }]
+
+[[package]]
+name = "poltergeist-runtime"
+version = "0.1.0"
+source = { editable = "packages/runtime" }
+dependencies = [
+    { name = "poltergeist-sdk" },
+    { name = "pydantic" },
+    { name = "python-dotenv" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "poltergeist-sdk", editable = "packages/sdk" },
+    { name = "pydantic", specifier = ">=2.14.4" },
+    { name = "python-dotenv", specifier = ">=1.2.4" },
+]
 
 [[package]]
 name = "poltergeist-sdk"

@@ -7,9 +7,10 @@ from pathlib import Path
 
 import pytest
 
-from poltergeist_hub.adapters.plugins import ENTRY_POINT_GROUP, load_plugins, start_embedder
+from poltergeist_hub.adapters.plugins import start_embedder
 from poltergeist_hub.application.config import load
 from poltergeist_hub.application.intents import SemanticMatcher
+from poltergeist_runtime.plugins import ENTRY_POINT_GROUP, load_plugins
 from poltergeist_sdk import Embedder
 
 NONE = "none"
