@@ -21,17 +21,14 @@ from pathlib import Path
 
 import pytest
 
-from poltergeist_hub.adapters.config_file import read_env
 from poltergeist_hub.adapters.fluent_packs import FluentPacks
-from poltergeist_hub.adapters.plugins import (
-    ENTRY_POINT_GROUP,
-    load_plugins,
-    start_language_detector,
-)
+from poltergeist_hub.adapters.plugins import start_language_detector
 from poltergeist_hub.application.assistant import language_of
 from poltergeist_hub.application.config import Config, load
 from poltergeist_hub.application.voice import LONGEST, until_pause
 from poltergeist_hub.bootstrap import PACKS
+from poltergeist_runtime.files import read_env
+from poltergeist_runtime.plugins import ENTRY_POINT_GROUP, load_plugins
 from poltergeist_sdk import (
     SAMPLE_RATE,
     LanguageDetector,

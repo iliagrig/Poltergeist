@@ -10,14 +10,9 @@ from importlib.resources import files
 from pathlib import Path
 
 from poltergeist_hub.adapters.cli import chat, voice
-from poltergeist_hub.adapters.config_file import default_path, read_env, read_file, shown
 from poltergeist_hub.adapters.fluent_packs import FluentPacks
 from poltergeist_hub.adapters.plugins import (
-    ENTRY_POINT_GROUP,
-    StartupError,
     choose_embedder,
-    choose_provider,
-    load_plugins,
     start_embedder,
     start_language_detector,
     start_speech_to_text,
@@ -26,11 +21,19 @@ from poltergeist_hub.adapters.plugins import (
 )
 from poltergeist_hub.application.assistant import Assistant
 from poltergeist_hub.application.commands import CommandRegistry
-from poltergeist_hub.application.config import Config, ConfigError, json_schema, load
+from poltergeist_hub.application.config import Config, json_schema, load
 from poltergeist_hub.application.intents import SemanticMatcher
 from poltergeist_hub.application.replies import Replies
 from poltergeist_hub.application.voice import Voice
 from poltergeist_protocol import Actor
+from poltergeist_runtime.config import ConfigError
+from poltergeist_runtime.files import default_path, read_env, read_file, shown
+from poltergeist_runtime.plugins import (
+    ENTRY_POINT_GROUP,
+    StartupError,
+    choose_provider,
+    load_plugins,
+)
 from poltergeist_sdk import (
     LanguageDetector,
     Plugin,
@@ -40,6 +43,8 @@ from poltergeist_sdk import (
 )
 
 PACKS = files("poltergeist_hub") / "language"
+FILE = "config.toml"
+"""The hub's config file, without `--config`."""
 
 
 async def build_assistant(plugins: Sequence[Plugin], config: Config) -> Assistant:
@@ -56,8 +61,8 @@ async def build_assistant(plugins: Sequence[Plugin], config: Config) -> Assistan
 
 def read_config(plugins: Sequence[Plugin], path: Path | None) -> Config:
     """The checked config; every problem in one ConfigError."""
-    data = read_file(path)
-    source = shown(path or default_path())
+    data = read_file(path, default=FILE)
+    source = shown(path or default_path(FILE))
     languages = FluentPacks(PACKS).languages
     try:
         return load(plugins, data, read_env(Path.cwd()), languages=languages)
@@ -68,7 +73,7 @@ def read_config(plugins: Sequence[Plugin], path: Path | None) -> Config:
 def main(argv: Sequence[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="polter", description="Talk to Polter.")
     parser.add_argument(
-        "--config", type=Path, help=f"default: {shown(default_path())}, if it exists"
+        "--config", type=Path, help=f"default: {shown(default_path(FILE))}, if it exists"
     )
     commands = parser.add_subparsers(dest="command", required=True)
     commands.add_parser("chat", help="type phrases, read answers; Ctrl-D to quit")

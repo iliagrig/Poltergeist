@@ -11,12 +11,13 @@ from typing import Any
 
 from dotenv import dotenv_values
 
-from poltergeist_hub.application.config import ConfigError
+from poltergeist_runtime.config import ConfigError
 
 
-def default_path() -> Path:
+def default_path(name: str) -> Path:
+    """Where a role's file `name`, such as `hub.toml`, is found without `--config`."""
     home = os.environ.get("XDG_CONFIG_HOME") or Path.home() / ".config"
-    return Path(home) / "poltergeist" / "config.toml"
+    return Path(home) / "poltergeist" / name
 
 
 def shown(path: Path) -> str:
@@ -24,10 +25,10 @@ def shown(path: Path) -> str:
     return str(path).replace(str(Path.home()), "~", 1)
 
 
-def read_file(path: Path | None) -> dict[str, Any]:
-    """The file at `path`, or at the default path if it exists; no file means defaults."""
+def read_file(path: Path | None, *, default: str) -> dict[str, Any]:
+    """The file at `path`, or the `default` one if it exists; no file means defaults."""
     if path is None:
-        path = default_path()
+        path = default_path(default)
         if not path.exists():
             return {}
     try:

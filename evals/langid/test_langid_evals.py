@@ -6,13 +6,10 @@ from importlib.metadata import entry_points
 from pathlib import Path
 
 from poltergeist_hub.adapters.fluent_packs import FluentPacks
-from poltergeist_hub.adapters.plugins import (
-    ENTRY_POINT_GROUP,
-    load_plugins,
-    start_language_detector,
-)
+from poltergeist_hub.adapters.plugins import start_language_detector
 from poltergeist_hub.application.config import load
 from poltergeist_hub.bootstrap import PACKS
+from poltergeist_runtime.plugins import ENTRY_POINT_GROUP, load_plugins
 
 HERE = Path(__file__).parent
 

@@ -1,0 +1,19 @@
+[project]
+name = "poltergeist-runtime"
+version = "0.1.0"
+description = "What hub and node share: loading plugins and the config"
+authors = [{ name = "Ilia Grigorev" }]
+license = "AGPL-3.0-only"
+requires-python = ">=3.14"
+dependencies = [
+    "poltergeist-sdk",
+    "pydantic>=2.14.4",
+    "python-dotenv>=1.2.4",
+]
+
+[build-system]
+requires = ["uv_build>=0.13.13,<0.14.0"]
+build-backend = "uv_build"
+
+[tool.uv.sources]
+poltergeist-sdk = { workspace = true }
