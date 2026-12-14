@@ -4,27 +4,26 @@ import argparse
 import asyncio
 import json
 import sys
-from collections.abc import Sequence
+from collections.abc import Collection, Sequence
 from importlib.metadata import entry_points
 from importlib.resources import files
 from pathlib import Path
 
-from poltergeist_hub.adapters.cli import chat, voice
+from poltergeist_hub.adapters.cli import chat
 from poltergeist_hub.adapters.fluent_packs import FluentPacks
 from poltergeist_hub.adapters.node_server import NodeServer
 from poltergeist_hub.adapters.plugins import (
+    PORTS,
     choose_embedder,
     start_embedder,
     start_language_detector,
     start_speech_to_text,
     start_text_to_speech,
-    start_voice_activity_detector,
 )
 from poltergeist_hub.application.assistant import Assistant
 from poltergeist_hub.application.commands import CommandRegistry
 from poltergeist_hub.application.config import Config, address, json_schema, load
 from poltergeist_hub.application.intents import SemanticMatcher
-from poltergeist_hub.application.listening import Listener
 from poltergeist_hub.application.replies import Replies
 from poltergeist_hub.application.voice import Voice
 from poltergeist_protocol import Actor
@@ -36,13 +35,7 @@ from poltergeist_runtime.plugins import (
     choose_provider,
     load_plugins,
 )
-from poltergeist_sdk import (
-    LanguageDetector,
-    Plugin,
-    SpeechToText,
-    TextToSpeech,
-    VoiceActivityDetector,
-)
+from poltergeist_sdk import LanguageDetector, Plugin, SpeechToText, TextToSpeech
 
 PACKS = files("poltergeist_hub") / "language"
 FILE = "hub.toml"
@@ -61,13 +54,20 @@ async def build_assistant(plugins: Sequence[Plugin], config: Config) -> Assistan
     return Assistant(matcher, commands, replies, start_language_detector(plugins, config))
 
 
-def read_config(plugins: Sequence[Plugin], path: Path | None) -> Config:
+def runs(plugin: Plugin) -> bool:
+    """The hub runs every plugin but those whose only providers are for the node."""
+    return bool(plugin.commands or not plugin.providers or plugin.providers.keys() & PORTS)
+
+
+def read_config(
+    plugins: Sequence[Plugin], path: Path | None, *, elsewhere: Collection[str] = ()
+) -> Config:
     """The checked config; every problem in one ConfigError."""
     data = read_file(path, default=FILE)
     source = shown(path or default_path(FILE))
     languages = FluentPacks(PACKS).languages
     try:
-        return load(plugins, data, read_env(Path.cwd()), languages=languages)
+        return load(plugins, data, read_env(Path.cwd()), languages=languages, elsewhere=elsewhere)
     except ConfigError as error:
         raise ConfigError(error.problems, source) from None
 
@@ -80,27 +80,27 @@ def main(argv: Sequence[str] | None = None) -> int:
     commands = parser.add_subparsers(dest="command", required=True)
     commands.add_parser("hub", help="answer the nodes that connect; Ctrl-C to quit")
     commands.add_parser("chat", help="type phrases, read answers; Ctrl-D to quit")
-    commands.add_parser("voice", help="Enter, then speak: Polter answers aloud; Ctrl-D to quit")
     config = commands.add_parser("config", help="check the config or print its JSON Schema")
     actions = config.add_subparsers(dest="action", required=True)
     actions.add_parser("check", help="find every problem in the config and exit")
     actions.add_parser("schema", help="print the JSON Schema of the config file, for editors")
     args = parser.parse_args(argv)
     try:
-        plugins = load_plugins(entry_points(group=ENTRY_POINT_GROUP))
+        installed = load_plugins(entry_points(group=ENTRY_POINT_GROUP))
+        plugins = [plugin for plugin in installed if runs(plugin)]
+        elsewhere = {plugin.name for plugin in installed} - {plugin.name for plugin in plugins}
         if args.command == "config" and args.action == "schema":
             sys.stdout.write(json.dumps(json_schema(plugins), indent=2, ensure_ascii=False) + "\n")
             return 0
-        settings = read_config(plugins, args.config)
+        settings = read_config(plugins, args.config, elsewhere=elsewhere)
         if args.command == "config":
             choose_embedder(plugins, settings)
-            for port in (LanguageDetector, SpeechToText, TextToSpeech, VoiceActivityDetector):
+            for port in (LanguageDetector, SpeechToText, TextToSpeech):
                 choose_provider(plugins, settings, port)
             _warn(settings)
             sys.stdout.write("config: ok\n")
             return 0
-        run = {"hub": _hub, "chat": _chat, "voice": _voice}[args.command]
-        asyncio.run(run(plugins, settings))
+        asyncio.run((_hub if args.command == "hub" else _chat)(plugins, settings))
     except (ConfigError, StartupError) as error:
         sys.stderr.write(f"polter: {error}\n")
         return 1
@@ -130,24 +130,7 @@ async def _chat(plugins: Sequence[Plugin], config: Config) -> None:
     await chat(assistant, actor=Actor(node="cli"))
 
 
-async def _voice(plugins: Sequence[Plugin], config: Config) -> None:
-    stt = start_speech_to_text(plugins, config)
-    tts = start_text_to_speech(plugins, config)
-    try:
-        vad, without = start_voice_activity_detector(plugins, config), []
-    except StartupError as error:
-        vad, without = None, [f"{error}; Enter ends a phrase"]
-    from poltergeist_hub.adapters import audio  # noqa: PLC0415 - PortAudio loads only for voice
-
-    assistant = await build_assistant(plugins, config)
-    _warn(config, *without)
-    listener = Listener(vad, pause=config.voice.pause)
-    turns = Voice(assistant, stt, tts)
-    await voice(turns, listener, audio.Speaker(), audio.Recording, actor=Actor(node="cli"))
-
-
-def _warn(config: Config, *more: str) -> None:
+def _warn(config: Config) -> None:
     """Once Polter runs: what it runs without."""
-    reasons = [f"{name} is off: {reason}" for name, reason in config.off.items()]
-    for reason in [*reasons, *more]:
-        sys.stderr.write(f"polter: warning: {reason}\n")
+    for name, reason in config.off.items():
+        sys.stderr.write(f"polter: warning: {name} is off: {reason}\n")

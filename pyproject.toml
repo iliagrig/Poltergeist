@@ -63,7 +63,7 @@ strict = true
 files = ["packages", "plugins", "tests", "evals"]
 
 [[tool.mypy.overrides]]
-module = ["sounddevice"]  # no types; only the audio adapters use it
+module = ["sounddevice"]  # no types; only the node's audio adapter uses it
 ignore_missing_imports = true
 
 [tool.pytest]

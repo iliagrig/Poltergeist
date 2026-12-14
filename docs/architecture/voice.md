@@ -4,12 +4,12 @@ Polter hears a phrase and says the answer: speech to text, the same turn as chat
 
 ## Goal
 
+A [node](node.md#goal) hears and speaks; the hub understands:
+
 ```
-$ uv run polter voice
+$ uv run polter-node
 Enter: talk, a pause: done, Ctrl-D: quit
-listening…        # Enter, "который час", a pause
-> который час
-Сейчас 14:05.     # printed and spoken
+listening…        # Enter, "который час", a pause; "Сейчас 14:05." plays
 ```
 
 ## Flow
@@ -17,33 +17,37 @@ listening…        # Enter, "который час", a pause
 ```mermaid
 sequenceDiagram
     actor U as User
-    participant C as Voice console
+    participant N as Node
     participant D as Voice activity detector
+    participant V as Hub: voice turn
     participant S as Speech to text
     participant A as Assistant
     participant T as Text to speech
-    U->>C: Enter
+    U->>N: Enter
     loop every 0.1 s of mic audio
-        C->>S: audio
-        C->>D: audio
-        D-->>C: speech or not
+        N->>V: audio
+        V->>S: audio
+        N->>D: audio
+        D-->>N: speech or not
     end
-    Note over C: 0.5 s without speech: the phrase ends
-    S-->>C: который час, ru
-    C->>A: turn: text, actor, ru
-    A-->>C: Сейчас 14:05., ru
-    C->>T: text, ru
-    T-->>C: audio, as it's synthesized
-    C-->>U: speaker
+    Note over N: 0.5 s without speech: the phrase ends
+    S-->>V: который час, ru
+    V->>A: turn: text, actor, ru
+    A-->>V: Сейчас 14:05., ru
+    V->>T: text, ru
+    T-->>V: audio, as it's synthesized
+    V-->>N: audio
+    N-->>U: speaker
 ```
 
 Where the parts live:
 
 ```mermaid
 flowchart LR
-    K["keyboard, mic, speaker"] <--> C["voice console<br/>hub adapter"]
-    C --> L["listener: where a phrase ends<br/>hub application"]
-    C --> V["voice turn<br/>hub application"]
+    K["keyboard, mic, speaker"] <--> C["console<br/>node adapter"]
+    C --> L["listener: where a phrase ends<br/>node application"]
+    C <-->|WebSocket| H["node server<br/>hub adapter"]
+    H --> V["voice turn<br/>hub application"]
     V --> A[Assistant]
     L --> D["VoiceActivityDetector<br/>port in sdk"]
     V --> S["SpeechToText<br/>port in sdk"]
@@ -170,16 +174,19 @@ def speech(config: ElevenLabsConfig) -> TextToSpeech:
 ```
 
 ```toml
+# node.toml
 [voice]
 pause = 0.5                      # seconds without speech that end a phrase
 
-[providers]                      # only when several are installed
-voice_activity_detector = ["silero"]
-speech_to_text = ["gladia"]
-text_to_speech = ["elevenlabs"]
-
 [plugins.silero]
 threshold = 0.5                  # speech probability that counts as speech
+```
+
+```toml
+# hub.toml
+[providers]                      # only when several are installed
+speech_to_text = ["gladia"]
+text_to_speech = ["elevenlabs"]
 
 [plugins.elevenlabs]            # its own settings: voice IDs mean nothing to another provider
 voice = "JBFqnCBsd6RMkjVDRZzb"  # for every language
@@ -192,15 +199,16 @@ Keys: `GLADIA_API_KEY` and `ELEVENLABS_API_KEY` in the environment or `.env`. Wi
 $ uv run polter chat
 polter: warning: gladia is off: set GLADIA_API_KEY in the environment or .env
 >
-$ uv run polter voice
+$ uv run polter hub
 polter: speech to text gladia is off: set GLADIA_API_KEY in the environment or .env
 ```
 
 Without a voice activity detector, Enter ends the phrase:
 
 ```
-$ uv run polter voice
-polter: warning: no voice activity detector installed: install poltergeist-vad-silero; Enter ends a phrase
+$ uv run polter-node
+polter-node: warning: no voice activity detector installed: install poltergeist-vad-silero; Enter ends a phrase
+polter-node: connected to ws://127.0.0.1:8765 as mac
 Enter: talk, Enter again: done, Ctrl-D: quit
 ```
 
@@ -217,10 +225,10 @@ Enter: talk, Enter again: done, Ctrl-D: quit
 | TTS transport | HTTP stream · WebSocket | HTTP stream over one kept-alive connection: as fast once connected, simpler |
 | Gladia session | One per phrase · one kept open | Per phrase: a kept-open session streams and bills silence |
 | Where mic and speaker live | The node, over protocol · a hub adapter, like `chat` | The [node](node.md), with VAD: a hub on a VPS has no mic. sounddevice (MIT) is the node's; the hub needs no PortAudio |
-| End of the phrase | Enter · local VAD · the STT's endpointing | Local VAD where the mic is, as [0005](../adr/0005-streaming-voice-pipeline.md) says: it works with any STT and moves to the node with the mic. Gladia's endpointing has the text 0.4–0.5 s after the last word, but ties the end of a phrase to one provider. Enter still ends it early |
+| End of the phrase | Enter · local VAD · the STT's endpointing | Local VAD where the mic is, on the node, as [0005](../adr/0005-streaming-voice-pipeline.md) says: it works with any STT. Gladia's endpointing has the text 0.4–0.5 s after the last word, but ties the end of a phrase to one provider. Enter still ends it early |
 | VAD model | Silero v6 · WebRTC VAD · TEN VAD | Silero v6.2 through pysilero-vad (MIT): no dependencies, the model inside, wheels for Mac and Pi. The official silero-vad pulls in torch; WebRTC VAD is older and less accurate; TEN VAD's license forbids competing with Agora |
-| VAD port shape | Speech probability per window · speech or not per chunk | Speech or not, per chunk of any length: the threshold is the provider's setting, the pause is the hub's and the same for every provider. `listen` gives each phrase a fresh model state |
-| The pause | 0.3 · 0.5 · 0.8 s | 0.5 s, the default of OpenAI's realtime API. 0.3 s answers 0.2 s sooner but ends a phrase at a breath; 0.8 s blows the budget. `[voice] pause` changes it |
+| VAD port shape | Speech probability per window · speech or not per chunk | Speech or not, per chunk of any length: the threshold is the provider's setting, the pause is the node's and the same for every provider. `listen` gives each phrase a fresh model state |
+| The pause | 0.3 · 0.5 · 0.8 s | 0.5 s, the default of OpenAI's realtime API. 0.3 s answers 0.2 s sooner but ends a phrase at a breath; 0.8 s blows the budget. `[voice] pause` in `node.toml` changes it |
 | When STT gets audio | From Enter · from the first speech | From Enter: the Gladia session opens while the user starts to talk. From the first speech, a short phrase would wait 0.3–0.7 s for it |
 | No VAD installed or enabled | Stop · Enter only, with a warning | Enter only, with a warning: Polter starts with what it has, as with a missing key |
 | Reply language for TTS | The phrase's · the reply's | The reply's: `Assistant.answer` returns the text and its language |
@@ -237,19 +245,19 @@ Enter: talk, Enter again: done, Ctrl-D: quit
 |---|---|
 | Languages: what the user says and hears | The packs' languages: STT chooses among them, TTS gets the reply's as `language_code`. Times as digits come out right in `en` and `ru` |
 | Time: zones, daylight saving | Doesn't apply |
-| Errors: what the user hears, what the logs get | A missing key: a warning, or a stop if `polter voice` needs it, as [above](#api). VAD, STT or TTS fails: the console names the stage, as in `polter: speech to text failed: …`, the debug log gets the traceback, the next Enter tries again. A mic that sends only silence, as macOS does without permission: the console says where to allow it |
+| Errors: what the user hears, what the logs get | A missing key: a warning, or a stop if `polter hub` needs it, as [above](#api). STT or TTS fails: the hub's console names the stage, as in `mac: speech to text failed: …`, the debug log gets the traceback, the node says the hub couldn't answer. VAD fails: the node names it. The next Enter tries again. A mic that sends only silence, as macOS does without permission: the node says where to allow it |
 | Offline: what works without internet | Text chat only: STT and TTS are cloud, only Silero is local. Local ones join as fallbacks later |
-| Users: who asked, what they may do | Unchanged: the console's actor, as in `chat` |
+| Users: who asked, what they may do | The node is the actor: `Actor(node="mac")` |
 | Security: untrusted input, secrets | Keys only from the environment. Audio goes to Gladia, reply text to ElevenLabs; Gladia's free plan trains on audio unless opted out in its settings. A transcript is untrusted, like typed text |
 | Latency: how long, against which budget | [Latency](#latency): ~1.0 s of 1 s |
-| Config: what is configurable | `[voice] pause`; `[providers] voice_activity_detector, speech_to_text, text_to_speech`; `threshold` in `[plugins.silero]`, `voice`, `voices` and `model` in `[plugins.elevenlabs]`, `model` in `[plugins.gladia]` |
-| Tests: how we check it, evals included | The voice turn on fake VAD, STT, TTS, mic and speaker: each way a phrase ends. Silero on silence, noise, a tone and vowels synthesized in the test, so no audio files. Plugins against a fake ElevenLabs over httpx's mock transport and a fake Gladia WebSocket server. The console by hand: CI has no mic and no keys. [Evals](#evals) on FLEURS, on demand |
+| Config: what is configurable | `node.toml`: `[voice] pause`, `[providers] voice_activity_detector`, `threshold` in `[plugins.silero]`. `hub.toml`: `[providers] speech_to_text, text_to_speech`, `voice`, `voices` and `model` in `[plugins.elevenlabs]`, `model` in `[plugins.gladia]` |
+| Tests: how we check it, evals included | The voice turn on fake STT and TTS. Where a phrase ends on fake VAD and mic: each way. The node's console on a fake hub; hub and node together in [node](node.md#checklist). Silero on silence, noise, a tone and vowels synthesized in the test, so no audio files. Plugins against a fake ElevenLabs over httpx's mock transport and a fake Gladia WebSocket server. The console by hand: CI has no mic and no keys. [Evals](#evals) on FLEURS, on demand |
 | Plugin authors: what they have to write | VAD: `listen`. STT: `transcribe`. TTS: `sample_rate` and `synthesize`. One factory each, the port as return annotation |
 
 ## Out of scope
 
 - TTS evals: with a second TTS provider to compare.
-- Wake word, nodes, audio over protocol: with the Raspberry Pi.
+- Wake word: the next stage.
 - Answering before the pause ends, on a turn-end model or the STT's finals: after `evals/stt` counts cut-off phrases.
 - Checking a phrase's speaking rate against made-up text: once an STT makes text up again. The made-up "Продолжение следует" ran at 99–687 characters a second, speech at 15–24, but one real short utterance at 52; confidence and VAD didn't tell them apart. `evals/stt` shows a return in WER.
 - Barge-in, filler phrases, acting on partials: need echo cancellation.
