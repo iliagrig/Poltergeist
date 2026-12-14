@@ -4,7 +4,9 @@ See docs/architecture/node.md#connection.
 """
 
 import asyncio
+import logging
 import sys
+import time
 from collections.abc import AsyncIterable, AsyncIterator
 from http import HTTPStatus
 from typing import Final, NoReturn
@@ -26,6 +28,8 @@ from poltergeist_protocol import (
     Speak,
     TurnEnd,
 )
+
+log = logging.getLogger(__name__)
 
 PING_EVERY: Final = 10.0
 """Seconds; a pong takes as long at most, so a silent drop is noticed within twice that."""
@@ -196,6 +200,9 @@ class _Turn:
         self._speaker = speaker
         self._pong: asyncio.Future[float] | None = None
         self._phrase_ended = False
+        self._phrase_sent: float | None = None
+        """When `phrase_end` went: the wait for the answer counts from it."""
+        self._first_audio: float | None = None
         self._audio: asyncio.Queue[bytes | None] | None = None
         self._playing: asyncio.Task[None] | None = None
         self._ended = False
@@ -266,6 +273,11 @@ class _Turn:
             case _Lost(why=why):
                 raise HubUnreachableError(why)
             case bytes() if self._audio is not None:
+                if self._first_audio is None:
+                    self._first_audio = time.monotonic()
+                    if self._phrase_sent is not None:  # else the hub cut the phrase short
+                        waited = self._first_audio - self._phrase_sent
+                        log.info("turn %d: first audio in %.2f s", self._number, waited)
                 self._audio.put_nowait(reply)
             case Speak(turn=turn, sample_rate=rate) if turn == self._number and not self._audio:
                 self._audio = asyncio.Queue()
@@ -282,6 +294,7 @@ class _Turn:
             await self._connection.send(chunk)
         self._phrase_ended = True  # before sending: a send that's cancelled has already written
         await self._send(PhraseEnd(turn=self._number))
+        self._phrase_sent = time.monotonic()
 
     async def _send(self, message: PhraseStart | PhraseEnd) -> None:
         await self._connection.send(message.model_dump_json())

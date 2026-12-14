@@ -19,6 +19,7 @@ $ uv run polter-node
 polter-node: connected to ws://127.0.0.1:8765 as mac
 Enter: talk, a pause: done, Ctrl-D: quit
 listening…        # Enter, "который час", a pause; the answer plays
+turn 1: first audio in 0.21 s
 ```
 
 ## Flow
