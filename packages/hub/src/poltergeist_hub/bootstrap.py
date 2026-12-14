@@ -29,6 +29,7 @@ from poltergeist_hub.application.voice import Voice
 from poltergeist_protocol import Actor
 from poltergeist_runtime.config import ConfigError
 from poltergeist_runtime.files import default_path, read_env, read_file, shown
+from poltergeist_runtime.logs import to_stderr
 from poltergeist_runtime.plugins import (
     ENTRY_POINT_GROUP,
     StartupError,
@@ -77,6 +78,9 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser.add_argument(
         "--config", type=Path, help=f"default: {shown(default_path(FILE))}, if it exists"
     )
+    parser.add_argument(
+        "-v", "--verbose", action="store_true", help="log debug too, tracebacks included"
+    )
     commands = parser.add_subparsers(dest="command", required=True)
     commands.add_parser("hub", help="answer the nodes that connect; Ctrl-C to quit")
     commands.add_parser("chat", help="type phrases, read answers; Ctrl-D to quit")
@@ -85,6 +89,11 @@ def main(argv: Sequence[str] | None = None) -> int:
     actions.add_parser("check", help="find every problem in the config and exit")
     actions.add_parser("schema", help="print the JSON Schema of the config file, for editors")
     args = parser.parse_args(argv)
+    with to_stderr(verbose=args.verbose):
+        return _main(args)
+
+
+def _main(args: argparse.Namespace) -> int:
     try:
         installed = load_plugins(entry_points(group=ENTRY_POINT_GROUP))
         plugins = [plugin for plugin in installed if runs(plugin)]

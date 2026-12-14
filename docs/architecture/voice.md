@@ -257,7 +257,7 @@ Enter: talk, Enter again: done, Ctrl-D: quit
 |---|---|
 | Languages: what the user says and hears | The packs' languages: STT chooses among them, TTS gets the reply's as `language_code`. Times as digits come out right in `en` and `ru` |
 | Time: zones, daylight saving | Doesn't apply |
-| Errors: what the user hears, what the logs get | A missing key: a warning, or a stop if `polter hub` needs it, as [above](#api). STT or TTS fails: the hub's console names the stage, as in `mac: speech to text failed: …`, the debug log gets the traceback, the node says the hub couldn't answer. VAD fails: the node names it. The next Enter tries again. A mic that sends only silence, as macOS does without permission: the node says where to allow it |
+| Errors: what the user hears, what the logs get | A missing key: a warning, or a stop if `polter hub` needs it, as [above](#api). STT or TTS fails: the hub's console names the stage, as in `mac: speech to text failed: …`, `--verbose` adds the traceback, the node says the hub couldn't answer. VAD fails: the node names it. The next Enter tries again. A mic that sends only silence, as macOS does without permission: the node says where to allow it |
 | Offline: what works without internet | Text chat only: STT and TTS are cloud, only Silero is local. Local ones join as fallbacks later |
 | Users: who asked, what they may do | The node is the actor: `Actor(node="mac")` |
 | Security: untrusted input, secrets | Keys only from the environment. Audio goes to Gladia, reply text to ElevenLabs; Gladia's free plan trains on audio unless opted out in its settings. A transcript is untrusted, like typed text |
