@@ -82,26 +82,15 @@ def _is_loopback(host: str) -> bool:
         return False
 
 
-class VoiceConfig(BaseModel, extra="forbid", frozen=True):
-    pause: float = Field(
-        default=0.5,
-        gt=0,
-        le=5,  # rejects milliseconds such as 500
-        description="Seconds without speech that end a spoken phrase",
-    )
-
-
 class HubTables(BaseModel, extra="forbid", frozen=True):
     """The hub's own tables in its file; `[providers]` and `[plugins]` are every role's."""
 
     hub: HubConfig = Field(default_factory=HubConfig)
-    voice: VoiceConfig = Field(default_factory=VoiceConfig)
 
 
 @dataclass(frozen=True, kw_only=True)
 class Config(config.Config):
     hub: HubConfig
-    voice: VoiceConfig
 
 
 def load(
@@ -110,17 +99,24 @@ def load(
     env: Mapping[str, str],
     *,
     languages: Collection[str],
+    elsewhere: Collection[str] = (),
 ) -> Config:
     """Checks the file's `data` against the schema; secrets come from `env`.
 
-    `languages` are those the hub has a language pack for.
+    `languages` are those the hub has a language pack for; `elsewhere` names the installed
+    plugins the node runs.
     """
     tables, loaded = config.load(
-        plugins, data, env, role="hub", tables=HubTables, context={"languages": languages}
+        plugins,
+        data,
+        env,
+        role="hub",
+        tables=HubTables,
+        elsewhere=elsewhere,
+        context={"languages": languages},
     )
     return Config(
         hub=tables.hub,
-        voice=tables.voice,
         providers=loaded.providers,
         plugins=loaded.plugins,
         off=loaded.off,

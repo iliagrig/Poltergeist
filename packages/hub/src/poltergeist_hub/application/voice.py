@@ -25,7 +25,7 @@ class Voice:
 
     async def hear(self, phrase: AsyncIterable[bytes]) -> Transcript:
         """The phrase, in one of the languages Polter answers in; returns once its audio ends."""
-        with stage("speech to text"):
+        with _stage("speech to text"):
             return await self._stt.transcribe(phrase, self._assistant.languages)
 
     async def answer(self, transcript: Transcript, *, actor: Actor) -> Answer:
@@ -35,13 +35,13 @@ class Voice:
 
     async def speak(self, answer: Answer) -> AsyncIterator[bytes]:
         """The answer's audio as it's synthesized, in whole samples."""
-        with stage("text to speech"):
+        with _stage("text to speech"):
             async for chunk in whole_samples(self._tts.synthesize(answer.text, answer.language)):
                 yield chunk
 
 
 @contextmanager
-def stage(name: str) -> Iterator[None]:
+def _stage(name: str) -> Iterator[None]:
     """Names the stage that failed; a failure of an inner stage keeps its own name."""
     try:
         yield

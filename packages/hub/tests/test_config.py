@@ -10,17 +10,16 @@ from poltergeist_sdk import Plugin
 LANGUAGES = {"en", "ru"}
 
 
-def test_a_file_sets_the_hub_and_its_voice() -> None:
-    data = {"hub": {"language": "ru", "timezone": "Europe/Vienna"}, "voice": {"pause": 0.8}}
+def test_a_file_sets_the_hub() -> None:
+    data = {"hub": {"language": "ru", "timezone": "Europe/Vienna"}}
     config = load([Plugin("clock")], data, {}, languages=LANGUAGES)
     assert (config.hub.language, config.hub.zone) == ("ru", ZoneInfo("Europe/Vienna"))
-    assert config.voice.pause == 0.8
     assert config.plugins == {"clock": None}
 
 
 def test_the_hubs_settings_left_out_take_their_defaults() -> None:
     config = load([], {}, {}, languages=LANGUAGES)
-    assert (config.hub.language, config.hub.zone, config.voice.pause) == ("en", None, 0.5)
+    assert (config.hub.language, config.hub.zone) == ("en", None)
     assert address(config.hub.listen) == ("127.0.0.1", 8765)
 
 
@@ -50,8 +49,7 @@ def test_the_hub_listens_on_a_loopback_address(listen: str, where: tuple[str, in
         ({"hub": {"listen": "pi.local:8765"}}, "hub.listen: pi.local isn't loopback"),
         ({"hub": {"listen": "8765"}}, "hub.listen: '8765' isn't host:port"),
         ({"hub": {"listen": "127.0.0.1:0"}}, "hub.listen: no port 0"),
-        ({"voice": {"pause": 500}}, "voice.pause: input should be less than or equal to 5"),
-        ({"voice": {"paus": 1}}, "voice.paus: unknown setting"),
+        ({"voice": {"pause": 0.8}}, "voice: unknown setting"),
         ({"version": 2}, "version: this hub reads version 1, not 2"),
         ({"langauge": "ru"}, "langauge: unknown setting"),
     ],
@@ -65,6 +63,5 @@ def test_a_wrong_setting_is_named_with_the_reason(data: dict[str, Any], problem:
 
 def test_the_schema_holds_the_hubs_tables() -> None:
     schema = json_schema([Plugin("clock")])
-    assert schema["properties"].keys() == {"version", "hub", "voice", "providers", "plugins"}
+    assert schema["properties"].keys() == {"version", "hub", "providers", "plugins"}
     assert schema["$defs"]["HubConfig"]["properties"].keys() == {"language", "timezone", "listen"}
-    assert schema["$defs"]["VoiceConfig"]["properties"].keys() == {"pause"}

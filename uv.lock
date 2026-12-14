@@ -1010,7 +1010,6 @@ dependencies = [
     { name = "poltergeist-runtime" },
     { name = "poltergeist-sdk" },
     { name = "pydantic" },
-    { name = "sounddevice" },
     { name = "websockets" },
 ]
 
@@ -1022,7 +1021,6 @@ requires-dist = [
     { name = "poltergeist-runtime", editable = "packages/runtime" },
     { name = "poltergeist-sdk", editable = "packages/sdk" },
     { name = "pydantic", specifier = ">=2.14.4" },
-    { name = "sounddevice", specifier = ">=0.5.6" },
     { name = "websockets", specifier = ">=17.4" },
 ]
 

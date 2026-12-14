@@ -1,6 +1,7 @@
 """The provider the hub takes for each port it uses. See docs/adr/0008."""
 
 from collections.abc import Sequence
+from typing import Final
 
 from poltergeist_runtime.config import Config
 from poltergeist_runtime.plugins import (
@@ -10,14 +11,10 @@ from poltergeist_runtime.plugins import (
     create,
     require_provider,
 )
-from poltergeist_sdk import (
-    Embedder,
-    LanguageDetector,
-    Plugin,
-    SpeechToText,
-    TextToSpeech,
-    VoiceActivityDetector,
-)
+from poltergeist_sdk import Embedder, LanguageDetector, Plugin, SpeechToText, TextToSpeech
+
+PORTS: Final = frozenset({Embedder, LanguageDetector, SpeechToText, TextToSpeech})
+"""The ports the hub uses: a plugin that provides only others runs on the node."""
 
 
 def choose_embedder(plugins: Sequence[Plugin], config: Config) -> Chosen:
@@ -56,15 +53,3 @@ def start_text_to_speech(plugins: Sequence[Plugin], config: Config) -> TextToSpe
     if isinstance(tts := create(chosen, config), TextToSpeech):
         return tts
     raise StartupError(f"text to speech {chosen[0]} doesn't implement TextToSpeech")
-
-
-def start_voice_activity_detector(
-    plugins: Sequence[Plugin], config: Config
-) -> VoiceActivityDetector:
-    """Voice runs without it, ending each phrase on Enter: the caller warns why."""
-    chosen = require_provider(plugins, config, VoiceActivityDetector, "poltergeist-vad-silero")
-    if isinstance(vad := create(chosen, config), VoiceActivityDetector):
-        return vad
-    raise StartupError(
-        f"voice activity detector {chosen[0]} doesn't implement VoiceActivityDetector"
-    )
