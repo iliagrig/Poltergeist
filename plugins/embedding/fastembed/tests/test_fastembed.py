@@ -1,9 +1,10 @@
 import asyncio
+import tempfile
 from collections.abc import Sequence
 
 import pytest
 
-from poltergeist_embedding_fastembed import FastEmbedConfig, FastEmbedder, embedder
+from poltergeist_embedding_fastembed import FastEmbedConfig, FastEmbedder, cache_dir, embedder
 from poltergeist_sdk import Embedder
 
 
@@ -19,6 +20,16 @@ def similarity(a: Sequence[float], b: Sequence[float]) -> float:
 def test_the_provider_fits_the_port(model: Embedder) -> None:
     assert isinstance(model, FastEmbedder)
     assert isinstance(model, Embedder)
+
+
+def test_the_model_loads_without_a_temporary_directory(monkeypatch: pytest.MonkeyPatch) -> None:
+    """A read-only container has none."""
+
+    def none() -> str:
+        raise FileNotFoundError("no usable temporary directory")
+
+    monkeypatch.setattr(tempfile, "gettempdir", none)
+    FastEmbedder(cache_dir(), FastEmbedConfig())
 
 
 def test_meaning_crosses_languages(model: Embedder) -> None:
