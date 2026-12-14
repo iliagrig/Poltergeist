@@ -22,7 +22,7 @@ Speech, AI, skills and devices are plugins. Run everything on one box or put the
 uv sync
 uv run polter chat          # try "what's the time now" or "который час"; the first run downloads a 270 MB model
 uv run polter voice         # Enter, then speak; needs GLADIA_API_KEY and ELEVENLABS_API_KEY in .env
-uv run polter config check  # checks ~/.config/poltergeist/config.toml
+uv run polter config check  # checks ~/.config/poltergeist/hub.toml
 uv run poe check            # everything CI runs
 uv run poe evals-stt        # speech evals on FLEURS; needs GLADIA_API_KEY
 ```

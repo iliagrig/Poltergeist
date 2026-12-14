@@ -67,8 +67,8 @@ def test_polter_names_the_embedder_turned_off(
     home: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
     installed(monkeypatch, letters())
-    (home / "config.toml").write_text("[plugins.letters]\nenabled = false\n", encoding="utf-8")
-    assert bootstrap.main(["--config", str(home / "config.toml"), "chat"]) == 1
+    (home / "hub.toml").write_text("[plugins.letters]\nenabled = false\n", encoding="utf-8")
+    assert bootstrap.main(["--config", str(home / "hub.toml"), "chat"]) == 1
     assert capsys.readouterr().err == "polter: no embedder enabled: enable letters\n"
 
 
@@ -76,7 +76,7 @@ def test_config_check_names_the_file_and_each_problem(
     home: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
     installed(monkeypatch, letters())
-    path = home / "poltergeist" / "config.toml"
+    path = home / "poltergeist" / "hub.toml"
     path.parent.mkdir()
     path.write_text('version = 2\n[hub]\nlanguage = "xx"\n', encoding="utf-8")
     assert bootstrap.main(["config", "check"]) == 1
@@ -204,7 +204,7 @@ def test_voice_ends_a_phrase_on_the_pause_set_in_the_file(
     home: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
     (home / "poltergeist").mkdir()
-    (home / "poltergeist" / "config.toml").write_text("[voice]\npause = 0.8\n", encoding="utf-8")
+    (home / "poltergeist" / "hub.toml").write_text("[voice]\npause = 0.8\n", encoding="utf-8")
     engine = Speech()
     turns = started_voice(monkeypatch, speech(engine, vad=True))
     assert capsys.readouterr().err == ""

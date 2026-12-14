@@ -53,7 +53,7 @@ def test_without_a_key_polter_chats_and_warns(tmp_path: Path) -> None:
 
 def test_without_detection_the_file_sets_the_language(tmp_path: Path) -> None:
     zone = ZoneInfo("Pacific/Kiritimati")  # UTC+14: unlikely to be the machine's zone
-    config = tmp_path / "config.toml"
+    config = tmp_path / "hub.toml"
     config.write_text(
         '[hub]\nlanguage = "ru"\ntimezone = "Pacific/Kiritimati"\n'
         "[plugins.lingua]\nenabled = false\n"
@@ -65,7 +65,7 @@ def test_without_detection_the_file_sets_the_language(tmp_path: Path) -> None:
 
 
 def test_a_typo_stops_polter_with_the_setting(tmp_path: Path) -> None:
-    config = tmp_path / "poltergeist" / "config.toml"
+    config = tmp_path / "poltergeist" / "hub.toml"
     config.parent.mkdir()
     config.write_text('[hub]\nlanuage = "ru"\n')
     chat = polter(tmp_path, "chat", check=False)
