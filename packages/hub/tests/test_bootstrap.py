@@ -1,6 +1,7 @@
 import asyncio
 import errno
 import json
+import logging
 from collections.abc import AsyncIterable, AsyncIterator, Callable, Collection, Sequence
 from contextlib import asynccontextmanager
 from pathlib import Path
@@ -49,6 +50,23 @@ def home(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
 
 def installed(monkeypatch: pytest.MonkeyPatch, *plugins: Plugin) -> None:
     monkeypatch.setattr(bootstrap, "load_plugins", lambda _: list(plugins))
+
+
+@pytest.mark.usefixtures("home")
+@pytest.mark.parametrize(("flags", "shown"), [([], False), (["--verbose"], True)])
+def test_verbose_logs_debug_too(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    flags: list[str],
+    shown: bool,
+) -> None:
+    def loading(_: object) -> list[Plugin]:
+        logging.getLogger("poltergeist_hub.test").debug("loading plugins")
+        return [letters()]
+
+    monkeypatch.setattr(bootstrap, "load_plugins", loading)
+    assert bootstrap.main([*flags, "config", "check"]) == 0
+    assert ("loading plugins\n" in capsys.readouterr().err) is shown
 
 
 @pytest.mark.usefixtures("home")

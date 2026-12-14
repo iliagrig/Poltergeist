@@ -15,6 +15,7 @@ from poltergeist_node.application.listening import Listener
 from poltergeist_protocol import Capability, Hello
 from poltergeist_runtime.config import ConfigError
 from poltergeist_runtime.files import default_path, read_env, read_file, shown
+from poltergeist_runtime.logs import to_stderr
 from poltergeist_runtime.plugins import ENTRY_POINT_GROUP, StartupError, load_plugins
 from poltergeist_sdk import Plugin
 
@@ -40,7 +41,15 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser.add_argument(
         "--config", type=Path, help=f"default: {shown(default_path(FILE))}, if it exists"
     )
+    parser.add_argument(
+        "-v", "--verbose", action="store_true", help="log debug too, tracebacks included"
+    )
     args = parser.parse_args(argv)
+    with to_stderr(verbose=args.verbose):
+        return _main(args)
+
+
+def _main(args: argparse.Namespace) -> int:
     try:
         installed = load_plugins(entry_points(group=ENTRY_POINT_GROUP))
         plugins = [plugin for plugin in installed if plugin.providers.keys() & PORTS]

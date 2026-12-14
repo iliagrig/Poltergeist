@@ -1,6 +1,7 @@
 import asyncio
+import logging
 import sys
-from collections.abc import AsyncIterable, Callable
+from collections.abc import AsyncIterable, Callable, Sequence
 from pathlib import Path
 from types import ModuleType
 from typing import NoReturn
@@ -90,19 +91,35 @@ def home(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
 
 
 def started(
-    monkeypatch: pytest.MonkeyPatch, *plugins: Plugin, link: Link | None = None
+    monkeypatch: pytest.MonkeyPatch,
+    *plugins: Plugin,
+    link: Link | None = None,
+    flags: Sequence[str] = (),
 ) -> tuple[int, Link, list[Listener]]:
     """Runs `polter-node` until the user presses Ctrl-D, at once."""
     link = link or Link()
     listeners: list[Listener] = []
 
     async def talk(_: object, listener: Listener, *__: object) -> None:
+        logging.getLogger("poltergeist_node.test").debug("talking")
         listeners.append(listener)
 
     monkeypatch.setattr(bootstrap, "load_plugins", lambda _: list(plugins))
     monkeypatch.setattr(bootstrap, "HubLink", link)
     monkeypatch.setattr(bootstrap, "talk", talk)
-    return bootstrap.main([]), link, listeners
+    return bootstrap.main(list(flags)), link, listeners
+
+
+@pytest.mark.usefixtures("home")
+@pytest.mark.parametrize(("flags", "shown"), [([], False), (["--verbose"], True)])
+def test_verbose_logs_debug_too(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    flags: list[str],
+    shown: bool,
+) -> None:
+    assert started(monkeypatch, silero(), flags=flags)[0] == 0
+    assert ("talking\n" in capsys.readouterr().err) is shown
 
 
 def test_the_node_says_hello_to_the_hub_in_its_file(
