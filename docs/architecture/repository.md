@@ -91,9 +91,10 @@ flowchart TD
 | Rule | Checked by |
 |---|---|
 | Dependency rules, layers | import-linter, contracts in `pyproject.toml` |
-| Naming, typed packages, license, import-linter coverage, relative links in docs, ADR numbering, index and updates | `tests/repo/` |
+| Naming, typed packages, license, import-linter coverage, relative links in docs, ADR numbering, index and updates, what images install | `tests/repo/` |
 | Style, types | ruff, mypy `--strict` |
 | No phrase runs the wrong command | `evals/intents/` |
+| Everything passes on amd64 and arm64; images start locked down and take a node | CI on both, [`smoke-test.sh`](../../deploy/docker/smoke-test.sh) |
 | `main` only through PRs with green CI, rebase merge | GitHub ruleset on `main` |
 | Docs updated in the same commit | `sync-docs` skill; a Claude Code hook rejects commits it hasn't approved |
 
