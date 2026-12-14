@@ -16,6 +16,7 @@
 | [0012](0012-intents-by-meaning-agent-fallback.md) | Intents: match by meaning, fall back to the agent | Accepted |
 | [0013](0013-plugins-return-data-hub-picks-words.md) | Plugins return data; the hub picks the words | Accepted |
 | [0014](0014-roles-ship-as-container-images.md) | Roles ship as container images | Proposed |
+| [0015](0015-nodes-join-with-an-invite.md) | Nodes join with an invite and keep their own token | Proposed |
 
 ## Rules
 

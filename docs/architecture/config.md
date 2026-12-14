@@ -62,11 +62,11 @@ The hub's file has one table per part:
 | Table | Holds |
 |---|---|
 | `version` | The schema version, 1 |
-| `[hub]` | `language`, `timezone`, `listen`: where nodes connect ([node](node.md#config)) |
+| `[hub]` | `language`, `timezone`; `listen` and `url`: where nodes connect and what `polter invite` tells them ([node](node.md#config)) |
 | `[providers]` | Providers per port in order of preference, e.g. `embedder = ["fastembed"]`, `language_detector = ["lingua"]` ([0008](../adr/0008-providers-with-fallbacks.md)) |
 | `[plugins.<name>]` | That plugin's settings, plus `enabled = false` to turn it off |
 
-The node's file has `[node]`, `[voice]` and its plugins: [node](node.md#config).
+The node's file has `[node]`, `[voice]` and its plugins: [node](node.md#config). Joined nodes and tokens are state, not config: [joining](node.md#joining).
 
 The CLI:
 
