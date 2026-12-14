@@ -3,7 +3,7 @@
 import inspect
 from collections.abc import AsyncIterable, AsyncIterator, Callable, Collection, Sequence
 from dataclasses import dataclass
-from typing import Final, Protocol, runtime_checkable
+from typing import Protocol, runtime_checkable
 
 from pydantic import BaseModel
 
@@ -32,10 +32,6 @@ class LanguageDetector(Protocol):
     async def detect(self, text: str, among: Collection[str]) -> str | None:
         """One of `among`, codes as the language packs name them; None if unsure."""
         ...
-
-
-SAMPLE_RATE: Final = 16_000
-"""Of the audio speech to text takes: 16-bit mono PCM."""
 
 
 @dataclass(frozen=True)

@@ -1,0 +1,71 @@
+import pytest
+from pydantic import BaseModel, TypeAdapter, ValidationError
+
+from poltergeist_protocol import (
+    Capability,
+    Hello,
+    HubMessage,
+    NodeMessage,
+    PhraseEnd,
+    PhraseStart,
+    Speak,
+    TurnEnd,
+)
+
+from_node = TypeAdapter[NodeMessage](NodeMessage)
+from_hub = TypeAdapter[HubMessage](HubMessage)
+
+
+@pytest.mark.parametrize(
+    ("json", "message"),
+    [
+        (
+            '{"type": "hello", "node": "mac", "capabilities": ["audio_in", "audio_out"]}',
+            Hello(node="mac", capabilities=frozenset(Capability)),
+        ),
+        ('{"type": "phrase_start", "turn": 1}', PhraseStart(turn=1)),
+        ('{"type": "phrase_end", "turn": 1}', PhraseEnd(turn=1)),
+    ],
+)
+def test_a_node_message_is_picked_by_its_type(json: str, message: BaseModel) -> None:
+    assert from_node.validate_json(json) == message
+    assert from_node.validate_json(message.model_dump_json()) == message
+
+
+@pytest.mark.parametrize(
+    ("json", "message"),
+    [
+        ('{"type": "speak", "turn": 1, "sample_rate": 24000}', Speak(turn=1, sample_rate=24_000)),
+        ('{"type": "turn_end", "turn": 1, "failed": false}', TurnEnd(turn=1)),
+    ],
+)
+def test_a_hub_message_is_picked_by_its_type(json: str, message: BaseModel) -> None:
+    assert from_hub.validate_json(json) == message
+    assert from_hub.validate_json(message.model_dump_json()) == message
+
+
+@pytest.mark.parametrize(
+    "json",
+    [
+        '{"type": "speak", "turn": 1, "sample_rate": 24000}',
+        '{"type": "phrase_start", "turn": 0}',
+        '{"type": "hello", "node": "mac", "capabilities": ["tools"]}',
+        '{"type": "hello", "node": "mac"}',
+        "[]",
+    ],
+    ids=["a hub's", "turn 0", "an unknown capability", "no capabilities", "not an object"],
+)
+def test_anything_else_from_a_node_is_refused(json: str) -> None:
+    with pytest.raises(ValidationError):
+        from_node.validate_json(json)
+
+
+@pytest.mark.parametrize("name", ["kitchen", "ilias-macbook-pro", "pi4", "a" * 63])
+def test_a_node_is_named_like_a_host(name: str) -> None:
+    assert Hello(node=name, capabilities=frozenset()).node == name
+
+
+@pytest.mark.parametrize("name", ["", "Kitchen", "pi.local", "-pi", "pi-", "кухня", "a" * 64])
+def test_other_node_names_are_refused(name: str) -> None:
+    with pytest.raises(ValidationError):
+        Hello(node=name, capabilities=frozenset())
