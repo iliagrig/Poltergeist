@@ -7,12 +7,11 @@ from collections.abc import AsyncIterable, AsyncIterator
 from typing import Final
 
 from poltergeist_hub.application.voice import stage
+from poltergeist_protocol import LONGEST_PHRASE
 from poltergeist_sdk import SAMPLE_RATE, VoiceActivityDetector
 
 WAIT: Final = 5.0
 """Seconds without any speech that end a phrase: nothing was said."""
-LONGEST: Final = 15.0
-"""Seconds that end any phrase: noise that never pauses mustn't stream to the cloud forever."""
 
 
 class Listener:
@@ -61,7 +60,7 @@ class Phrase:
 async def until_pause(
     audio: AsyncIterable[bytes], vad: VoiceActivityDetector, pause: float
 ) -> AsyncIterator[bytes]:
-    """`audio` up to `pause` without speech after speech, `WAIT` without any, or `LONGEST`."""
+    """`audio` up to `pause` without speech after speech, `WAIT` without any, or the longest."""
     with stage("voice activity detection"):
         speech = vad.listen()
     heard = False
@@ -76,5 +75,5 @@ async def until_pause(
         total += samples
         if heard and quiet >= pause * SAMPLE_RATE:
             return
-        if total >= (LONGEST if heard else WAIT) * SAMPLE_RATE:
+        if total >= (LONGEST_PHRASE if heard else WAIT) * SAMPLE_RATE:
             return

@@ -25,8 +25,9 @@ from poltergeist_hub.adapters.fluent_packs import FluentPacks
 from poltergeist_hub.adapters.plugins import start_language_detector
 from poltergeist_hub.application.assistant import language_of
 from poltergeist_hub.application.config import Config, load
-from poltergeist_hub.application.listening import LONGEST, until_pause
+from poltergeist_hub.application.listening import until_pause
 from poltergeist_hub.bootstrap import PACKS
+from poltergeist_protocol import LONGEST_PHRASE
 from poltergeist_runtime.files import read_env
 from poltergeist_runtime.plugins import ENTRY_POINT_GROUP, load_plugins
 from poltergeist_sdk import (
@@ -244,14 +245,14 @@ async def _transcribe(stt: SpeechToText, clips: list[Clip]) -> list[tuple[Clip, 
 @pytest.mark.live
 @pytest.mark.parametrize("language", LANGUAGES)
 def test_voice_activity_detection(language: str, eval_report: list[str]) -> None:
-    short = [clip for clip in clips(language) if len(clip.audio) / 2 / SAMPLE_RATE < LONGEST]
+    short = [clip for clip in clips(language) if len(clip.audio) / 2 / SAMPLE_RATE < LONGEST_PHRASE]
     for name, vad in _providers(VoiceActivityDetector):  # type: ignore[type-abstract]
         cut = [sum(asyncio.run(_cut(vad, clip.audio, pause)) for clip in short) for pause in PAUSES]
         eval_report.append(
             f"vad {name} {language}: phrases cut by a"
             f" {' / '.join(map(str, PAUSES))} s pause:"
             f" {' / '.join(map(str, cut))} of {len(short)};"
-            f" {COUNT - len(short)} over {LONGEST:.0f} s left out"
+            f" {COUNT - len(short)} over {LONGEST_PHRASE:.0f} s left out"
         )
 
 

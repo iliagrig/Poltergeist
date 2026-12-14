@@ -19,10 +19,10 @@ from poltergeist_hub.adapters import cli
 from poltergeist_hub.application.assistant import Answer, Assistant
 from poltergeist_hub.application.commands import CommandRegistry
 from poltergeist_hub.application.intents import Intent
-from poltergeist_hub.application.listening import LONGEST, WAIT, Listener
+from poltergeist_hub.application.listening import WAIT, Listener
 from poltergeist_hub.application.replies import Arg, Replies
 from poltergeist_hub.application.voice import Voice, VoiceError, whole_samples
-from poltergeist_protocol import Actor
+from poltergeist_protocol import LONGEST_PHRASE, Actor
 from poltergeist_sdk import SAMPLE_RATE, Plugin, Transcript, VoiceActivityDetector
 
 ANN = Actor(node="test", user="ann")
@@ -191,7 +191,7 @@ def test_only_zeros_mean_a_blocked_microphone(recorded: list[bytes], silent: boo
         ([SPEECH, *[HUSH] * 8], [SPEECH, *[HUSH] * 5]),
         ([SPEECH, *[HUSH] * 4, SPEECH, *[HUSH] * 8], [SPEECH, *[HUSH] * 4, SPEECH, *[HUSH] * 5]),
         ([HUSH] * 80, [HUSH] * round(WAIT * 10)),
-        ([SPEECH] * 200, [SPEECH] * round(LONGEST * 10)),
+        ([SPEECH] * 200, [SPEECH] * round(LONGEST_PHRASE * 10)),
         ([HUSH, SPEECH], [HUSH, SPEECH]),
     ],
     ids=["a pause", "a shorter pause goes on", "nothing said", "the longest", "the audio ends"],
