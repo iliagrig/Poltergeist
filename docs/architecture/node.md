@@ -91,6 +91,7 @@ node → hub  {"type": "phrase_end", "turn": 1}
 hub → node  {"type": "speak", "turn": 1, "sample_rate": 24000}
 hub → node  binary: 16-bit mono PCM at that rate
 hub → node  {"type": "turn_end", "turn": 1, "failed": false}
+hub → node  {"type": "welcome", "token": "…"}   # only to a node that joins, then the hub closes
 ```
 
 - The node connects; the hub never dials a node. A hub on a VPS reaches a home node through NAT, with no ports open at home.
@@ -98,6 +99,7 @@ hub → node  {"type": "turn_end", "turn": 1, "failed": false}
 - Binary frames belong to the open phrase or the open `speak`. Nothing heard: `turn_end` without `speak`.
 - `failed`: the hub couldn't answer aloud. The node says so its own way: a message on the Mac, a beep on a Pi.
 - Anything else is a protocol error: the hub closes the connection with a reason the node prints.
+- The handshake carries the node's token: [joining](#joining).
 - Pydantic models in `poltergeist-protocol` define the messages; hub and node both import them.
 
 ## Connection
@@ -130,15 +132,70 @@ How a lost link is noticed:
 - The hub ends any phrase at 15 s, as the node does, and closes a connection that sends no `hello` within 5 s.
 - Each turn's line in the hub's log carries the node's round trip, measured by the hub's pings ([timings](voice.md#latency)).
 
+## Joining
+
+Every node proves who it is with a token. A node on the hub's machine finds one by itself; any other joins once, with an invite ([0015](../adr/0015-nodes-join-with-an-invite.md)).
+
+```
+server$ polter invite   # in Docker: docker compose exec hub polter invite
+On the node, within 10 minutes:
+  polter-node join wss://polter.example.com 7KQ2-M9XD
+```
+
+```
+pi$ polter-node join wss://polter.example.com 7KQ2-M9XD
+polter-node: joined wss://polter.example.com as kitchen
+pi$ polter-node
+polter-node: connected to wss://polter.example.com as kitchen
+```
+
+```mermaid
+sequenceDiagram
+    participant N as Node
+    participant H as Hub
+    Note over N,H: polter-node join, once
+    N->>H: handshake, Authorization: Bearer CODE
+    H->>N: 101, if the code is fresh and unused
+    N->>H: hello: kitchen
+    H->>N: welcome: kitchen's token
+    Note over N: saves the hub's URL and the token
+    Note over N,H: polter-node, every start
+    N->>H: handshake, Authorization: Bearer TOKEN
+    alt its SHA-256 is kitchen's
+        H->>N: 101, then hello and turns
+    else unknown
+        H->>N: 401: the node says why and exits
+    end
+```
+
+What each side keeps, in `$XDG_STATE_HOME/poltergeist/`, `~/.local/state/poltergeist` by default:
+
+| File | Holds | Written by |
+|---|---|---|
+| `nodes.json` | Each joined node's name and its token's SHA-256 | The hub on a join; `polter nodes remove` |
+| `invites.json` | Each code's SHA-256 until it's used or 10 minutes pass | `polter invite`; the hub on a join |
+| `local-hub.json` | The hub's URL and a token for nodes on its machine; its user's eyes only | The hub, at each start |
+| `joined-hub.json` | The joined hub's URL and this node's token; its user's eyes only | `polter-node join`; `polter-node leave` deletes it |
+
+- The token travels in the handshake: the hub refuses with 401 before the WebSocket opens, so nothing a stranger sends gets parsed.
+- A token is 32 random bytes; a code is 8 base32 characters, 40 bits for one use in 10 minutes. Neither can be guessed in time, so SHA-256 suffices, and `nodes.json` holds no secret.
+- `hello` must name the token's node. A node with the local token may take any name: whoever reads the hub's files owns the hub anyway.
+- Joining again under a name replaces its token: a reinstalled Pi just joins.
+- `polter nodes` lists the joined nodes. `polter nodes remove kitchen` revokes its token and drops its connection within 10 s, without a restart.
+- A refused node says why and exits: retrying can't fix a token. The hub logs refusals with the client's address, from `X-Forwarded-For` behind a proxy.
+- A request that doesn't offer `poltergeist.v1` gets 401 and only a debug line: scanners find every new hostname.
+- A request that doesn't offer `poltergeist.v1` gets 401 and only a debug line: scanners find every new hostname.
+- Beyond the home network, tokens cross only TLS, ended by a proxy such as Caddy ([deployment](deployment.md)).
+- A joined hub wins over the local one; `polter-node leave` goes back.
+
 ## Config
 
-Each role reads its own file in `~/.config/poltergeist/`: the hub `hub.toml`, the node `node.toml` ([config](config.md)). On one Mac, neither is needed.
+Each role reads its own file in `~/.config/poltergeist/`: the hub `hub.toml`, the node `node.toml` ([config](config.md)). On one Mac, neither is needed. Where the hub is, the node learns by [joining](#joining).
 
 ```toml
 # node.toml
 [node]
-name = "kitchen"             # default: this computer's name
-hub = "ws://127.0.0.1:8765"  # default
+name = "kitchen"  # default: this computer's name
 
 [voice]
 pause = 0.5
@@ -150,7 +207,8 @@ threshold = 0.5
 ```toml
 # hub.toml
 [hub]
-listen = "127.0.0.1:8765"  # default; loopback only until node tokens exist
+listen = "127.0.0.1:8765"         # default
+url = "wss://polter.example.com"  # what polter invite tells nodes; default: from listen
 ```
 
 ## Latency
@@ -183,7 +241,14 @@ listen = "127.0.0.1:8765"  # default; loopback only until node tokens exist
 | Config files | One shared · one per role | One per role: each role checks every setting it reads. A shared file would make each skip the other's sections, typos included |
 | `polter voice` | Keep, hub and node in one process · remove | Remove: one way to talk; two terminals on one Mac |
 | Node command | `polter node` · `polter-node` | `polter-node`, from `poltergeist-node`: a Pi installs only the node |
-| Where the hub listens | Any address · loopback until node tokens | Loopback until tokens and TLS: anyone reaching the port could talk to Polter. Remote nodes use an SSH tunnel until then |
+| Where the hub listens | Loopback only · any address | Any address: every node needs a token. Loopback was the only safe choice before tokens |
+| How a node gets its token | Copied by hand into both roles' files · approved on the hub when the node asks · an invite | An invite: [0015](../adr/0015-nodes-join-with-an-invite.md) |
+| A node on the hub's machine | Joins like any · no token on loopback · a token from the hub's files | From the hub's files: one Mac needs no setup, and no address is trusted. Through a tunnel or a proxy on that machine, a node still joins |
+| Where the token travels | In `hello` · the handshake's `Authorization` header · the URL's query | The header: the hub refuses before the WebSocket opens, and URLs end up in logs. Any WebSocket client sets headers, an ESP32's too |
+| What the hub keeps | The token · its SHA-256 · a slow hash such as Argon2 | SHA-256: a slow hash protects guessable passwords, and 256 random bits aren't guessable |
+| Where joined nodes live | `hub.toml` · the hub's state | State: the hub writes it, so joining and removing need no file edits or restarts. `hub.toml` stays the user's |
+| Where the node finds its hub | `[node] hub` · what joining saved | What joining saved, or the hub's local file: one place says where the hub is, and nobody types a URL twice |
+| A refused token | Retry · stop | Stop with the reason, as for a mismatched protocol: retrying can't fix it, and a revoked node goes quiet |
 | Node name | Configured · the computer's name | The computer's name, lowercased, up to its first dot; `[node] name` overrides it |
 | Round trip in the log | Each ping · each turn's line | Each turn's line: a line per ping is 8,640 a day per node, and the link matters during turns. Pings log at debug |
 
@@ -193,18 +258,20 @@ listen = "127.0.0.1:8765"  # default; loopback only until node tokens exist
 |---|---|
 | Languages: what the user says and hears | Doesn't apply: a node carries audio, not words |
 | Time: zones, daylight saving | Doesn't apply |
-| Errors: what the user hears, what the logs get | A failed stage: the hub prints and logs it, the node gets `failed` and says so. A lost link: the node prints it and reconnects; a phrase without a hub isn't recorded. A protocol error closes the connection with the reason on both sides. A mic that sends only silence: the node says where to allow it |
+| Errors: what the user hears, what the logs get | A failed stage: the hub prints and logs it, the node gets `failed` and says so. A lost link: the node prints it and reconnects; a phrase without a hub isn't recorded. A protocol error closes the connection with the reason on both sides. A refused token or a stale invite: the node prints why and exits, the hub logs who. A mic that sends only silence: the node says where to allow it |
 | Offline: what works without internet | A node needs its hub. A hub on the same Mac or at home needs no internet to reach it |
-| Users: who asked, what they may do | The node is the actor: `Actor(node="kitchen")`. Per-user voices come with users |
-| Security: untrusted input, secrets | Loopback only until node tokens and TLS. Every message is checked against its model; frames over 64 KiB and phrases over 15 s are cut off. Nodes are trusted once connected |
+| Users: who asked, what they may do | The node is the actor: `Actor(node="kitchen")`, proven by its token. Per-user voices come with users |
+| Security: untrusted input, secrets | A token for every node, checked before the WebSocket opens; TLS at a proxy, [above](#joining). The hub keeps tokens and codes as SHA-256; a node keeps its token readable by its user only. Every message is checked against its model; frames over 64 KiB and phrases over 15 s are cut off. Nodes are trusted once connected |
 | Latency: how long, against which budget | One round trip to the hub, [above](#latency): ~0 on one machine |
-| Config: what is configurable | `node.toml`: `[node] name, hub`, `[voice] pause`, the VAD plugin's settings. `hub.toml`: `[hub] listen` |
-| Tests: how we check it, evals included | The messages' models. Hub and node, each against a fake peer over a real WebSocket on localhost. End to end: a hub and a node in one test with fake mic, speaker, STT and TTS. Lost links: a proxy in the test cuts or freezes the link, idle and mid-turn, with short timeouts. By hand: two terminals on a Mac; a bad network from macOS's Network Link Conditioner |
+| Config: what is configurable | `node.toml`: `[node] name`, `[voice] pause`, the VAD plugin's settings. `hub.toml`: `[hub] listen, url`. Joined nodes are the hub's state, not config |
+| Tests: how we check it, evals included | The messages' models. Hub and node, each against a fake peer over a real WebSocket on localhost. End to end: a hub and a node in one test with fake mic, speaker, STT and TTS. Lost links: a proxy in the test cuts or freezes the link, idle and mid-turn, with short timeouts. Joining: a fresh, used and expired code, a name joined again. Tokens: none, unknown, another node's, the local one, a node removed while connected. By hand: two terminals on a Mac; a bad network from macOS's Network Link Conditioner |
 | Plugin authors: what they have to write | Nothing new: VAD plugins run on the node unchanged |
 
 ## Out of scope
 
-- Node tokens and TLS, so the hub can listen beyond loopback: next, before any public address.
+- Joining from the admin panel, by a QR code or a code Polter says aloud: with the panel.
+- What each node may do, such as which devices it reaches: with `tools`.
+- TLS in the hub, for a setup without a proxy: when one needs it.
 - Wake word: the next stage.
 - `tools` and `events`: with the smart home.
 - Opus: if the measured link needs it.
