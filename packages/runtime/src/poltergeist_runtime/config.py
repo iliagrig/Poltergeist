@@ -48,11 +48,13 @@ def load[S: BaseModel](  # noqa: PLR0913 - the file, its reader, and the reader'
     *,
     role: str,
     tables: type[S],
+    elsewhere: Collection[str] = (),
     context: Mapping[str, object] | None = None,
 ) -> tuple[S, Config]:
     """Checks the file's `data` against the schema; secrets come from `env`.
 
     `tables` models the `role`'s own tables, such as `[hub]`; `context` reaches their validators.
+    `elsewhere` names the installed plugins another role runs.
     """
     problems: list[str] = []
     data = dict(data)
@@ -63,9 +65,9 @@ def load[S: BaseModel](  # noqa: PLR0913 - the file, its reader, and the reader'
     provider_table = _table(data.pop("providers", {}), "providers", problems)
     own = _validate(tables, data, "", problems, context=context)
     installed = {plugin.name: plugin for plugin in plugins}
-    problems += [
-        f"plugins.{name}: no such plugin installed" for name in plugin_tables.keys() - installed
-    ]
+    for name in sorted(plugin_tables.keys() - installed):
+        why = f"the {role} doesn't run it" if name in elsewhere else "no such plugin installed"
+        problems.append(f"plugins.{name}: {why}")
 
     settings: dict[str, BaseModel | None] = {}
     off: dict[str, str] = {}

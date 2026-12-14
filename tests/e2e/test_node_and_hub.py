@@ -1,0 +1,93 @@
+"""A hub and a node in one process: a phrase into the node's mic, the answer out of its speaker."""
+
+import asyncio
+import io
+import sys
+from collections.abc import AsyncIterable, AsyncIterator, Collection
+from importlib.metadata import entry_points
+from pathlib import Path
+
+import pytest
+
+from poltergeist_hub.adapters.node_server import NodeServer
+from poltergeist_hub.application.voice import Voice
+from poltergeist_hub.bootstrap import build_assistant, read_config
+from poltergeist_node.adapters.console import talk
+from poltergeist_node.adapters.hub_link import HubLink
+from poltergeist_node.application.listening import Listener
+from poltergeist_protocol import Capability, Hello
+from poltergeist_runtime.plugins import ENTRY_POINT_GROUP, load_plugins
+from poltergeist_sdk import Transcript
+
+SAID = b"\x01\x00" * 1600
+
+
+class Ears:
+    """Hears the time asked for in any audio, and remembers it."""
+
+    def __init__(self) -> None:
+        self.audio = b""
+
+    async def transcribe(self, audio: AsyncIterable[bytes], among: Collection[str]) -> Transcript:  # noqa: ARG002 - the port's signature
+        self.audio = b"".join([chunk async for chunk in audio])
+        return Transcript("what's the time now", "en")
+
+
+class Mouth:
+    """Says a text as its UTF-8 bytes."""
+
+    sample_rate = 16_000
+
+    async def synthesize(self, text: str, language: str) -> AsyncIterator[bytes]:  # noqa: ARG002 - the port's signature
+        yield text.encode()
+
+
+class Speaker:
+    def __init__(self) -> None:
+        self.played: list[tuple[bytes, int]] = []
+
+    async def play(self, audio: AsyncIterable[bytes], sample_rate: int) -> None:
+        self.played.append((b"".join([chunk async for chunk in audio]), sample_rate))
+
+
+class Recording:
+    """The mic: `SAID`, then silence until Enter stops it."""
+
+    def __init__(self) -> None:
+        self.stopped = asyncio.Event()
+
+    def stop(self) -> None:
+        self.stopped.set()
+
+    async def __aiter__(self) -> AsyncIterator[bytes]:
+        yield SAID
+        await self.stopped.wait()
+
+
+def test_a_phrase_said_to_the_node_is_answered_aloud(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path))
+    monkeypatch.chdir(tmp_path)  # no .env of the user's
+    monkeypatch.setattr(sys, "stdin", io.StringIO("\n\n"))  # Enter, say it, Enter
+    plugins = load_plugins(entry_points(group=ENTRY_POINT_GROUP))
+    ears, speaker = Ears(), Speaker()
+
+    async def hub_and_node() -> None:
+        assistant = await build_assistant(plugins, read_config(plugins, None))
+        async with NodeServer(Voice(assistant, ears, Mouth())).serving("127.0.0.1", 0) as url:
+            link = HubLink(url, Hello(node="kitchen", capabilities=frozenset(Capability)))
+            linking = asyncio.create_task(link.run())
+            await link.tried.wait()
+            await talk(link, Listener(None, pause=0.5), speaker, Recording)
+            linking.cancel()
+
+    asyncio.run(asyncio.wait_for(hub_and_node(), timeout=60))  # the first run downloads a model
+    assert ears.audio == SAID
+    [(answer, rate)] = speaker.played
+    assert answer.decode().startswith("It's ")
+    assert rate == Mouth.sample_rate
+    out = capsys.readouterr().out
+    assert "kitchen connected\n" in out
+    assert "kitchen > what's the time now\n" in out
+    assert f"kitchen < {answer.decode()}" in out

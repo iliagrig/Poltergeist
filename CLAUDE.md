@@ -18,6 +18,7 @@ Layout, naming and dependency rules: [docs/architecture/repository.md](docs/arch
 | `uv run poe evals-stt` | Speech evals on FLEURS: needs keys, costs provider minutes |
 | `uv run poe fmt` | Format and autofix |
 | `uv run polter hub` | Run the hub: nodes connect to it and Polter answers them |
+| `uv run polter-node` | With the hub running, talk to Polter aloud: Enter, then speak; a pause ends the phrase |
 | `uv run polter chat` | Talk to Polter in text, one phrase per line |
 | `uv run polter voice` | Talk to Polter aloud: Enter, then speak; a pause ends the phrase |
 

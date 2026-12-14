@@ -1,0 +1,160 @@
+import asyncio
+import sys
+from collections.abc import AsyncIterable, Callable
+from pathlib import Path
+from types import ModuleType
+from typing import NoReturn
+
+import pytest
+from pydantic import BaseModel
+
+import poltergeist_node.adapters
+from poltergeist_node import bootstrap
+from poltergeist_node.adapters.hub_link import HubRefusedError
+from poltergeist_node.application.listening import Listener
+from poltergeist_node.application.talk import Outcome, Speaker
+from poltergeist_protocol import Capability, Hello
+from poltergeist_sdk import Plugin, SpeechToText, Transcript, VoiceActivityDetector
+
+
+class Ears:
+    def listen(self) -> Callable[[bytes], bool]:
+        return any
+
+
+class EarsConfig(BaseModel):
+    threshold: float = 0.5
+
+
+def silero() -> Plugin:
+    plugin = Plugin("silero", config=EarsConfig)
+
+    @plugin.provider
+    def ears(config: EarsConfig) -> VoiceActivityDetector:  # noqa: ARG001 - settings it takes
+        return Ears()
+
+    return plugin
+
+
+class Stt:
+    async def transcribe(self, audio: AsyncIterable[bytes], among: object) -> Transcript:
+        raise NotImplementedError
+
+
+def gladia() -> Plugin:
+    plugin = Plugin("gladia")
+
+    @plugin.provider
+    def stt() -> SpeechToText:
+        return Stt()
+
+    return plugin
+
+
+class Link:
+    """Stands in for the link to the hub: notes what it was given, and how it ends."""
+
+    def __init__(self, refused: str | None = None) -> None:
+        self.refused = refused
+        self.url = ""
+        self.hello: Hello | None = None
+        self.tried = asyncio.Event()
+
+    def __call__(self, url: str, hello: Hello) -> Link:
+        self.url, self.hello = url, hello
+        return self
+
+    online = True
+
+    async def run(self) -> NoReturn:
+        if self.refused:
+            raise HubRefusedError(self.refused)
+        self.tried.set()
+        await asyncio.Event().wait()
+        raise AssertionError
+
+    async def turn(self, phrase: AsyncIterable[bytes], speaker: Speaker) -> Outcome:
+        raise NotImplementedError
+
+
+@pytest.fixture
+def home(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    """No config file or .env of the user's leaks in; no PortAudio needed."""
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path))
+    monkeypatch.chdir(tmp_path)
+    audio = ModuleType("audio")
+    audio.Speaker = audio.Recording = object  # type: ignore[attr-defined]
+    monkeypatch.setitem(sys.modules, "poltergeist_node.adapters.audio", audio)
+    monkeypatch.setattr(poltergeist_node.adapters, "audio", audio, raising=False)
+    return tmp_path
+
+
+def started(
+    monkeypatch: pytest.MonkeyPatch, *plugins: Plugin, link: Link | None = None
+) -> tuple[int, Link, list[Listener]]:
+    """Runs `polter-node` until the user presses Ctrl-D, at once."""
+    link = link or Link()
+    listeners: list[Listener] = []
+
+    async def talk(_: object, listener: Listener, *__: object) -> None:
+        listeners.append(listener)
+
+    monkeypatch.setattr(bootstrap, "load_plugins", lambda _: list(plugins))
+    monkeypatch.setattr(bootstrap, "HubLink", link)
+    monkeypatch.setattr(bootstrap, "talk", talk)
+    return bootstrap.main([]), link, listeners
+
+
+def test_the_node_says_hello_to_the_hub_in_its_file(
+    home: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    (home / "poltergeist").mkdir()
+    (home / "poltergeist" / "node.toml").write_text(
+        '[node]\nname = "kitchen"\nhub = "ws://10.0.0.2:8765"\n[voice]\npause = 0.8\n'
+        "[plugins.silero]\nthreshold = 0.7\n",
+        "utf-8",
+    )
+    code, link, [listener] = started(monkeypatch, silero(), gladia())
+    assert code == 0
+    assert link.url == "ws://10.0.0.2:8765"
+    assert link.hello == Hello(node="kitchen", capabilities=frozenset(Capability))
+    assert listener.ends_on_pause
+    assert capsys.readouterr().err == ""
+
+
+@pytest.mark.usefixtures("home")
+def test_without_a_voice_activity_detector_enter_ends_a_phrase(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    code, _, [listener] = started(monkeypatch, gladia())
+    assert code == 0
+    assert not listener.ends_on_pause
+    assert capsys.readouterr().err == (
+        "polter-node: warning: no voice activity detector installed: "
+        "install poltergeist-vad-silero; Enter ends a phrase\n"
+    )
+
+
+def test_the_node_checks_its_file_and_names_the_hubs_plugins(
+    home: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    path = home / "poltergeist" / "node.toml"
+    path.parent.mkdir()
+    path.write_text('[node]\nname = "Kitchen"\n[plugins.gladia]\n', "utf-8")
+    code, _, _ = started(monkeypatch, silero(), gladia())
+    assert code == 1
+    assert capsys.readouterr().err == (
+        f"polter-node: {path}: node.name: string should match pattern"
+        " '^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$'\n"
+        f"{path}: plugins.gladia: the node doesn't run it\n"
+    )
+
+
+@pytest.mark.usefixtures("home")
+def test_a_hub_that_refuses_the_node_stops_it(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    code, _, listeners = started(monkeypatch, silero(), link=Link(refused="name taken"))
+    assert code == 1
+    assert listeners == [], "the console never started"
+    assert capsys.readouterr().err == "polter-node: name taken\n"

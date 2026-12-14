@@ -1,0 +1,38 @@
+"""A turn as the node sees it: the phrase goes to the hub, its answer to the speaker.
+
+See docs/architecture/node.md.
+"""
+
+from collections.abc import AsyncIterable
+from enum import Enum, auto
+from typing import Protocol
+
+
+class Outcome(Enum):
+    ANSWERED = auto()
+    NOTHING_HEARD = auto()
+    FAILED = auto()
+    """The hub couldn't answer aloud; its console says why."""
+
+
+class TurnError(Exception):
+    """The turn failed on this side; the message says why."""
+
+
+class HubUnreachableError(TurnError):
+    """No link to the hub, or it was lost mid-turn."""
+
+
+class Speaker(Protocol):
+    async def play(self, audio: AsyncIterable[bytes], sample_rate: int) -> None:
+        """Plays 16-bit mono PCM as it arrives; returns once it's heard."""
+        ...
+
+
+class Hub(Protocol):
+    @property
+    def online(self) -> bool: ...
+
+    async def turn(self, phrase: AsyncIterable[bytes], speaker: Speaker) -> Outcome:
+        """Streams the phrase as it's recorded and plays the answer as it arrives."""
+        ...

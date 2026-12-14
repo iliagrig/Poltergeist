@@ -2,7 +2,7 @@
 
 Self-hosted voice assistant platform. Say "Polter" and ask for a timer, the weather, music or the lights.
 
-**Status:** early development. Polter answers typed or spoken phrases on one computer; nodes in rooms come next.
+**Status:** early development. Polter answers typed phrases, and spoken ones through a node; hub and node run on one computer for now.
 
 ```mermaid
 flowchart LR
@@ -20,7 +20,8 @@ Speech, AI, skills and devices are plugins. Run everything on one box or put the
 
 ```sh
 uv sync
-uv run polter hub           # nodes connect to ws://127.0.0.1:8765
+uv run polter hub           # nodes connect to ws://127.0.0.1:8765; needs GLADIA_API_KEY and ELEVENLABS_API_KEY in .env
+uv run polter-node          # in a second terminal: Enter, then speak
 uv run polter chat          # try "what's the time now" or "который час"; the first run downloads a 270 MB model
 uv run polter voice         # Enter, then speak; needs GLADIA_API_KEY and ELEVENLABS_API_KEY in .env
 uv run polter config check  # checks ~/.config/poltergeist/hub.toml
