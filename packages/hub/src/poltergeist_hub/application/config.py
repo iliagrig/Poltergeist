@@ -3,6 +3,7 @@
 from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import tzinfo
+from ipaddress import ip_address
 from typing import Any
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
@@ -42,10 +43,43 @@ class HubConfig(BaseModel, extra="forbid", frozen=True):
                 raise ValueError(f"unknown time zone {timezone!r}") from error
         return timezone
 
+    listen: str = Field(
+        default="127.0.0.1:8765",
+        description="host:port where nodes connect; loopback only until node tokens exist",
+    )
+
+    @field_validator("listen")
+    @classmethod
+    def _loopback(cls, listen: str) -> str:
+        host, port = address(listen)
+        if host != "localhost" and not _is_loopback(host):
+            raise ValueError(
+                f"{host} isn't loopback: until node tokens exist, a remote node"
+                " reaches the hub through an SSH tunnel"
+            )
+        if not 0 < port < 2**16:
+            raise ValueError(f"no port {port}")
+        return listen
+
     @property
     def zone(self) -> tzinfo | None:
         """None means the system's zone, looked up when it's needed."""
         return ZoneInfo(self.timezone) if self.timezone else None
+
+
+def address(listen: str) -> tuple[str, int]:
+    """`host:port` or `[ipv6]:port` as host and port."""
+    host, colon, port = listen.rpartition(":")
+    if not colon or not host or not port.isdigit():
+        raise ValueError(f"{listen!r} isn't host:port")
+    return host.removeprefix("[").removesuffix("]"), int(port)
+
+
+def _is_loopback(host: str) -> bool:
+    try:
+        return ip_address(host).is_loopback
+    except ValueError:
+        return False
 
 
 class VoiceConfig(BaseModel, extra="forbid", frozen=True):

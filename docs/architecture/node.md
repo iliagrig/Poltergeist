@@ -71,8 +71,8 @@ A node declares what it can do and gets only those messages:
 
 | Capability | Node sends | Node gets | When |
 |---|---|---|---|
-| `audio_in` | A phrase's audio | | Now |
-| `audio_out` | | The answer's audio, the end of the turn | Now |
+| `audio_in` | A phrase's audio | The end of its turn | Now |
+| `audio_out` | | The answer's audio | Now |
 | `tools` | Results of commands | Commands to run: `invoke`, `cancel` ([0007](../adr/0007-plugins-in-any-language.md)) | With the smart home |
 | `events` | Changes, such as a lamp switched by hand | | With the smart home |
 

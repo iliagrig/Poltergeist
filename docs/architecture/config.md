@@ -62,7 +62,7 @@ The hub's file has one table per part:
 | Table | Holds |
 |---|---|
 | `version` | The schema version, 1 |
-| `[hub]` | `language`, `timezone` |
+| `[hub]` | `language`, `timezone`, `listen`: where nodes connect ([node](node.md#config)) |
 | `[voice]` | `pause`: seconds without speech that end a spoken phrase ([voice](voice.md#api)) |
 | `[providers]` | Providers per port in order of preference, e.g. `embedder = ["fastembed"]`, `language_detector = ["lingua"]` ([0008](../adr/0008-providers-with-fallbacks.md)) |
 | `[plugins.<name>]` | That plugin's settings, plus `enabled = false` to turn it off |

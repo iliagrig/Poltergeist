@@ -11,6 +11,7 @@ from pathlib import Path
 
 from poltergeist_hub.adapters.cli import chat, voice
 from poltergeist_hub.adapters.fluent_packs import FluentPacks
+from poltergeist_hub.adapters.node_server import NodeServer
 from poltergeist_hub.adapters.plugins import (
     choose_embedder,
     start_embedder,
@@ -21,7 +22,7 @@ from poltergeist_hub.adapters.plugins import (
 )
 from poltergeist_hub.application.assistant import Assistant
 from poltergeist_hub.application.commands import CommandRegistry
-from poltergeist_hub.application.config import Config, json_schema, load
+from poltergeist_hub.application.config import Config, address, json_schema, load
 from poltergeist_hub.application.intents import SemanticMatcher
 from poltergeist_hub.application.listening import Listener
 from poltergeist_hub.application.replies import Replies
@@ -77,6 +78,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         "--config", type=Path, help=f"default: {shown(default_path(FILE))}, if it exists"
     )
     commands = parser.add_subparsers(dest="command", required=True)
+    commands.add_parser("hub", help="answer the nodes that connect; Ctrl-C to quit")
     commands.add_parser("chat", help="type phrases, read answers; Ctrl-D to quit")
     commands.add_parser("voice", help="Enter, then speak: Polter answers aloud; Ctrl-D to quit")
     config = commands.add_parser("config", help="check the config or print its JSON Schema")
@@ -97,15 +99,29 @@ def main(argv: Sequence[str] | None = None) -> int:
             _warn(settings)
             sys.stdout.write("config: ok\n")
             return 0
-        asyncio.run(
-            _voice(plugins, settings) if args.command == "voice" else _chat(plugins, settings)
-        )
+        run = {"hub": _hub, "chat": _chat, "voice": _voice}[args.command]
+        asyncio.run(run(plugins, settings))
     except (ConfigError, StartupError) as error:
         sys.stderr.write(f"polter: {error}\n")
         return 1
     except KeyboardInterrupt:
         return 130
     return 0
+
+
+async def _hub(plugins: Sequence[Plugin], config: Config) -> None:
+    stt = start_speech_to_text(plugins, config)
+    tts = start_text_to_speech(plugins, config)
+    assistant = await build_assistant(plugins, config)
+    _warn(config)
+    server = NodeServer(Voice(assistant, stt, tts))
+    try:
+        async with server.serving(*address(config.hub.listen)) as url:
+            sys.stdout.write(f"polter: nodes connect to {url}\n")
+            sys.stdout.flush()
+            await asyncio.Event().wait()
+    except OSError as error:
+        raise StartupError(f"can't listen on {config.hub.listen}: {error.strerror}") from error
 
 
 async def _chat(plugins: Sequence[Plugin], config: Config) -> None:
