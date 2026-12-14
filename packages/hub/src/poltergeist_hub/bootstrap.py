@@ -22,7 +22,8 @@ from poltergeist_hub.adapters.plugins import (
     start_speech_to_text,
     start_text_to_speech,
 )
-from poltergeist_hub.application.access import Access
+from poltergeist_hub.adapters.state_files import StateFiles
+from poltergeist_hub.application.access import INVITE_FOR, Access
 from poltergeist_hub.application.assistant import Assistant
 from poltergeist_hub.application.commands import CommandRegistry
 from poltergeist_hub.application.config import Config, address, json_schema, load
@@ -39,7 +40,7 @@ from poltergeist_runtime.plugins import (
     choose_provider,
     load_plugins,
 )
-from poltergeist_runtime.state import LOCAL_HUB, HubKey, directory, write_key
+from poltergeist_runtime.state import LOCAL_HUB, HubKey, StateError, directory, write_key
 from poltergeist_sdk import LanguageDetector, Plugin, SpeechToText, TextToSpeech
 
 PACKS = files("poltergeist_hub") / "language"
@@ -91,6 +92,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     commands.add_parser(
         "prepare", help="fetch what the plugins need to start, such as models, and exit"
     )
+    commands.add_parser("invite", help="print how a node joins: once, within 10 minutes")
     config = commands.add_parser("config", help="check the config or print its JSON Schema")
     actions = config.add_subparsers(dest="action", required=True)
     actions.add_parser("check", help="find every problem in the config and exit")
@@ -116,9 +118,12 @@ def _main(args: argparse.Namespace) -> int:
             _warn(settings)
             sys.stdout.write("config: ok\n")
             return 0
+        if args.command == "invite":
+            _invite(settings)
+            return 0
         run = {"hub": _hub, "chat": _chat, "prepare": _prepare}[args.command]
         asyncio.run(run(plugins, settings))
-    except (ConfigError, StartupError) as error:
+    except (ConfigError, StartupError, StateError) as error:
         sys.stderr.write(f"polter: {error}\n")
         return 1
     except KeyboardInterrupt:
@@ -131,7 +136,7 @@ async def _hub(plugins: Sequence[Plugin], config: Config) -> None:
     tts = start_text_to_speech(plugins, config)
     assistant = await build_assistant(plugins, config)
     _warn(config)
-    access = Access()
+    access = Access(StateFiles(directory()))
     server = NodeServer(Voice(assistant, stt, tts), access)
     try:
         async with server.serving(*address(config.hub.listen)) as url:
@@ -167,6 +172,15 @@ def _here(url: str) -> str:
         return url
     loopback = "127.0.0.1" if host.version == 4 else "[::1]"  # noqa: PLR2004 - IPv4
     return f"{parts.scheme}://{loopback}:{parts.port}"
+
+
+def _invite(config: Config) -> None:
+    code = Access(StateFiles(directory())).invite()
+    minutes = INVITE_FOR.seconds // 60
+    sys.stdout.write(
+        f"On the node, within {minutes} minutes:\n"
+        f"  polter-node join {config.hub.reachable_at} {code}\n"
+    )
 
 
 async def _prepare(plugins: Sequence[Plugin], config: Config) -> None:

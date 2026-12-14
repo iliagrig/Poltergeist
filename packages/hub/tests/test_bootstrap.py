@@ -2,6 +2,7 @@ import asyncio
 import errno
 import json
 import logging
+import re
 from collections.abc import AsyncIterable, AsyncIterator, Callable, Collection, Sequence
 from contextlib import asynccontextmanager
 from pathlib import Path
@@ -10,7 +11,8 @@ import pytest
 from pydantic import BaseModel, SecretStr
 
 from poltergeist_hub import bootstrap
-from poltergeist_hub.application.access import Access
+from poltergeist_hub.adapters.state_files import StateFiles
+from poltergeist_hub.application.access import Access, Invited
 from poltergeist_hub.application.voice import Voice
 from poltergeist_runtime.state import HubKey, read_key, write_key
 from poltergeist_sdk import (
@@ -335,3 +337,32 @@ def test_the_hub_says_why_it_cant_listen_and_leaves_the_running_hubs_file(
         "polter: can't listen on 127.0.0.1:8765: Address already in use\n"
     )
     assert read_key(state / "local-hub.json") == running
+
+
+def test_an_invite_names_where_nodes_reach_the_hub_and_a_fresh_code(
+    home: Path, state: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    (home / "poltergeist").mkdir()
+    (home / "poltergeist" / "hub.toml").write_text(
+        '[hub]\nurl = "wss://polter.example.com"\n', "utf-8"
+    )
+    installed(monkeypatch, letters())
+    assert bootstrap.main(["invite"]) == 0
+    out, err = capsys.readouterr()
+    [first, join] = out.splitlines()
+    assert first == "On the node, within 10 minutes:"
+    assert re.fullmatch(r"  polter-node join wss://polter\.example\.com \w{4}-\w{4}", join)
+    code = join.rpartition(" ")[2]
+    assert isinstance(Access(StateFiles(state)).admit(code), Invited)
+    assert err == ""
+
+
+@pytest.mark.usefixtures("home")
+def test_an_invite_says_why_it_cant_keep_the_code(
+    state: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    state.parent.mkdir(parents=True, exist_ok=True)
+    state.touch()
+    installed(monkeypatch, letters())
+    assert bootstrap.main(["invite"]) == 1
+    assert capsys.readouterr().err == f"polter: {state}: File exists\n"

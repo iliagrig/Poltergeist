@@ -11,6 +11,7 @@ from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager, suppress
 from http import HTTPStatus
 from typing import Final
+from weakref import WeakKeyDictionary
 
 from pydantic import TypeAdapter, ValidationError
 from websockets.asyncio.server import ServerConnection, serve
@@ -20,7 +21,7 @@ from websockets.frames import CloseCode
 from websockets.http11 import Request, Response
 from websockets.typing import Subprotocol
 
-from poltergeist_hub.application.access import Access
+from poltergeist_hub.application.access import Access, Admission, AsNode, Invited, InviteGoneError
 from poltergeist_hub.application.assistant import Answer
 from poltergeist_hub.application.voice import Voice, VoiceError
 from poltergeist_protocol import (
@@ -36,6 +37,7 @@ from poltergeist_protocol import (
     PhraseStart,
     Speak,
     TurnEnd,
+    Welcome,
 )
 
 log = logging.getLogger(__name__)
@@ -60,6 +62,8 @@ class NodeServer:
         self._voice = voice
         self._access = access
         self._nodes: dict[str, ServerConnection] = {}
+        self._admitted: WeakKeyDictionary[ServerConnection, Admission] = WeakKeyDictionary()
+        """From the handshake until `hello` names the node."""
         self._closing: set[asyncio.Task[None]] = set()
 
     @asynccontextmanager
@@ -83,7 +87,8 @@ class NodeServer:
     def _admit(self, connection: ServerConnection, request: Request) -> Response | None:
         """Turns a node away before the WebSocket opens unless its token admits it."""
         token = _token(request.headers)
-        if self._access.admit(token):
+        if (admission := self._access.admit(token)) is not None:
+            self._admitted[connection] = admission
             return None
         why = "no token" if token is None else "unknown token"
         # Scanners find every new hostname: only a node's own attempt is worth a line.
@@ -100,10 +105,36 @@ class NodeServer:
             return
         except ConnectionClosed:
             return
+        headers = connection.request.headers if connection.request else Headers()
+        match self._admitted.pop(connection, None):
+            case Invited() as invited:
+                await self._join(connection, headers, invited, hello.node)
+            case AsNode(name) if name != hello.node:
+                why = f"this node joined as {name}; to be {hello.node}, it joins again"
+                await _refuse(connection, headers, why)
+            case None:
+                await _refuse(connection, headers, "unknown token")
+            case _:
+                await self._serve(connection, hello)
+
+    async def _join(
+        self, connection: ServerConnection, headers: Headers, invited: Invited, name: str
+    ) -> None:
+        try:
+            token = self._access.join(invited, name)
+        except InviteGoneError as error:  # spent since the handshake
+            await _refuse(connection, headers, str(error))
+            return
+        with suppress(ConnectionClosed):
+            await connection.send(Welcome(token=token).model_dump_json())
+            await connection.close(CloseCode.NORMAL_CLOSURE, "joined")
+        _say(f"{name} joined")
+
+    async def _serve(self, connection: ServerConnection, hello: Hello) -> None:
         name = hello.node
         if replaced := self._nodes.get(name):
             # In the background: a dead link would hold up the node that replaced it.
-            reason = f"another connection took the name {name}"
+            reason = f"another node connected as {name}; give one of them another name"
             closing = asyncio.create_task(_close(replaced, CloseCode.POLICY_VIOLATION, reason))
             self._closing.add(closing)
             closing.add_done_callback(self._closing.discard)
@@ -282,6 +313,11 @@ class _Session:
 async def _close(connection: ServerConnection, code: CloseCode, reason: str) -> None:
     shortened = reason.encode()[:LONGEST_REASON].decode(errors="ignore")
     await connection.close(code, shortened)
+
+
+async def _refuse(connection: ServerConnection, headers: Headers, why: str) -> None:
+    log.info("polter: refused %s: %s", _client(connection, headers), why)
+    await _close(connection, CloseCode.POLICY_VIOLATION, why)
 
 
 def _token(headers: Headers) -> str | None:

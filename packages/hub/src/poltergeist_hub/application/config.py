@@ -1,8 +1,10 @@
 """The hub's settings: its own tables, then every plugin's. See docs/architecture/config.md."""
 
+import socket
 from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import tzinfo
+from ipaddress import ip_address
 from typing import Any
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
@@ -55,10 +57,34 @@ class HubConfig(BaseModel, extra="forbid", frozen=True):
             raise ValueError(f"no port {port}")
         return listen
 
+    url: str | None = Field(
+        default=None,
+        pattern=r"^wss?://\S+$",
+        description="The URL nodes join, such as a proxy's: wss://polter.example.com;"
+        " default: from listen",
+    )
+
+    @property
+    def reachable_at(self) -> str:
+        """The URL `polter invite` tells nodes."""
+        if self.url:
+            return self.url
+        host, port = address(self.listen)
+        if _anywhere(host):
+            host = socket.gethostname()
+        return f"ws://[{host}]:{port}" if ":" in host else f"ws://{host}:{port}"
+
     @property
     def zone(self) -> tzinfo | None:
         """None means the system's zone, looked up when it's needed."""
         return ZoneInfo(self.timezone) if self.timezone else None
+
+
+def _anywhere(host: str) -> bool:
+    try:
+        return ip_address(host).is_unspecified
+    except ValueError:
+        return False
 
 
 def address(listen: str) -> tuple[str, int]:

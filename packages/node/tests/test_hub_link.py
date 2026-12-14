@@ -14,7 +14,7 @@ from websockets.http11 import Request, Response
 from websockets.typing import Subprotocol
 
 from poltergeist_node.adapters import hub_link
-from poltergeist_node.adapters.hub_link import HubLink, HubRefusedError
+from poltergeist_node.adapters.hub_link import HubLink, HubRefusedError, JoinError, join
 from poltergeist_node.application.talk import HubUnreachableError, Outcome, TurnError
 from poltergeist_protocol import (
     SUBPROTOCOL,
@@ -25,6 +25,7 @@ from poltergeist_protocol import (
     PhraseStart,
     Speak,
     TurnEnd,
+    Welcome,
 )
 from poltergeist_runtime.state import HubKey
 
@@ -289,7 +290,10 @@ def test_without_a_hub_on_this_machine_the_node_waits_for_one(
 
     run(wait_for_hub)
     out, err = capsys.readouterr()
-    assert err == "polter-node: hub unreachable: no hub runs on this machine; retrying\n"
+    assert err == (
+        "polter-node: hub unreachable: no hub runs on this machine, and this node joined none;"
+        " retrying\n"
+    )
     assert "polter-node: connected to" in out
 
 
@@ -338,11 +342,11 @@ def test_another_node_by_the_same_name_stops_this_one() -> None:
             link = HubLink(at(port), Hello(node="mac", capabilities=frozenset()))
             running = asyncio.create_task(link.run())
             await until(lambda: link.online)
-            reason = "another connection took the name mac"
+            reason = "another node connected as mac; give one of them another name"
             await hub.connections[0].close(CloseCode.POLICY_VIOLATION, reason)
             await running
 
-    with pytest.raises(HubRefusedError, match=r"^another connection took the name mac: give"):
+    with pytest.raises(HubRefusedError, match=r"^another node connected as mac; give one"):
         run(taken)
 
 
@@ -446,3 +450,97 @@ def test_a_failing_speaker_fails_the_turn_but_keeps_the_link() -> None:
 
     assert run(talk) == (True, Outcome.ANSWERED)
     assert len(hub.connections) == 1
+
+
+CODE = "7KQ2-M9XD"
+KITCHEN = Hello(node="kitchen", capabilities=frozenset(Capability))
+
+
+async def welcomes(connection: ServerConnection) -> None:
+    await connection.send(Welcome(token=TOKEN).model_dump_json())
+    await connection.close(CloseCode.NORMAL_CLOSURE, "joined")
+
+
+async def spent(connection: ServerConnection) -> None:
+    await connection.close(CloseCode.POLICY_VIOLATION, "the invite was used or expired")
+
+
+async def silent(connection: ServerConnection) -> None:
+    await connection.wait_closed()
+
+
+@asynccontextmanager
+async def inviting(greet: Callable[[ServerConnection], Awaitable[None]]) -> AsyncIterator[str]:
+    """A hub that takes `CODE`, and greets the node that says hello; yields its URL."""
+    hellos: list[Hello] = []
+
+    async def handle(connection: ServerConnection) -> None:
+        with suppress(ConnectionClosed):
+            hellos.append(Hello.model_validate_json(await connection.recv()))
+            await greet(connection)
+
+    def admit(connection: ServerConnection, request: Request) -> Response | None:
+        if request.headers.get("Authorization") == f"Bearer {CODE}":
+            return None
+        return connection.respond(HTTPStatus.UNAUTHORIZED, "unknown token\n")
+
+    async with serve(
+        handle, "127.0.0.1", 0, process_request=admit, subprotocols=[Subprotocol(SUBPROTOCOL)]
+    ) as server:
+        yield f"ws://127.0.0.1:{server.sockets[0].getsockname()[1]}"
+    assert hellos in ([], [KITCHEN])
+
+
+def joining(greet: Callable[[ServerConnection], Awaitable[None]], code: str = CODE) -> str:
+    async def main() -> str:
+        async with inviting(greet) as url:
+            return await join(url, code, KITCHEN)
+
+    return run(main)
+
+
+def test_joining_trades_the_invite_for_the_nodes_token() -> None:
+    assert joining(welcomes) == TOKEN
+
+
+@pytest.mark.parametrize(
+    ("greet", "code", "why"),
+    [
+        (welcomes, "WRONG-ONE", r"refused the code: mistyped, used or expired; run polter invite"),
+        (spent, CODE, r"refused: the invite was used or expired$"),
+        (silent, CODE, r"sent no welcome within 0\.2 s$"),
+    ],
+)
+def test_joining_says_why_the_hub_didnt_welcome_the_node(
+    greet: Callable[[ServerConnection], Awaitable[None]], code: str, why: str
+) -> None:
+    with pytest.raises(JoinError, match=rf"^the hub at ws://127\.0\.0\.1:\d+ {why}"):
+        joining(greet, code)
+
+
+@pytest.mark.parametrize(
+    ("url", "why"),
+    [
+        ("http://127.0.0.1:1", "http://127.0.0.1:1 isn't a ws:// or wss:// URL"),
+        ("ws://127.0.0.1:1", "can't reach the hub at ws://127.0.0.1:1: connection refused"),
+    ],
+)
+def test_joining_names_a_hub_it_cant_reach(url: str, why: str) -> None:
+    with pytest.raises(JoinError, match=f"^{re.escape(why)}$"):
+        run(lambda: join(url, CODE, KITCHEN))
+
+
+def test_a_joined_hub_that_refuses_the_token_stops_the_node() -> None:
+    hub = Hub()
+    hub.token = "another node's"
+
+    async def removed() -> None:
+        async with hub.serving() as port:
+            await HubLink(at(port), KITCHEN, joined=True).run()
+
+    with pytest.raises(
+        HubRefusedError,
+        match=r"^the hub at ws://127\.0\.0\.1:\d+ refused this node: unknown token;"
+        r" to join it again, run polter invite on the hub$",
+    ):
+        run(removed)

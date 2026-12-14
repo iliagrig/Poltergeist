@@ -66,5 +66,13 @@ class TurnEnd(BaseModel, frozen=True):
     """The hub couldn't answer aloud."""
 
 
+class Welcome(BaseModel, frozen=True):
+    """To a node that joined with an invite: the token it shows from now on. Then the hub
+    closes the connection."""
+
+    type: Literal["welcome"] = "welcome"
+    token: str = Field(min_length=1)
+
+
 type NodeMessage = Annotated[Hello | PhraseStart | PhraseEnd, Field(discriminator="type")]
-type HubMessage = Annotated[Speak | TurnEnd, Field(discriminator="type")]
+type HubMessage = Annotated[Speak | TurnEnd | Welcome, Field(discriminator="type")]
