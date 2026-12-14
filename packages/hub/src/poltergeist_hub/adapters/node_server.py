@@ -1,0 +1,260 @@
+"""Nodes connect here: their phrases come in, the answers' audio goes out.
+
+See docs/architecture/node.md#protocol.
+"""
+
+import asyncio
+import logging
+import sys
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager, suppress
+from typing import Final
+
+from pydantic import TypeAdapter, ValidationError
+from websockets.asyncio.server import ServerConnection, serve
+from websockets.exceptions import ConnectionClosed
+from websockets.frames import CloseCode
+from websockets.typing import Subprotocol
+
+from poltergeist_hub.application.voice import Voice, VoiceError
+from poltergeist_protocol import (
+    LARGEST_FRAME,
+    LONGEST_PHRASE,
+    SAMPLE_RATE,
+    SUBPROTOCOL,
+    Actor,
+    Capability,
+    Hello,
+    NodeMessage,
+    PhraseEnd,
+    PhraseStart,
+    Speak,
+    TurnEnd,
+)
+
+log = logging.getLogger(__name__)
+
+PING_EVERY: Final = 10.0
+"""Seconds; a pong takes as long at most, so a silent drop is noticed within twice that."""
+HELLO_WITHIN: Final = 5.0
+CLOSE_WITHIN: Final = 2.0
+"""Seconds for a closing handshake: a dead link never completes one."""
+LONGEST_REASON: Final = 123
+"""Bytes of a close reason, as WebSocket allows."""
+
+_messages: Final = TypeAdapter[NodeMessage](NodeMessage)
+
+
+class ProtocolError(Exception):
+    """The node broke the protocol; the message says how."""
+
+
+class NodeServer:
+    def __init__(self, voice: Voice) -> None:
+        self._voice = voice
+        self._nodes: dict[str, ServerConnection] = {}
+        self._closing: set[asyncio.Task[None]] = set()
+
+    @asynccontextmanager
+    async def serving(self, host: str, port: int) -> AsyncIterator[str]:
+        """Accepts nodes while open; yields the URL they connect to."""
+        async with serve(
+            self._connected,
+            host,
+            port,
+            subprotocols=[Subprotocol(SUBPROTOCOL)],
+            compression=None,
+            ping_interval=PING_EVERY,
+            ping_timeout=PING_EVERY,
+            close_timeout=CLOSE_WITHIN,
+            max_size=LARGEST_FRAME,
+        ) as server:
+            host, port = server.sockets[0].getsockname()[:2]
+            yield f"ws://[{host}]:{port}" if ":" in host else f"ws://{host}:{port}"
+
+    async def _connected(self, connection: ServerConnection) -> None:
+        try:
+            hello = await _hello(connection)
+        except ProtocolError as error:
+            _error(f"polter: {_peer(connection)}: protocol error: {error}")
+            await _close(connection, CloseCode.PROTOCOL_ERROR, str(error))
+            return
+        except ConnectionClosed:
+            return
+        name = hello.node
+        if replaced := self._nodes.get(name):
+            # In the background: a dead link would hold up the node that replaced it.
+            reason = f"another connection took the name {name}"
+            closing = asyncio.create_task(_close(replaced, CloseCode.POLICY_VIOLATION, reason))
+            self._closing.add(closing)
+            closing.add_done_callback(self._closing.discard)
+        self._nodes[name] = connection
+        _say(f"{name} connected")
+        try:
+            await _Session(self._voice, hello, connection).run()
+        finally:
+            if self._nodes.get(name) is connection:
+                del self._nodes[name]
+                _say(f"{name} disconnected")
+
+
+async def _hello(connection: ServerConnection) -> Hello:
+    try:
+        async with asyncio.timeout(HELLO_WITHIN):
+            frame = await connection.recv()
+    except TimeoutError:
+        raise ProtocolError(f"no hello within {HELLO_WITHIN:g} s") from None
+    if isinstance(frame, bytes):
+        raise ProtocolError("audio before hello")
+    message = _parse(frame)
+    if not isinstance(message, Hello):
+        raise ProtocolError(f"{message.type} before hello")
+    return message
+
+
+def _parse(frame: str | bytes) -> NodeMessage:
+    if isinstance(frame, bytes):
+        raise ProtocolError("audio outside a phrase")
+    try:
+        return _messages.validate_json(frame)
+    except ValidationError as error:
+        [first, *_] = error.errors()
+        if first["type"] == "union_tag_invalid":
+            raise ProtocolError(f"unknown message type {first['ctx']['tag']!r}") from None
+        where = "".join(f"{part}: " for part in first["loc"][-1:])
+        problem = first["msg"][:1].lower() + first["msg"][1:]
+        raise ProtocolError(f"invalid message: {where}{problem}") from None
+
+
+class _Phrase:
+    """A phrase's audio, from the node to speech to text, up to the longest phrase."""
+
+    def __init__(self, turn: int) -> None:
+        self.turn = turn
+        self._audio = asyncio.Queue[bytes | None]()
+        self._room = int(LONGEST_PHRASE * SAMPLE_RATE) * 2
+
+    def add(self, audio: bytes) -> None:
+        if self._room > 0:
+            self._audio.put_nowait(audio[: self._room])
+            self._room -= len(audio)
+            if self._room <= 0:
+                self.end()
+
+    def end(self) -> None:
+        self._room = 0
+        self._audio.put_nowait(None)
+
+    async def __aiter__(self) -> AsyncIterator[bytes]:
+        while (chunk := await self._audio.get()) is not None:
+            yield chunk
+
+
+class _Session:
+    """One node's connection, from its hello on: one turn at a time."""
+
+    def __init__(self, voice: Voice, hello: Hello, connection: ServerConnection) -> None:
+        self._voice = voice
+        self._name = hello.node
+        self._capabilities = hello.capabilities
+        self._connection = connection
+        self._phrase: _Phrase | None = None
+        self._turn: asyncio.Task[None] | None = None
+
+    async def run(self) -> None:
+        round_trips = asyncio.create_task(self._log_round_trips())
+        try:
+            async for frame in self._connection:
+                self._received(frame)
+        except ProtocolError as error:
+            _error(f"{self._name}: protocol error: {error}")
+            await _close(self._connection, CloseCode.PROTOCOL_ERROR, str(error))
+        except ConnectionClosed:
+            pass
+        finally:
+            round_trips.cancel()
+            if self._turn:
+                self._turn.cancel()  # stops speech to text and text to speech
+
+    def _received(self, frame: str | bytes) -> None:
+        if isinstance(frame, bytes) and self._phrase:
+            self._phrase.add(frame)
+            return
+        match _parse(frame):
+            case PhraseStart(turn=turn):
+                self._start(turn)
+            case PhraseEnd(turn=turn) if self._phrase and self._phrase.turn == turn:
+                self._phrase.end()
+                self._phrase = None
+            case PhraseEnd(turn=turn):
+                raise ProtocolError(f"phrase_end {turn} outside its phrase")
+            case Hello():
+                raise ProtocolError("hello twice")
+
+    def _start(self, turn: int) -> None:
+        if Capability.AUDIO_IN not in self._capabilities:
+            raise ProtocolError("phrase_start without audio_in")
+        if self._phrase:
+            raise ProtocolError(f"phrase_start {turn} before phrase_end")
+        if self._turn and not self._turn.done():
+            raise ProtocolError(f"phrase_start {turn} before turn_end")
+        self._phrase = _Phrase(turn)
+        self._turn = asyncio.create_task(self._answer(self._phrase))
+
+    async def _answer(self, phrase: _Phrase) -> None:
+        failed = False
+        try:
+            await self._answer_aloud(phrase)
+        except ConnectionClosed:
+            return  # the session ends the turn
+        except VoiceError as error:
+            log.debug("%s: turn %d failed", self._name, phrase.turn, exc_info=error)
+            _error(f"{self._name}: {error}")
+            failed = True
+        except Exception as error:
+            log.exception("%s: turn %d crashed", self._name, phrase.turn)
+            _error(f"{self._name}: the turn crashed: {error}")
+            failed = True
+        with suppress(ConnectionClosed):
+            await self._connection.send(TurnEnd(turn=phrase.turn, failed=failed).model_dump_json())
+
+    async def _answer_aloud(self, phrase: _Phrase) -> None:
+        transcript = await self._voice.hear(phrase)
+        if not transcript.text:
+            _say(f"{self._name} > (nothing heard)")
+            return
+        _say(f"{self._name} > {transcript.text}")
+        answer = await self._voice.answer(transcript, actor=Actor(node=self._name))
+        _say(f"{self._name} < {answer.text}")
+        if Capability.AUDIO_OUT not in self._capabilities:
+            return
+        speak = Speak(turn=phrase.turn, sample_rate=self._voice.sample_rate)
+        await self._connection.send(speak.model_dump_json())
+        async for chunk in self._voice.speak(answer):
+            for start in range(0, len(chunk), LARGEST_FRAME):
+                await self._connection.send(chunk[start : start + LARGEST_FRAME])
+
+    async def _log_round_trips(self) -> None:
+        while True:
+            await asyncio.sleep(PING_EVERY)
+            log.info("%s: round trip %.0f ms", self._name, self._connection.latency * 1000)
+
+
+async def _close(connection: ServerConnection, code: CloseCode, reason: str) -> None:
+    shortened = reason.encode()[:LONGEST_REASON].decode(errors="ignore")
+    await connection.close(code, shortened)
+
+
+def _peer(connection: ServerConnection) -> str:
+    host, port, *_ = connection.remote_address
+    return f"[{host}]:{port}" if ":" in host else f"{host}:{port}"
+
+
+def _say(line: str) -> None:
+    # Flushed: a hub under a service manager writes to a pipe, which holds lines back.
+    sys.stdout.write(line + "\n")
+    sys.stdout.flush()
+
+
+def _error(line: str) -> None:
+    sys.stderr.write(line + "\n")

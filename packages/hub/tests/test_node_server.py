@@ -1,0 +1,337 @@
+import asyncio
+import logging
+from collections.abc import AsyncIterable, AsyncIterator, Awaitable, Callable, Collection, Mapping
+
+import pytest
+from pydantic import TypeAdapter
+from websockets.asyncio.client import ClientConnection, connect
+from websockets.exceptions import InvalidStatus
+from websockets.frames import CloseCode
+from websockets.typing import Subprotocol
+
+from poltergeist_hub.adapters import node_server
+from poltergeist_hub.adapters.node_server import NodeServer
+from poltergeist_hub.application.assistant import Assistant
+from poltergeist_hub.application.commands import CommandRegistry
+from poltergeist_hub.application.intents import Intent
+from poltergeist_hub.application.replies import Arg, Replies
+from poltergeist_hub.application.voice import Voice
+from poltergeist_protocol import (
+    LARGEST_FRAME,
+    LONGEST_PHRASE,
+    SAMPLE_RATE,
+    SUBPROTOCOL,
+    Capability,
+    Hello,
+    HubMessage,
+    PhraseEnd,
+    PhraseStart,
+    Speak,
+    TurnEnd,
+)
+from poltergeist_sdk import Plugin, Transcript
+
+SECOND = b"\x01\x00" * SAMPLE_RATE
+TICK = Transcript("tick", "ru")
+from_hub = TypeAdapter[HubMessage](HubMessage)
+
+
+class Packs:
+    languages = frozenset({"en", "ru"})
+
+    def say(self, language: str, message: str, _: Mapping[str, Arg]) -> str:
+        return f"{language} {message}"
+
+
+class Tick:
+    async def match(self, text: str) -> Intent | None:
+        return Intent("clock.tick") if text == "tick" else None
+
+
+def assistant() -> Assistant:
+    plugin = Plugin("clock")
+
+    @plugin.command()
+    async def tick() -> None:
+        pass
+
+    replies = Replies(Packs(), default="en", zone=None)
+    return Assistant(Tick(), CommandRegistry(plugin.commands.values()), replies)
+
+
+class Ears:
+    """Hears `heard` in whatever audio; with `hangs`, never finishes, noting when it's stopped."""
+
+    def __init__(self, heard: Transcript | Exception = TICK) -> None:
+        self.heard = heard
+        self.audio = b""
+        self.hangs = False
+        self.stopped = asyncio.Event()
+
+    async def transcribe(self, audio: AsyncIterable[bytes], among: Collection[str]) -> Transcript:  # noqa: ARG002 - the port's signature
+        try:
+            self.audio = b"".join([chunk async for chunk in audio])
+            if self.hangs:
+                await asyncio.Event().wait()
+        except asyncio.CancelledError:
+            self.stopped.set()
+            raise
+        if isinstance(self.heard, Exception):
+            raise self.heard
+        return self.heard
+
+
+class Mouth:
+    """Speaks `chunks`, or each word of a text."""
+
+    sample_rate = 24_000
+
+    def __init__(self, *chunks: bytes) -> None:
+        self.chunks = chunks
+
+    async def synthesize(self, text: str, language: str) -> AsyncIterator[bytes]:
+        for chunk in self.chunks or [f"{language}|{text}".encode()]:
+            yield chunk
+
+
+def run[T](
+    test: Callable[[str], Awaitable[T]], ears: Ears | None = None, mouth: Mouth | None = None
+) -> T:
+    """`test` against a hub on a free port, given the hub's URL."""
+
+    async def main() -> T:
+        voice = Voice(assistant(), ears or Ears(), mouth or Mouth())
+        async with NodeServer(voice).serving("127.0.0.1", 0) as url:
+            return await asyncio.wait_for(test(url), timeout=5)
+
+    return asyncio.run(main())
+
+
+async def node(
+    url: str, name: str = "mac", capabilities: Collection[Capability] = tuple(Capability)
+) -> ClientConnection:
+    connection = await connect(url, subprotocols=[Subprotocol(SUBPROTOCOL)])
+    await connection.send(Hello(node=name, capabilities=frozenset(capabilities)).model_dump_json())
+    return connection
+
+
+async def say(connection: ClientConnection, turn: int, *audio: bytes) -> None:
+    await connection.send(PhraseStart(turn=turn).model_dump_json())
+    for chunk in audio:
+        await connection.send(chunk)
+    await connection.send(PhraseEnd(turn=turn).model_dump_json())
+
+
+async def answer(connection: ClientConnection) -> list[HubMessage | bytes]:
+    """What the hub sends, up to the end of the turn."""
+    got: list[HubMessage | bytes] = []
+    while not isinstance(got[-1:] and got[-1], TurnEnd):
+        frame = await connection.recv()
+        got.append(frame if isinstance(frame, bytes) else from_hub.validate_json(frame))
+    return got
+
+
+async def turn(
+    url: str, *audio: bytes, capabilities: Collection[Capability] = tuple(Capability)
+) -> list[HubMessage | bytes]:
+    async with await node(url, capabilities=capabilities) as connection:
+        await say(connection, 1, *audio)
+        return await answer(connection)
+
+
+async def closed(connection: ClientConnection) -> tuple[int | None, str | None]:
+    await connection.wait_closed()
+    return connection.close_code, connection.close_reason
+
+
+def test_a_phrase_gets_its_answer_aloud(capsys: pytest.CaptureFixture[str]) -> None:
+    ears = Ears()
+    got = run(lambda url: turn(url, b"\x01\x00", b"\x02\x00"), ears)
+    assert got == [Speak(turn=1, sample_rate=24_000), b"ru|ru done", TurnEnd(turn=1)]
+    assert ears.audio == b"\x01\x00\x02\x00"
+    assert capsys.readouterr() == (
+        "mac connected\nmac > tick\nmac < ru done\nmac disconnected\n",
+        "",
+    )
+
+
+def test_turns_follow_one_another() -> None:
+    async def two(url: str) -> list[list[HubMessage | bytes]]:
+        async with await node(url) as connection:
+            await say(connection, 1, SECOND)
+            first = await answer(connection)
+            await say(connection, 2, SECOND)
+            return [first, await answer(connection)]
+
+    first, second = run(two)
+    assert (first[-1], second[-1]) == (TurnEnd(turn=1), TurnEnd(turn=2))
+
+
+def test_nothing_heard_ends_the_turn_without_audio(capsys: pytest.CaptureFixture[str]) -> None:
+    assert run(lambda url: turn(url, SECOND), Ears(Transcript("", None))) == [TurnEnd(turn=1)]
+    assert "mac > (nothing heard)\n" in capsys.readouterr().out
+
+
+def test_a_failed_stage_fails_the_turn(capsys: pytest.CaptureFixture[str]) -> None:
+    got = run(lambda url: turn(url, SECOND), Ears(RuntimeError("invalid key")))
+    assert got == [TurnEnd(turn=1, failed=True)]
+    assert capsys.readouterr().err == "mac: speech to text failed: invalid key\n"
+
+
+def test_a_node_without_audio_out_gets_only_the_end_of_the_turn() -> None:
+    got = run(lambda url: turn(url, SECOND, capabilities={Capability.AUDIO_IN}))
+    assert got == [TurnEnd(turn=1)]
+
+
+def test_large_audio_is_sent_in_frames_the_node_accepts() -> None:
+    got = run(lambda url: turn(url, SECOND), mouth=Mouth(bytes(2 * LARGEST_FRAME + 2)))
+    assert [len(frame) for frame in got[1:-1] if isinstance(frame, bytes)] == [
+        LARGEST_FRAME,
+        LARGEST_FRAME,
+        2,
+    ]
+
+
+def test_speech_to_text_hears_at_most_the_longest_phrase() -> None:
+    ears = Ears()
+    seconds = int(LONGEST_PHRASE) + 2
+    run(lambda url: turn(url, *[SECOND] * seconds), ears)
+    assert len(ears.audio) == len(SECOND) * LONGEST_PHRASE
+
+
+def test_a_lost_node_stops_its_turn() -> None:
+    ears = Ears()
+    ears.hangs = True
+
+    async def leave(url: str) -> None:
+        async with await node(url) as connection:
+            await say(connection, 1, SECOND)
+        await ears.stopped.wait()
+
+    run(leave, ears)
+
+
+@pytest.mark.parametrize(
+    ("frames", "reason"),
+    [
+        (['{"type": "phrase_end", "turn": 1}'], "phrase_end 1 outside its phrase"),
+        ([b"\x01\x00"], "audio outside a phrase"),
+        (
+            ['{"type": "phrase_start", "turn": 1}', '{"type": "phrase_start", "turn": 2}'],
+            "phrase_start 2 before phrase_end",
+        ),
+        (['{"type": "hello", "node": "mac", "capabilities": []}'], "hello twice"),
+        (['{"type": "speak", "turn": 1, "sample_rate": 24000}'], "unknown message type 'speak'"),
+        (['{"type": "phrase_start", "turn": 0}'], "invalid message: turn: input should be"),
+        (["ping"], "invalid message: invalid JSON"),
+    ],
+    ids=[
+        "an end without a start",
+        "stray audio",
+        "two phrases",
+        "two hellos",
+        "a hub's",
+        "turn 0",
+        "not json",
+    ],
+)
+def test_a_protocol_error_closes_the_connection_with_the_reason(
+    capsys: pytest.CaptureFixture[str], frames: list[str | bytes], reason: str
+) -> None:
+    async def break_it(url: str) -> tuple[int | None, str | None]:
+        connection = await node(url)
+        for frame in frames:
+            await connection.send(frame)
+        return await closed(connection)
+
+    code, got = run(break_it)
+    assert code == CloseCode.PROTOCOL_ERROR
+    assert got is not None
+    assert got.startswith(reason)
+    assert capsys.readouterr().err == f"mac: protocol error: {got}\n"
+
+
+def test_a_phrase_needs_audio_in() -> None:
+    async def break_it(url: str) -> tuple[int | None, str | None]:
+        connection = await node(url, capabilities={Capability.AUDIO_OUT})
+        await connection.send(PhraseStart(turn=1).model_dump_json())
+        return await closed(connection)
+
+    assert run(break_it) == (CloseCode.PROTOCOL_ERROR, "phrase_start without audio_in")
+
+
+@pytest.mark.parametrize(
+    ("first", "reason"),
+    [
+        ('{"type": "phrase_start", "turn": 1}', "phrase_start before hello"),
+        (b"\x01\x00", "audio before hello"),
+        (None, "no hello within 0.1 s"),
+    ],
+)
+def test_a_connection_starts_with_hello(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    first: str | bytes | None,
+    reason: str,
+) -> None:
+    monkeypatch.setattr(node_server, "HELLO_WITHIN", 0.1)
+
+    async def skip_hello(url: str) -> tuple[int | None, str | None]:
+        connection = await connect(url, subprotocols=[Subprotocol(SUBPROTOCOL)])
+        if first is not None:
+            await connection.send(first)
+        return await closed(connection)
+
+    assert run(skip_hello) == (CloseCode.PROTOCOL_ERROR, reason)
+    assert capsys.readouterr().err.endswith(f": protocol error: {reason}\n")
+
+
+@pytest.mark.parametrize("subprotocols", [None, [Subprotocol("poltergeist.v0")]])
+def test_a_client_without_the_protocol_is_refused(subprotocols: list[Subprotocol] | None) -> None:
+    async def knock(url: str) -> int:
+        with pytest.raises(InvalidStatus) as refused:
+            await connect(url, subprotocols=subprotocols)
+        return refused.value.response.status_code
+
+    assert run(knock) == 400
+
+
+def test_a_frame_over_the_largest_closes_the_connection() -> None:
+    async def flood(url: str) -> tuple[int | None, str | None]:
+        connection = await node(url)
+        await connection.send(PhraseStart(turn=1).model_dump_json())
+        await connection.send(bytes(LARGEST_FRAME + 2))
+        return await closed(connection)
+
+    code, _ = run(flood)
+    assert code == CloseCode.MESSAGE_TOO_BIG
+
+
+def test_a_node_connecting_again_replaces_its_old_connection(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    async def reconnect(url: str) -> tuple[tuple[int | None, str | None], list[HubMessage | bytes]]:
+        old = await node(url)
+        async with await node(url) as new:
+            replaced = await closed(old)
+            await say(new, 1, SECOND)
+            return replaced, await answer(new)
+
+    replaced, got = run(reconnect)
+    assert replaced == (CloseCode.POLICY_VIOLATION, "another connection took the name mac")
+    assert got[-1] == TurnEnd(turn=1)
+    assert capsys.readouterr().out.count("mac disconnected") == 1
+
+
+def test_the_hub_logs_each_nodes_round_trip(
+    monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    monkeypatch.setattr(node_server, "PING_EVERY", 0.05)
+    caplog.set_level(logging.INFO, logger=node_server.__name__)
+
+    async def idle(url: str) -> None:
+        async with await node(url):
+            await asyncio.sleep(0.2)
+
+    run(idle)
+    assert any(record.getMessage().startswith("mac: round trip ") for record in caplog.records)

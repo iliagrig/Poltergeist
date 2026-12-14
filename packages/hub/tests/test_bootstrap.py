@@ -1,7 +1,9 @@
 import asyncio
+import errno
 import json
 import sys
 from collections.abc import AsyncIterable, AsyncIterator, Callable, Collection, Sequence
+from contextlib import asynccontextmanager
 from pathlib import Path
 from types import ModuleType
 
@@ -223,4 +225,53 @@ def test_voice_without_a_voice_activity_detector_ends_a_phrase_on_enter(
     assert capsys.readouterr().err == (
         "polter: warning: no voice activity detector installed: "
         "install poltergeist-vad-silero; Enter ends a phrase\n"
+    )
+
+
+class NodeServer:
+    """Stands in for the hub's server: notes where it listens, then the user presses Ctrl-C."""
+
+    def __init__(self, refused: OSError | None = None) -> None:
+        self.refused = refused
+        self.where: tuple[str, int] | None = None
+
+    def __call__(self, _: Voice) -> NodeServer:
+        return self
+
+    @asynccontextmanager
+    async def serving(self, host: str, port: int) -> AsyncIterator[str]:
+        if self.refused:
+            raise self.refused
+        self.where = (host, port)
+        asyncio.get_running_loop().call_soon(ctrl_c)
+        yield f"ws://{host}:{port}"
+
+
+def ctrl_c() -> None:
+    raise KeyboardInterrupt
+
+
+def test_the_hub_listens_where_the_file_says(
+    home: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    (home / "poltergeist").mkdir()
+    (home / "poltergeist" / "hub.toml").write_text('[hub]\nlisten = "[::1]:9000"\n', "utf-8")
+    server = NodeServer()
+    monkeypatch.setattr(bootstrap, "NodeServer", server)
+    installed(monkeypatch, letters(), speech(Speech(), vad=False))
+    assert bootstrap.main(["hub"]) == 130
+    assert server.where == ("::1", 9000)
+    assert capsys.readouterr() == ("polter: nodes connect to ws://::1:9000\n", "")
+
+
+@pytest.mark.usefixtures("home")
+def test_the_hub_says_why_it_cant_listen(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    taken = OSError(errno.EADDRINUSE, "Address already in use")
+    monkeypatch.setattr(bootstrap, "NodeServer", NodeServer(refused=taken))
+    installed(monkeypatch, letters(), speech(Speech(), vad=False))
+    assert bootstrap.main(["hub"]) == 1
+    assert capsys.readouterr().err == (
+        "polter: can't listen on 127.0.0.1:8765: Address already in use\n"
     )
