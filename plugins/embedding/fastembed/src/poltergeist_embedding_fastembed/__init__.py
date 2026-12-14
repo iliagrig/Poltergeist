@@ -54,7 +54,9 @@ class FastEmbedder:
     def __init__(self, cache: Path, config: FastEmbedConfig) -> None:
         self.threshold = config.threshold
         self.margin = config.margin
-        self._model = TextEmbedding(MODEL, specific_model_path=str(_download(cache)))
+        # cache_dir too: without it, fastembed makes one in /tmp, which a read-only container lacks.
+        path = str(_download(cache))
+        self._model = TextEmbedding(MODEL, specific_model_path=path, cache_dir=str(cache))
 
     async def embed(self, texts: Sequence[str]) -> list[list[float]]:
         # ONNX Runtime holds the CPU; the event loop keeps serving meanwhile.
