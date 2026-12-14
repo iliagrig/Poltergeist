@@ -84,6 +84,9 @@ def main(argv: Sequence[str] | None = None) -> int:
     commands = parser.add_subparsers(dest="command", required=True)
     commands.add_parser("hub", help="answer the nodes that connect; Ctrl-C to quit")
     commands.add_parser("chat", help="type phrases, read answers; Ctrl-D to quit")
+    commands.add_parser(
+        "prepare", help="fetch what the plugins need to start, such as models, and exit"
+    )
     config = commands.add_parser("config", help="check the config or print its JSON Schema")
     actions = config.add_subparsers(dest="action", required=True)
     actions.add_parser("check", help="find every problem in the config and exit")
@@ -109,7 +112,8 @@ def _main(args: argparse.Namespace) -> int:
             _warn(settings)
             sys.stdout.write("config: ok\n")
             return 0
-        asyncio.run((_hub if args.command == "hub" else _chat)(plugins, settings))
+        run = {"hub": _hub, "chat": _chat, "prepare": _prepare}[args.command]
+        asyncio.run(run(plugins, settings))
     except (ConfigError, StartupError) as error:
         sys.stderr.write(f"polter: {error}\n")
         return 1
@@ -131,6 +135,16 @@ async def _hub(plugins: Sequence[Plugin], config: Config) -> None:
             await asyncio.Event().wait()
     except OSError as error:
         raise StartupError(f"can't listen on {config.hub.listen}: {error.strerror}") from error
+
+
+async def _prepare(plugins: Sequence[Plugin], config: Config) -> None:
+    """Starts what the hub starts, so each plugin fetches its models. A missing key is no error:
+    a container image is built without keys."""
+    for port, start in ((SpeechToText, start_speech_to_text), (TextToSpeech, start_text_to_speech)):
+        if choose_provider(plugins, config, port):
+            start(plugins, config)
+    await build_assistant(plugins, config)
+    sys.stdout.write("polter: ready\n")
 
 
 async def _chat(plugins: Sequence[Plugin], config: Config) -> None:

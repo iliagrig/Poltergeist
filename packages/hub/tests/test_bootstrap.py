@@ -181,6 +181,53 @@ def speech() -> Plugin:
     return plugin
 
 
+class SpeechConfig(BaseModel):
+    api_key: SecretStr = secret("SPEECH_API_KEY")
+
+
+def started_by(started: list[str]) -> list[Plugin]:
+    """An embedder, and speech that needs a key; each notes in `started` when it's created."""
+    embedding, speaking = Plugin("letters"), Plugin("speech", config=SpeechConfig)
+
+    @embedding.provider
+    def embedder() -> Embedder:
+        started.append("embedder")
+        return Letters()
+
+    @speaking.provider
+    def stt(config: SpeechConfig) -> SpeechToText:  # noqa: ARG001 - settings it takes
+        started.append("stt")
+        return Speech()
+
+    @speaking.provider
+    def tts(config: SpeechConfig) -> TextToSpeech:  # noqa: ARG001 - settings it takes
+        started.append("tts")
+        return Speech()
+
+    return [embedding, speaking]
+
+
+@pytest.mark.usefixtures("home")
+@pytest.mark.parametrize(
+    ("key", "started"), [(None, ["embedder"]), ("secret", ["stt", "tts", "embedder"])]
+)
+def test_prepare_starts_what_the_hub_starts_and_needs_no_keys(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    key: str | None,
+    started: list[str],
+) -> None:
+    if key:
+        monkeypatch.setenv("SPEECH_API_KEY", key)
+    else:
+        monkeypatch.delenv("SPEECH_API_KEY", raising=False)
+    got: list[str] = []
+    installed(monkeypatch, *started_by(got))
+    assert bootstrap.main(["prepare"]) == 0
+    assert got == started
+    assert capsys.readouterr() == ("polter: ready\n", "")
+
+
 class Ears:
     def listen(self) -> Callable[[bytes], bool]:
         return any
