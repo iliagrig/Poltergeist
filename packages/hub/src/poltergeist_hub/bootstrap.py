@@ -43,7 +43,7 @@ from poltergeist_sdk import (
 )
 
 PACKS = files("poltergeist_hub") / "language"
-FILE = "config.toml"
+FILE = "hub.toml"
 """The hub's config file, without `--config`."""
 
 
