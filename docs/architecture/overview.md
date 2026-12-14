@@ -74,6 +74,8 @@ Roles are processes, so one config picks the topology.
 | Home server | Server at home | Raspberry Pi in rooms | With local providers |
 | Cloud hub | VPS | Raspberry Pi in rooms | No |
 
+How a role gets onto a machine: [deployment](deployment.md).
+
 ## Across the system
 
 Answers every part shares; a design only adds what is specific to it.

@@ -127,7 +127,7 @@ How a lost link is noticed:
 - Pings also keep an idle link open: routers and proxies drop a silent connection, some after 60 s.
 - A second connection under a node's name replaces the first: a node that changed networks is back before the hub notices its old link is dead.
 - The hub ends any phrase at 15 s, as the node does, and closes a connection that sends no `hello` within 5 s.
-- The hub logs each node's round trip, measured by its pings: a slow link shows in the log.
+- Each turn's line in the hub's log carries the node's round trip, measured by its pings ([timings](voice.md#latency)).
 
 ## Config
 
@@ -159,8 +159,7 @@ listen = "127.0.0.1:8765"  # default; loopback only until node tokens exist
 | One machine | ~0 |
 | Network | One round trip: `phrase_end` up, the first audio down |
 
-- Mac to the VPS: 81–112 ms, from a network that took 84–173 ms to reach 1.1.1.1. To measure again from home.
-- On a VPS, STT and TTS calls leave a data center, not home Wi-Fi: [voice latency](voice.md#latency) to measure there.
+- To a hub on the VPS, through the tunnel: [deployment](deployment.md#latency).
 - PCM takes 256 kbit/s up and 384 down, during a turn only.
 
 ## Decisions
@@ -185,6 +184,7 @@ listen = "127.0.0.1:8765"  # default; loopback only until node tokens exist
 | Node command | `polter node` · `polter-node` | `polter-node`, from `poltergeist-node`: a Pi installs only the node |
 | Where the hub listens | Any address · loopback until node tokens | Loopback until tokens and TLS: anyone reaching the port could talk to Polter. Remote nodes use an SSH tunnel until then |
 | Node name | Configured · the computer's name | The computer's name, lowercased, up to its first dot; `[node] name` overrides it |
+| Round trip in the log | Each ping · each turn's line | Each turn's line: a line per ping is 8,640 a day per node, and the link matters during turns. Pings log at debug |
 
 ## Checklist
 
@@ -204,7 +204,6 @@ listen = "127.0.0.1:8765"  # default; loopback only until node tokens exist
 ## Out of scope
 
 - Node tokens and TLS, so the hub can listen beyond loopback: next, before any public address.
-- The hub on the VPS: tried through an SSH tunnel and measured from home before tokens.
 - Wake word: the next stage.
 - `tools` and `events`: with the smart home.
 - Opus: if the measured link needs it.

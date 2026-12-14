@@ -15,6 +15,7 @@
 | [0011](0011-agpl-platform-apache-contracts.md) | AGPL for the platform, Apache-2.0 for its contracts | Accepted |
 | [0012](0012-intents-by-meaning-agent-fallback.md) | Intents: match by meaning, fall back to the agent | Accepted |
 | [0013](0013-plugins-return-data-hub-picks-words.md) | Plugins return data; the hub picks the words | Accepted |
+| [0014](0014-roles-ship-as-container-images.md) | Roles ship as container images | Proposed |
 
 ## Rules
 
