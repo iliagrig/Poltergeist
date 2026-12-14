@@ -18,7 +18,7 @@ env:
   PUBLISH: ${{ github.repository == 'iliagrig/Poltergeist' && github.ref == 'refs/heads/main' }}
 
 jobs:
-  check:
+  poe-check:
     # Native runners: the VPS and the Pi are arm64, and native wheels differ per architecture.
     strategy:
       matrix:
@@ -86,10 +86,21 @@ jobs:
           path: /tmp/digests/*
           retention-days: 1
 
+  check:
+    # The one status the ruleset on main requires, whatever the matrices hold.
+    # It runs after a failure too: a skipped job would count as passed.
+    if: ${{ !cancelled() }}
+    needs: [poe-check, image]
+    runs-on: ubicloud-standard-2
+    steps:
+      - run: test "$RESULTS" = "success success"
+        env:
+          RESULTS: ${{ join(needs.*.result, ' ') }}
+
   publish:
     # One tag for both architectures, once everything passed.
     if: github.repository == 'iliagrig/Poltergeist' && github.ref == 'refs/heads/main'
-    needs: [check, image]
+    needs: check
     runs-on: ubicloud-standard-2
     permissions:
       contents: read
