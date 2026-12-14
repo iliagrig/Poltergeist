@@ -9,6 +9,7 @@ poltergeist/
 ├── packages/                 # platform
 │   ├── sdk/                  # plugin API: ports, commands, events, test fakes
 │   ├── protocol/             # messages among hub, nodes, plugins + JSON Schema for other languages
+│   ├── runtime/              # loads plugins and config, for hub and node
 │   ├── hub/                  # kernel: dialog, agent, jobs, state
 │   └── node/                 # audio, wake word, local devices
 ├── plugins/                  # everything swappable, one package each
@@ -71,14 +72,17 @@ Arrow = may import.
 ```mermaid
 flowchart TD
     hub --> sdk
+    hub --> runtime
     hub --> protocol
     node --> sdk
+    node --> runtime
     node --> protocol
+    runtime --> sdk
     sdk --> protocol
     plugins["plugins/*"] --> sdk
 ```
 
-- `hub` and `node` never import each other; they talk only through `protocol`.
+- `hub` and `node` never import each other; they talk only through `protocol`. What both need, such as loading plugins and config, lives in `runtime`.
 - Apps load plugins through entry points, never by import.
 - `sdk` and `protocol` are public contracts: strict semver.
 
