@@ -2,7 +2,7 @@
 
 Self-hosted voice assistant platform. Say "Polter" and ask for a timer, the weather, music or the lights.
 
-**Status:** early development. Polter answers typed phrases, and spoken ones through a node; hub and node run on one computer for now.
+**Status:** early development. Polter answers typed phrases, and spoken ones through a node. The hub runs beside the node or in Docker on a server, amd64 or arm64.
 
 ```mermaid
 flowchart LR
@@ -33,6 +33,7 @@ uv run poe evals-stt        # speech evals on FLEURS; needs GLADIA_API_KEY
 - [Architecture overview](docs/architecture/overview.md)
 - [Repository layout](docs/architecture/repository.md)
 - [Architecture decisions](docs/adr/README.md)
+- [Run the hub on a server](docs/guides/cloud-hub.md)
 - [Write a plugin](docs/guides/write-a-plugin.md)
 
 ## License

@@ -25,7 +25,7 @@
 - **Gain:** one command on any Linux with Docker or Podman, running exactly what CI tested.
 - **Gain:** an update is a pull, and a rollback is the previous tag.
 - **Gain:** the role can't touch the host beyond its config, keys and port.
-- **Cost:** the hub's image is about 1 GB, mostly models. Only the first pull takes it all: an update pulls the layers that changed.
+- **Cost:** the hub's image takes 1.1 GB, half of it models, and 0.5 GB to pull. An update pulls only the layers that changed.
 - **Cost:** a third-party Python plugin means building a derived image. Plugins in other processes avoid it.
 - **Cost:** CI builds and tests every image twice, once per architecture.
 

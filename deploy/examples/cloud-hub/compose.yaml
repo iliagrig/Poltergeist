@@ -1,0 +1,17 @@
+# The hub on a server; nodes reach it through an SSH tunnel until node tokens.
+# Setup: docs/guides/cloud-hub.md
+services:
+  hub:
+    image: ghcr.io/iliagrig/poltergeist-hub:main
+    # The hub listens on loopback only; on the host's network that's the server's loopback.
+    network_mode: host
+    env_file: .env
+    volumes:
+      - ./hub.toml:/config/poltergeist/hub.toml:ro
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    mem_limit: 1500m
+    restart: unless-stopped
+    logging:
+      options: { max-size: 10m, max-file: "3" }

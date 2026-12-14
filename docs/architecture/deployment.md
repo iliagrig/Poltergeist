@@ -53,7 +53,7 @@ flowchart LR
     R -->|main only| G
 ```
 
-The smoke test runs the image as compose does, read-only and without capabilities: `polter config check` passes, and a WebSocket handshake with `poltergeist.v1` succeeds.
+[`smoke-test.sh`](../../deploy/docker/smoke-test.sh) runs the image locked down, as compose does: `polter config check` passes, and a node says hello and stays connected.
 
 ## The image
 
@@ -61,44 +61,18 @@ The smoke test runs the image as compose does, read-only and without capabilitie
 
 | Layer | Holds | Changes with |
 |---|---|---|
-| Base | `python:3.14-slim`, pinned by digest | A new digest |
+| Base | `python:3.14-slim-trixie`, pinned by digest | A new digest |
 | Packages | Third-party packages of the hub and the built-in plugins it runs. No node, no Silero, no dev tools | `uv.lock` |
 | Models | Fetched at build by `polter prepare`: the image starts without downloads | A model's pinned revision |
 | Our code | The hub, `runtime`, `sdk`, `protocol`, the plugins | Every commit |
 
-It runs as user 10001 and reads its config from `/config/poltergeist/hub.toml`, mounted from the host. Layers are built with fixed timestamps, so the same files give the same layer.
+It runs as user 10001 and reads its config from `/config/poltergeist/hub.toml`, mounted from the host. A layer whose files didn't change keeps its digest, so an update doesn't pull it: CI keeps the build cache, and model files get fixed times.
 
-About 1 GB: lingua's language models and the embedding model take 0.3 GB each.
+1.1 GB unpacked, 0.5 GB to pull: packages 0.58 GB, half of it lingua's language models; the embedding model 0.3 GB; our code 1 MB.
 
 `polter prepare` starts what `polter hub` starts, so each plugin fetches its models, and exits. Keys aren't needed: a provider without its key stays off.
 
-```yaml
-# deploy/examples/cloud-hub/compose.yaml
-services:
-  hub:
-    image: ghcr.io/iliagrig/poltergeist-hub:main
-    network_mode: host  # loopback is the server's; see above
-    env_file: .env      # GLADIA_API_KEY, ELEVENLABS_API_KEY
-    volumes:
-      - ./hub.toml:/config/poltergeist/hub.toml:ro
-    read_only: true
-    cap_drop: [ALL]
-    security_opt: [no-new-privileges:true]
-    mem_limit: 1500m
-    restart: unless-stopped
-    logging:
-      options: { max-size: 10m, max-file: "3" }
-```
-
-```toml
-# deploy/examples/cloud-hub/hub.toml
-version = 1
-
-[hub]
-timezone = "Europe/Vienna"  # servers run in UTC
-```
-
-Update: `docker compose pull && docker compose up -d`. A guide with every step comes with the code.
+[`deploy/examples/cloud-hub`](../../deploy/examples/cloud-hub/) runs it: `compose.yaml` on the host network, locked down as [decided](#decisions), with `hub.toml` and `.env` beside it. Every step, updates included: [the guide](../guides/cloud-hub.md).
 
 ## On our VPS
 

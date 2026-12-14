@@ -1,0 +1,9 @@
+# The build context holds only what images install: .env and caches stay out.
+*
+!pyproject.toml
+!uv.lock
+!.python-version
+!packages/
+!plugins/
+**/__pycache__
+**/tests
