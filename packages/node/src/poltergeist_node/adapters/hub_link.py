@@ -7,7 +7,7 @@ import asyncio
 import logging
 import sys
 import time
-from collections.abc import AsyncIterable, AsyncIterator
+from collections.abc import AsyncIterable, AsyncIterator, Callable
 from http import HTTPStatus
 from typing import Final, NoReturn
 
@@ -28,6 +28,7 @@ from poltergeist_protocol import (
     Speak,
     TurnEnd,
 )
+from poltergeist_runtime.state import HubKey
 
 log = logging.getLogger(__name__)
 
@@ -65,8 +66,11 @@ type _Reply = HubMessage | bytes | _Lost
 
 
 class HubLink:
-    def __init__(self, url: str, hello: Hello) -> None:
-        self._url = url
+    def __init__(self, find: Callable[[], HubKey | None], hello: Hello) -> None:
+        """`find` says, before each attempt, where the hub is and which token it takes."""
+        self._find = find
+        self._url = ""
+        """The hub's, as last found."""
         self._hello = hello
         self._connection: ClientConnection | None = None
         self._replies: asyncio.Queue[_Reply] | None = None
@@ -86,31 +90,44 @@ class HubLink:
         """Keeps a connection to the hub; ends only by raising `HubRefusedError`."""
         retry = FIRST_RETRY
         while True:
-            try:
-                connection = await connect(
-                    self._url,
-                    subprotocols=[Subprotocol(SUBPROTOCOL)],
-                    compression=None,
-                    ping_interval=PING_EVERY,
-                    ping_timeout=PING_EVERY,
-                    close_timeout=CLOSE_WITHIN,
-                    max_size=LARGEST_FRAME,
-                )
-            except InvalidStatus as error:
-                if error.response.status_code == HTTPStatus.BAD_REQUEST:
-                    raise HubRefusedError(
-                        f"the hub at {self._url} doesn't speak {SUBPROTOCOL}:"
-                        " update the hub and its nodes together"
-                    ) from None
-                self._unreachable(f"HTTP {error.response.status_code}")
-            except (OSError, TimeoutError, InvalidHandshake) as error:
-                self._unreachable(_why(error))
-            else:
+            if (key := self._find()) is None:
+                self._unreachable("no hub runs on this machine")
+            elif (connection := await self._connect(key)) is not None:
                 await self._use(connection)
                 retry = FIRST_RETRY
             self.tried.set()
             await asyncio.sleep(retry)
             retry = min(retry * 2, LAST_RETRY)
+
+    async def _connect(self, key: HubKey) -> ClientConnection | None:
+        """None if the hub can't be reached now."""
+        self._url = key.url
+        try:
+            return await connect(
+                key.url,
+                additional_headers={"Authorization": f"Bearer {key.token}"},
+                subprotocols=[Subprotocol(SUBPROTOCOL)],
+                compression=None,
+                ping_interval=PING_EVERY,
+                ping_timeout=PING_EVERY,
+                close_timeout=CLOSE_WITHIN,
+                max_size=LARGEST_FRAME,
+            )
+        except InvalidStatus as error:
+            status = error.response.status_code
+            if status == HTTPStatus.BAD_REQUEST:
+                raise HubRefusedError(
+                    f"the hub at {key.url} doesn't speak {SUBPROTOCOL}:"
+                    " update the hub and its nodes together"
+                ) from None
+            if status == HTTPStatus.UNAUTHORIZED:
+                # A hub that restarts writes its new token a moment after it listens.
+                self._unreachable(f"refused the token: {_body(error)}", key.url)
+            else:
+                self._unreachable(f"HTTP {status}", key.url)
+        except (OSError, TimeoutError, InvalidHandshake) as error:
+            self._unreachable(_why(error), key.url)
+        return None
 
     async def turn(self, phrase: AsyncIterable[bytes], speaker: Speaker) -> Outcome:
         connection = self._connection
@@ -170,9 +187,10 @@ class HubLink:
             raise _BrokenProtocolError(f"{_named(reply)} outside a turn")
         self._replies.put_nowait(reply)
 
-    def _unreachable(self, why: str) -> None:
+    def _unreachable(self, why: str, url: str | None = None) -> None:
         if not self._unreachable_said:
-            _error(f"polter-node: hub unreachable at {self._url}: {why}; retrying")
+            at = f" at {url}" if url else ""
+            _error(f"polter-node: hub unreachable{at}: {why}; retrying")
             self._unreachable_said = True
 
     def _abandon(self, connection: ClientConnection, code: CloseCode, reason: str) -> None:
@@ -336,6 +354,11 @@ def _why(error: Exception) -> str:
         return "connection refused"  # asyncio words it "connect call failed"
     message = (error.strerror if isinstance(error, OSError) else None) or str(error)
     return message[:1].lower() + message[1:]
+
+
+def _body(error: InvalidStatus) -> str:
+    """The reason the hub gave, as plain text."""
+    return (error.response.body or b"").decode(errors="replace").strip() or "no reason given"
 
 
 def _closed(connection: ClientConnection) -> str:

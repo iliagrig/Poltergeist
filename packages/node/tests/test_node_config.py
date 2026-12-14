@@ -8,22 +8,14 @@ from poltergeist_node.application.config import load
 from poltergeist_runtime.config import ConfigError
 
 
-def test_a_file_names_the_node_its_hub_and_pause() -> None:
-    data = {"node": {"name": "kitchen", "hub": "ws://10.0.0.2:8765"}, "voice": {"pause": 0.8}}
-    loaded = load([], data, {})
-    assert (loaded.node.name, loaded.node.hub, loaded.voice.pause) == (
-        "kitchen",
-        "ws://10.0.0.2:8765",
-        0.8,
-    )
+def test_a_file_names_the_node_and_its_pause() -> None:
+    loaded = load([], {"node": {"name": "kitchen"}, "voice": {"pause": 0.8}}, {})
+    assert (loaded.node.name, loaded.voice.pause) == ("kitchen", 0.8)
 
 
-def test_without_a_file_the_node_is_this_computer_on_this_computers_hub(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
+def test_without_a_file_the_node_is_this_computer(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(socket, "gethostname", lambda: "Ilias-MacBook-Pro.local")
-    loaded = load([], {}, {})
-    assert (loaded.node.name, loaded.node.hub) == ("ilias-macbook-pro", "ws://127.0.0.1:8765")
+    assert load([], {}, {}).node.name == "ilias-macbook-pro"
 
 
 @pytest.mark.parametrize(
@@ -41,7 +33,7 @@ def test_any_computers_name_makes_a_node_name(
     ("data", "problem"),
     [
         ({"node": {"name": "Kitchen"}}, "node.name: string should match pattern"),
-        ({"node": {"hub": "127.0.0.1:8765"}}, "node.hub: string should match pattern"),
+        ({"node": {"hub": "ws://127.0.0.1:8765"}}, "node.hub: unknown setting"),
         ({"voice": {"pause": 500}}, "voice.pause: input should be less than or equal to 5"),
         ({"hub": {"listen": "127.0.0.1:8765"}}, "hub: unknown setting"),
         ({"version": 2}, "version: this node reads version 1, not 2"),

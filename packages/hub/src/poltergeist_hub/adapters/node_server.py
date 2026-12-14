@@ -9,14 +9,18 @@ import sys
 import time
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager, suppress
+from http import HTTPStatus
 from typing import Final
 
 from pydantic import TypeAdapter, ValidationError
 from websockets.asyncio.server import ServerConnection, serve
+from websockets.datastructures import Headers
 from websockets.exceptions import ConnectionClosed
 from websockets.frames import CloseCode
+from websockets.http11 import Request, Response
 from websockets.typing import Subprotocol
 
+from poltergeist_hub.application.access import Access
 from poltergeist_hub.application.assistant import Answer
 from poltergeist_hub.application.voice import Voice, VoiceError
 from poltergeist_protocol import (
@@ -52,8 +56,9 @@ class ProtocolError(Exception):
 
 
 class NodeServer:
-    def __init__(self, voice: Voice) -> None:
+    def __init__(self, voice: Voice, access: Access) -> None:
         self._voice = voice
+        self._access = access
         self._nodes: dict[str, ServerConnection] = {}
         self._closing: set[asyncio.Task[None]] = set()
 
@@ -64,6 +69,7 @@ class NodeServer:
             self._connected,
             host,
             port,
+            process_request=self._admit,
             subprotocols=[Subprotocol(SUBPROTOCOL)],
             compression=None,
             ping_interval=PING_EVERY,
@@ -73,6 +79,17 @@ class NodeServer:
         ) as server:
             host, port = server.sockets[0].getsockname()[:2]
             yield f"ws://[{host}]:{port}" if ":" in host else f"ws://{host}:{port}"
+
+    def _admit(self, connection: ServerConnection, request: Request) -> Response | None:
+        """Turns a node away before the WebSocket opens unless its token admits it."""
+        token = _token(request.headers)
+        if self._access.admit(token):
+            return None
+        why = "no token" if token is None else "unknown token"
+        # Scanners find every new hostname: only a node's own attempt is worth a line.
+        level = logging.INFO if _offers_ours(request.headers) else logging.DEBUG
+        log.log(level, "polter: refused %s: %s", _client(connection, request.headers), why)
+        return connection.respond(HTTPStatus.UNAUTHORIZED, f"{why}\n")
 
     async def _connected(self, connection: ServerConnection) -> None:
         try:
@@ -265,6 +282,24 @@ class _Session:
 async def _close(connection: ServerConnection, code: CloseCode, reason: str) -> None:
     shortened = reason.encode()[:LONGEST_REASON].decode(errors="ignore")
     await connection.close(code, shortened)
+
+
+def _token(headers: Headers) -> str | None:
+    scheme, _, token = headers.get("Authorization", "").partition(" ")
+    if scheme.lower() != "bearer":
+        return None
+    return token.strip() or None
+
+
+def _offers_ours(headers: Headers) -> bool:
+    offered = ",".join(headers.get_all("Sec-WebSocket-Protocol"))
+    return SUBPROTOCOL in (part.strip() for part in offered.split(","))
+
+
+def _client(connection: ServerConnection, headers: Headers) -> str:
+    """Who connected: behind a proxy, the address it forwards for."""
+    forwarded = headers.get("X-Forwarded-For", "").rpartition(",")[2].strip()
+    return forwarded or _peer(connection)
 
 
 def _peer(connection: ServerConnection) -> str:

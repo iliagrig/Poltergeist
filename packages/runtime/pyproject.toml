@@ -1,7 +1,7 @@
 [project]
 name = "poltergeist-runtime"
 version = "0.1.0"
-description = "What hub and node share: plugins, the config, logging"
+description = "What hub and node share: plugins, the config, logging, state"
 authors = [{ name = "Ilia Grigorev" }]
 license = "AGPL-3.0-only"
 requires-python = ">=3.14"

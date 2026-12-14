@@ -15,6 +15,7 @@ from poltergeist_node.adapters.hub_link import HubRefusedError
 from poltergeist_node.application.listening import Listener
 from poltergeist_node.application.talk import Outcome, Speaker
 from poltergeist_protocol import Capability, Hello
+from poltergeist_runtime.state import HubKey, write_key
 from poltergeist_sdk import Plugin, SpeechToText, Transcript, VoiceActivityDetector
 
 
@@ -57,12 +58,12 @@ class Link:
 
     def __init__(self, refused: str | None = None) -> None:
         self.refused = refused
-        self.url = ""
+        self.find: Callable[[], HubKey | None] = lambda: None
         self.hello: Hello | None = None
         self.tried = asyncio.Event()
 
-    def __call__(self, url: str, hello: Hello) -> Link:
-        self.url, self.hello = url, hello
+    def __call__(self, find: Callable[[], HubKey | None], hello: Hello) -> Link:
+        self.find, self.hello = find, hello
         return self
 
     online = True
@@ -122,18 +123,20 @@ def test_verbose_logs_debug_too(
     assert ("talking\n" in capsys.readouterr().err) is shown
 
 
-def test_the_node_says_hello_to_the_hub_in_its_file(
-    home: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+def test_the_node_says_hello_as_its_file_names_it_to_the_hub_on_its_machine(
+    home: Path, state: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
     (home / "poltergeist").mkdir()
     (home / "poltergeist" / "node.toml").write_text(
-        '[node]\nname = "kitchen"\nhub = "ws://10.0.0.2:8765"\n[voice]\npause = 0.8\n'
-        "[plugins.silero]\nthreshold = 0.7\n",
+        '[node]\nname = "kitchen"\n[voice]\npause = 0.8\n[plugins.silero]\nthreshold = 0.7\n',
         "utf-8",
     )
     code, link, [listener] = started(monkeypatch, silero(), gladia())
     assert code == 0
-    assert link.url == "ws://10.0.0.2:8765"
+    assert link.find() is None, "no hub runs on this machine yet"
+    local = HubKey(url="ws://127.0.0.1:8765", token="local")
+    write_key(state / "local-hub.json", local)
+    assert link.find() == local
     assert link.hello == Hello(node="kitchen", capabilities=frozenset(Capability))
     assert listener.ends_on_pause
     assert capsys.readouterr().err == ""

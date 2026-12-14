@@ -29,9 +29,12 @@ def test_the_hubs_settings_left_out_take_their_defaults() -> None:
         ("localhost:9000", ("localhost", 9000)),
         ("127.0.0.2:8765", ("127.0.0.2", 8765)),
         ("[::1]:8765", ("::1", 8765)),
+        ("0.0.0.0:8765", ("0.0.0.0", 8765)),
+        ("[::]:8765", ("::", 8765)),
+        ("pi.local:8765", ("pi.local", 8765)),
     ],
 )
-def test_the_hub_listens_on_a_loopback_address(listen: str, where: tuple[str, int]) -> None:
+def test_the_hub_listens_on_any_address(listen: str, where: tuple[str, int]) -> None:
     config = load([], {"hub": {"listen": listen}}, {}, languages=LANGUAGES)
     assert address(config.hub.listen) == where
 
@@ -44,9 +47,6 @@ def test_the_hub_listens_on_a_loopback_address(listen: str, where: tuple[str, in
         ({"hub": {"timezone": "Mars/Base"}}, "hub.timezone: unknown time zone 'Mars/Base'"),
         ({"hub": {"language": "xx"}}, "hub.language: no language pack for 'xx'; there are en, ru"),
         ({"hub": "ru"}, "hub: input should be a valid dictionary"),
-        ({"hub": {"listen": "0.0.0.0:8765"}}, "hub.listen: 0.0.0.0 isn't loopback: until node"),
-        ({"hub": {"listen": "[::]:8765"}}, "hub.listen: :: isn't loopback"),
-        ({"hub": {"listen": "pi.local:8765"}}, "hub.listen: pi.local isn't loopback"),
         ({"hub": {"listen": "8765"}}, "hub.listen: '8765' isn't host:port"),
         ({"hub": {"listen": "127.0.0.1:0"}}, "hub.listen: no port 0"),
         ({"voice": {"pause": 0.8}}, "voice: unknown setting"),

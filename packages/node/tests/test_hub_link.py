@@ -3,12 +3,14 @@ import logging
 import re
 from collections.abc import AsyncIterable, AsyncIterator, Awaitable, Callable
 from contextlib import asynccontextmanager, suppress
+from http import HTTPStatus
 
 import pytest
 from pydantic import TypeAdapter
 from websockets.asyncio.server import ServerConnection, serve
 from websockets.exceptions import ConnectionClosed
 from websockets.frames import CloseCode
+from websockets.http11 import Request, Response
 from websockets.typing import Subprotocol
 
 from poltergeist_node.adapters import hub_link
@@ -24,8 +26,10 @@ from poltergeist_protocol import (
     Speak,
     TurnEnd,
 )
+from poltergeist_runtime.state import HubKey
 
 AUDIO = b"\x01\x00" * 1600
+TOKEN = "the node's token"
 from_node = TypeAdapter[NodeMessage](NodeMessage)
 
 type Script = Callable[[ServerConnection, NodeMessage], Awaitable[None]]
@@ -40,11 +44,13 @@ async def answers(connection: ServerConnection, message: NodeMessage) -> None:
 
 
 class Hub:
-    """Follows `script` for each message a node sends; notes what it got."""
+    """Takes nodes that show `token`, then follows `script` for each message a node sends;
+    notes what it got."""
 
     def __init__(self, script: Script = answers, subprotocol: str = SUBPROTOCOL) -> None:
         self.script = script
         self.subprotocol = subprotocol
+        self.token = TOKEN
         self.hellos: list[Hello] = []
         self.got: list[NodeMessage | bytes] = []
         self.connections: list[ServerConnection] = []
@@ -59,10 +65,19 @@ class Hub:
                 if not isinstance(message, bytes):
                     await self.script(connection, message)
 
+    def admit(self, connection: ServerConnection, request: Request) -> Response | None:
+        if request.headers.get("Authorization") == f"Bearer {self.token}":
+            return None
+        return connection.respond(HTTPStatus.UNAUTHORIZED, "unknown token\n")
+
     @asynccontextmanager
-    async def serving(self) -> AsyncIterator[int]:
+    async def serving(self, port: int = 0) -> AsyncIterator[int]:
         async with serve(
-            self.handle, "127.0.0.1", 0, subprotocols=[Subprotocol(self.subprotocol)]
+            self.handle,
+            "127.0.0.1",
+            port,
+            process_request=self.admit,
+            subprotocols=[Subprotocol(self.subprotocol)],
         ) as server:
             yield server.sockets[0].getsockname()[1]
 
@@ -143,7 +158,7 @@ def quick(monkeypatch: pytest.MonkeyPatch) -> None:
 @asynccontextmanager
 async def linked(port: int) -> AsyncIterator[HubLink]:
     """A node linked to the hub at `port`, once it's online."""
-    link = HubLink(f"ws://127.0.0.1:{port}", Hello(node="mac", capabilities=frozenset(Capability)))
+    link = HubLink(at(port), Hello(node="mac", capabilities=frozenset(Capability)))
     running = asyncio.create_task(link.run())
     try:
         await until(lambda: link.online)
@@ -151,6 +166,11 @@ async def linked(port: int) -> AsyncIterator[HubLink]:
     finally:
         running.cancel()
         await asyncio.wait([running])
+
+
+def at(port: int) -> Callable[[], HubKey]:
+    """Finds the hub at `port`, with the token it takes."""
+    return lambda: HubKey(url=f"ws://127.0.0.1:{port}", token=TOKEN)
 
 
 async def until(condition: Callable[[], bool]) -> None:
@@ -223,7 +243,7 @@ def test_a_turn_ends_when_the_hub_ends_it(
 
 
 def test_without_a_hub_a_turn_fails_at_once() -> None:
-    link = HubLink("ws://127.0.0.1:9", Hello(node="mac", capabilities=frozenset(Capability)))
+    link = HubLink(at(9), Hello(node="mac", capabilities=frozenset(Capability)))
     with pytest.raises(HubUnreachableError, match=r"^not connected$"):
         run(lambda: link.turn(phrase(AUDIO), Speaker()))
 
@@ -234,11 +254,11 @@ def test_the_node_retries_until_the_hub_is_up(capsys: pytest.CaptureFixture[str]
     async def wait_for_hub() -> None:
         async with hub.serving() as port:
             pass  # the port is free again, and nothing listens on it
-        link = HubLink(f"ws://127.0.0.1:{port}", Hello(node="mac", capabilities=frozenset()))
+        link = HubLink(at(port), Hello(node="mac", capabilities=frozenset()))
         running = asyncio.create_task(link.run())
         await asyncio.sleep(0.2)
         assert not link.online
-        async with serve(hub.handle, "127.0.0.1", port, subprotocols=[Subprotocol(SUBPROTOCOL)]):
+        async with hub.serving(port):
             await until(lambda: link.online)
         running.cancel()
 
@@ -250,12 +270,60 @@ def test_the_node_retries_until_the_hub_is_up(capsys: pytest.CaptureFixture[str]
     assert "polter-node: connected to" in out
 
 
+def test_without_a_hub_on_this_machine_the_node_waits_for_one(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    hub = Hub()
+    found: list[HubKey] = []
+
+    async def wait_for_hub() -> None:
+        hello = Hello(node="mac", capabilities=frozenset())
+        link = HubLink(lambda: found[0] if found else None, hello)
+        running = asyncio.create_task(link.run())
+        await asyncio.sleep(0.1)
+        async with hub.serving() as port:
+            found.append(at(port)())
+            await until(lambda: link.online)
+            running.cancel()
+            await asyncio.wait([running])
+
+    run(wait_for_hub)
+    out, err = capsys.readouterr()
+    assert err == "polter-node: hub unreachable: no hub runs on this machine; retrying\n"
+    assert "polter-node: connected to" in out
+
+
+def test_a_refused_token_is_retried_as_a_restarted_hub_writes_its_new_one(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    hub = Hub()
+    hub.token = "the new one"
+
+    async def wait_for_token() -> None:
+        async with hub.serving() as port:
+            link = HubLink(at(port), Hello(node="mac", capabilities=frozenset()))
+            running = asyncio.create_task(link.run())
+            await asyncio.sleep(0.1)
+            assert not link.online
+            hub.token = TOKEN
+            await until(lambda: link.online)
+            running.cancel()
+
+    run(wait_for_token)
+    [unreachable] = capsys.readouterr().err.splitlines()
+    assert re.fullmatch(
+        r"polter-node: hub unreachable at ws://127\.0\.0\.1:\d+: "
+        r"refused the token: unknown token; retrying",
+        unreachable,
+    )
+
+
 def test_a_hub_of_another_protocol_version_stops_the_node() -> None:
     hub = Hub(subprotocol="poltergeist.v2")
 
     async def connect() -> None:
         async with hub.serving() as port:
-            link = HubLink(f"ws://127.0.0.1:{port}", Hello(node="mac", capabilities=frozenset()))
+            link = HubLink(at(port), Hello(node="mac", capabilities=frozenset()))
             await link.run()
 
     with pytest.raises(HubRefusedError, match=r"doesn't speak poltergeist.v1"):
@@ -267,7 +335,7 @@ def test_another_node_by_the_same_name_stops_this_one() -> None:
 
     async def taken() -> None:
         async with hub.serving() as port:
-            link = HubLink(f"ws://127.0.0.1:{port}", Hello(node="mac", capabilities=frozenset()))
+            link = HubLink(at(port), Hello(node="mac", capabilities=frozenset()))
             running = asyncio.create_task(link.run())
             await until(lambda: link.online)
             reason = "another connection took the name mac"

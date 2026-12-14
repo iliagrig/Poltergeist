@@ -10,6 +10,7 @@ from pathlib import Path
 import pytest
 
 from poltergeist_hub.adapters.node_server import NodeServer
+from poltergeist_hub.application.access import Access
 from poltergeist_hub.application.voice import Voice
 from poltergeist_hub.bootstrap import build_assistant, read_config
 from poltergeist_node.adapters.console import talk
@@ -17,6 +18,7 @@ from poltergeist_node.adapters.hub_link import HubLink
 from poltergeist_node.application.listening import Listener
 from poltergeist_protocol import Capability, Hello
 from poltergeist_runtime.plugins import ENTRY_POINT_GROUP, load_plugins
+from poltergeist_runtime.state import HubKey
 from poltergeist_sdk import Transcript
 
 SAID = b"\x01\x00" * 1600
@@ -75,8 +77,11 @@ def test_a_phrase_said_to_the_node_is_answered_aloud(
 
     async def hub_and_node() -> None:
         assistant = await build_assistant(plugins, read_config(plugins, None))
-        async with NodeServer(Voice(assistant, ears, Mouth())).serving("127.0.0.1", 0) as url:
-            link = HubLink(url, Hello(node="kitchen", capabilities=frozenset(Capability)))
+        access = Access()
+        voice = Voice(assistant, ears, Mouth())
+        async with NodeServer(voice, access).serving("127.0.0.1", 0) as url:
+            local = HubKey(url=url, token=access.local_token)
+            link = HubLink(lambda: local, Hello(node="kitchen", capabilities=frozenset(Capability)))
             linking = asyncio.create_task(link.run())
             await link.tried.wait()
             await talk(link, Listener(None, pause=0.5), speaker, Recording)

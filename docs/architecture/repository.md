@@ -9,7 +9,7 @@ poltergeist/
 ├── packages/                 # platform
 │   ├── sdk/                  # plugin API: ports, commands, events, test fakes
 │   ├── protocol/             # messages among hub, nodes, plugins + JSON Schema for other languages
-│   ├── runtime/              # plugins, config and logging, for hub and node
+│   ├── runtime/              # plugins, config, logging and state, for hub and node
 │   ├── hub/                  # kernel: dialog, agent, jobs, state
 │   └── node/                 # audio, wake word, local devices
 ├── plugins/                  # everything swappable, one package each

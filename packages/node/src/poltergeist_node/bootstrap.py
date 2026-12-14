@@ -17,6 +17,7 @@ from poltergeist_runtime.config import ConfigError
 from poltergeist_runtime.files import default_path, read_env, read_file, shown
 from poltergeist_runtime.logs import to_stderr
 from poltergeist_runtime.plugins import ENTRY_POINT_GROUP, StartupError, load_plugins
+from poltergeist_runtime.state import LOCAL_HUB, StateError, directory, read_key
 from poltergeist_sdk import Plugin
 
 FILE = "node.toml"
@@ -55,7 +56,7 @@ def _main(args: argparse.Namespace) -> int:
         plugins = [plugin for plugin in installed if plugin.providers.keys() & PORTS]
         elsewhere = {plugin.name for plugin in installed} - {plugin.name for plugin in plugins}
         asyncio.run(_run(plugins, read_config(plugins, args.config, elsewhere=elsewhere)))
-    except (ConfigError, StartupError, HubRefusedError) as error:
+    except (ConfigError, StartupError, StateError, HubRefusedError) as error:
         sys.stderr.write(f"polter-node: {error}\n")
         return 1
     except KeyboardInterrupt:
@@ -72,7 +73,7 @@ async def _run(plugins: Sequence[Plugin], config: Config) -> None:
 
     _warn(config, *without)
     hello = Hello(node=config.node.name, capabilities=frozenset(Capability))
-    link = HubLink(config.node.hub, hello)
+    link = HubLink(lambda: read_key(directory() / LOCAL_HUB), hello)
     listener = Listener(vad, pause=config.voice.pause)
     linking = asyncio.create_task(link.run())
     tried = asyncio.create_task(link.tried.wait())
