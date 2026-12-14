@@ -13,7 +13,7 @@ from urllib.parse import urlsplit
 
 from poltergeist_hub.adapters.cli import chat
 from poltergeist_hub.adapters.fluent_packs import FluentPacks
-from poltergeist_hub.adapters.node_server import NodeServer
+from poltergeist_hub.adapters.node_server import RECHECK_EVERY, NodeServer
 from poltergeist_hub.adapters.plugins import (
     PORTS,
     choose_embedder,
@@ -93,6 +93,11 @@ def main(argv: Sequence[str] | None = None) -> int:
         "prepare", help="fetch what the plugins need to start, such as models, and exit"
     )
     commands.add_parser("invite", help="print how a node joins: once, within 10 minutes")
+    nodes = commands.add_parser("nodes", help="list the joined nodes, or remove one")
+    removing = nodes.add_subparsers(dest="action", metavar="action").add_parser(
+        "remove", help="revoke the node's token: the hub drops it within 10 s"
+    )
+    removing.add_argument("name")
     config = commands.add_parser("config", help="check the config or print its JSON Schema")
     actions = config.add_subparsers(dest="action", required=True)
     actions.add_parser("check", help="find every problem in the config and exit")
@@ -124,6 +129,8 @@ def _command(args: argparse.Namespace, plugins: Sequence[Plugin], config: Config
         _check(plugins, config)
     elif args.command == "invite":
         _invite(config)
+    elif args.command == "nodes":
+        return _remove(args.name) if args.action == "remove" else _list(config)
     else:
         run = {"hub": _hub, "chat": _chat, "prepare": _prepare}[args.command]
         asyncio.run(run(plugins, config))
@@ -188,6 +195,25 @@ def _invite(config: Config) -> None:
         f"On the node, within {minutes} minutes:\n"
         f"  polter-node join {config.hub.reachable_at} {code}\n"
     )
+
+
+def _list(config: Config) -> int:
+    joined = Access(StateFiles(directory())).joined()
+    if not joined:
+        sys.stdout.write("No node joined yet; polter invite adds one.\n")
+    width = max(map(len, joined), default=0)
+    for name, node in joined.items():
+        when = node.joined.astimezone(config.hub.zone)
+        sys.stdout.write(f"{name:<{width}}  joined {when:%Y-%m-%d %H:%M}\n")
+    return 0
+
+
+def _remove(name: str) -> int:
+    if not Access(StateFiles(directory())).remove(name):
+        sys.stderr.write(f"polter: no node joined as {name}\n")
+        return 1
+    sys.stdout.write(f"Removed {name}: the hub drops it within {RECHECK_EVERY:g} s.\n")
+    return 0
 
 
 async def _prepare(plugins: Sequence[Plugin], config: Config) -> None:

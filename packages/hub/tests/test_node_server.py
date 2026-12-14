@@ -522,3 +522,30 @@ def test_joining_again_under_a_name_revokes_its_old_token() -> None:
         return await refused(hub, old)
 
     assert run(rejoined) == (401, b"unknown token\n")
+
+
+@pytest.mark.parametrize("revoke", ["removed", "joined again"])
+def test_a_node_whose_token_is_revoked_is_dropped(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], revoke: str
+) -> None:
+    monkeypatch.setattr(node_server, "RECHECK_EVERY", 0.05)
+
+    async def revoked(hub: Hub) -> tuple[int | None, str | None]:
+        token = await join(hub, hub.access.invite())
+        connection = await hello(hub, token)
+        local = await hello(hub, hub.token, "mac")
+        if revoke == "removed":
+            assert hub.access.remove("kitchen")
+        else:
+            await join(hub, hub.access.invite())
+        dropped = await closed(connection)
+        await say(local, 1, SECOND)
+        assert (await answer(local))[-1] == TurnEnd(turn=1), "the local node stays"
+        return dropped
+
+    assert run(revoked) == (
+        CloseCode.POLICY_VIOLATION,
+        "the hub revoked this node's token; to join again, run polter invite",
+    )
+    out = capsys.readouterr().out
+    assert "kitchen's token was revoked\nkitchen disconnected\n" in out

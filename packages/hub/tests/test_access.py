@@ -154,3 +154,23 @@ def test_a_new_invite_forgets_the_expired_ones(clock: Clock) -> None:
     clock.now += INVITE_FOR
     access.invite()
     assert list(store.records.invites.values()) == [clock.now + INVITE_FOR]
+
+
+def test_the_joined_nodes_are_listed_by_name(access: Access, clock: Clock) -> None:
+    joined(access, "kitchen")
+    clock.now += timedelta(days=1)
+    joined(access, "hall")
+    assert {name: node.joined for name, node in access.joined().items()} == {
+        "hall": START + timedelta(days=1),
+        "kitchen": START,
+    }
+    assert list(access.joined()) == ["hall", "kitchen"]
+
+
+def test_removing_a_node_revokes_its_token(access: Access) -> None:
+    kitchen, hall = joined(access, "kitchen"), joined(access, "hall")
+    assert access.remove("kitchen")
+    assert access.admit(kitchen) is None
+    assert access.admit(hall) == AsNode("hall")
+    assert not access.remove("kitchen")
+    assert list(access.joined()) == ["hall"]

@@ -39,12 +39,15 @@ from poltergeist_protocol import (
     TurnEnd,
     Welcome,
 )
+from poltergeist_runtime.state import StateError
 
 log = logging.getLogger(__name__)
 
 PING_EVERY: Final = 10.0
 """Seconds; a pong takes as long at most, so a silent drop is noticed within twice that."""
 HELLO_WITHIN: Final = 5.0
+RECHECK_EVERY: Final = 10.0
+"""Seconds between checks of the connected nodes' tokens: a removed node is dropped within it."""
 CLOSE_WITHIN: Final = 2.0
 """Seconds for a closing handshake: a dead link never completes one."""
 LONGEST_REASON: Final = 123
@@ -64,6 +67,8 @@ class NodeServer:
         self._nodes: dict[str, ServerConnection] = {}
         self._admitted: WeakKeyDictionary[ServerConnection, Admission] = WeakKeyDictionary()
         """From the handshake until `hello` names the node."""
+        self._joined: dict[ServerConnection, tuple[str, str | None]] = {}
+        """The name and token of each node connected with the token it got by joining."""
         self._closing: set[asyncio.Task[None]] = set()
 
     @asynccontextmanager
@@ -82,7 +87,11 @@ class NodeServer:
             max_size=LARGEST_FRAME,
         ) as server:
             host, port = server.sockets[0].getsockname()[:2]
-            yield f"ws://[{host}]:{port}" if ":" in host else f"ws://{host}:{port}"
+            rechecking = asyncio.create_task(self._drop_revoked())
+            try:
+                yield f"ws://[{host}]:{port}" if ":" in host else f"ws://{host}:{port}"
+            finally:
+                rechecking.cancel()
 
     def _admit(self, connection: ServerConnection, request: Request) -> Response | None:
         """Turns a node away before the WebSocket opens unless its token admits it."""
@@ -114,6 +123,9 @@ class NodeServer:
                 await _refuse(connection, headers, why)
             case None:
                 await _refuse(connection, headers, "unknown token")
+            case AsNode(name):
+                self._joined[connection] = (name, _token(headers))
+                await self._serve(connection, hello)
             case _:
                 await self._serve(connection, hello)
 
@@ -133,19 +145,42 @@ class NodeServer:
     async def _serve(self, connection: ServerConnection, hello: Hello) -> None:
         name = hello.node
         if replaced := self._nodes.get(name):
-            # In the background: a dead link would hold up the node that replaced it.
             reason = f"another node connected as {name}; give one of them another name"
-            closing = asyncio.create_task(_close(replaced, CloseCode.POLICY_VIOLATION, reason))
-            self._closing.add(closing)
-            closing.add_done_callback(self._closing.discard)
+            self._close_soon(replaced, reason)
         self._nodes[name] = connection
         _say(f"{name} connected")
         try:
             await _Session(self._voice, hello, connection).run()
         finally:
+            self._joined.pop(connection, None)
             if self._nodes.get(name) is connection:
                 del self._nodes[name]
                 _say(f"{name} disconnected")
+
+    async def _drop_revoked(self) -> None:
+        """Closes the connections of nodes removed, or joined again elsewhere, since."""
+        while True:
+            await asyncio.sleep(RECHECK_EVERY)
+            try:
+                revoked = [
+                    (connection, name)
+                    for connection, (name, token) in self._joined.items()
+                    if self._access.admit(token) != AsNode(name)
+                ]
+            except StateError as error:
+                _error(f"polter: can't check the nodes' tokens: {error}")
+                continue
+            for connection, name in revoked:
+                del self._joined[connection]
+                _say(f"{name}'s token was revoked")
+                reason = "the hub revoked this node's token; to join again, run polter invite"
+                self._close_soon(connection, reason)
+
+    def _close_soon(self, connection: ServerConnection, reason: str) -> None:
+        """In the background: a dead link would hold up the caller."""
+        closing = asyncio.create_task(_close(connection, CloseCode.POLICY_VIOLATION, reason))
+        self._closing.add(closing)
+        closing.add_done_callback(self._closing.discard)
 
 
 async def _hello(connection: ServerConnection) -> Hello:

@@ -5,6 +5,7 @@ import logging
 import re
 from collections.abc import AsyncIterable, AsyncIterator, Callable, Collection, Sequence
 from contextlib import asynccontextmanager
+from datetime import UTC, datetime
 from pathlib import Path
 
 import pytest
@@ -366,3 +367,41 @@ def test_an_invite_says_why_it_cant_keep_the_code(
     installed(monkeypatch, letters())
     assert bootstrap.main(["invite"]) == 1
     assert capsys.readouterr().err == f"polter: {state}: File exists\n"
+
+
+def test_nodes_lists_the_joined_ones_in_the_homes_time(
+    home: Path, state: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    (home / "poltergeist").mkdir()
+    (home / "poltergeist" / "hub.toml").write_text('[hub]\ntimezone = "Asia/Tokyo"\n', "utf-8")
+    installed(monkeypatch, letters())
+    assert bootstrap.main(["nodes"]) == 0
+    assert capsys.readouterr().out == "No node joined yet; polter invite adds one.\n"
+    noon = datetime(2026, 12, 14, 12, 0, tzinfo=UTC)
+    for name in ("kitchen", "hall"):
+        access = Access(StateFiles(state), now=lambda: noon)
+        invited = access.admit(access.invite())
+        assert isinstance(invited, Invited)
+        access.join(invited, name)
+    assert bootstrap.main(["nodes"]) == 0
+    assert capsys.readouterr().out == (
+        "hall     joined 2026-12-14 21:00\nkitchen  joined 2026-12-14 21:00\n"
+    )
+
+
+@pytest.mark.usefixtures("home")
+def test_nodes_remove_revokes_a_joined_node(
+    state: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    access = Access(StateFiles(state))
+    invited = access.admit(access.invite())
+    assert isinstance(invited, Invited)
+    token = access.join(invited, "kitchen")
+    installed(monkeypatch, letters())
+    assert bootstrap.main(["nodes", "remove", "kitchen"]) == 0
+    assert access.admit(token) is None
+    assert bootstrap.main(["nodes", "remove", "kitchen"]) == 1
+    assert capsys.readouterr() == (
+        "Removed kitchen: the hub drops it within 10 s.\n",
+        "polter: no node joined as kitchen\n",
+    )
