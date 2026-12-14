@@ -99,7 +99,8 @@ node  turn 1: first audio in 0.58 s
 
 - The node's `first audio in` is what the user waits; minus the hub's, it's the link.
 - Add the pause and Silero's lag, 0.55–0.7 s, for the time from the last word.
-- `round trip`: the node's last ping, every 10 s.
+- `round trip`: the hub's last ping to the node, every 10 s; missing until the first.
+- A turn that fails logs its error instead.
 
 - Silero takes 0.07 ms per 32 ms window on a Mac: it runs in the event loop.
 - Opening a Gladia session takes 0.3–0.7 s. It overlaps the phrase: the plugin opens it at the first audio and buffers until connected.

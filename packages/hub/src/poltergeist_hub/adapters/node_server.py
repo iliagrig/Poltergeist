@@ -6,6 +6,7 @@ See docs/architecture/node.md#protocol.
 import asyncio
 import logging
 import sys
+import time
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager, suppress
 from typing import Final
@@ -16,6 +17,7 @@ from websockets.exceptions import ConnectionClosed
 from websockets.frames import CloseCode
 from websockets.typing import Subprotocol
 
+from poltergeist_hub.application.assistant import Answer
 from poltergeist_hub.application.voice import Voice, VoiceError
 from poltergeist_protocol import (
     LARGEST_FRAME,
@@ -133,6 +135,13 @@ class _Phrase:
         self.turn = turn
         self._audio = asyncio.Queue[bytes | None]()
         self._room = int(LONGEST_PHRASE * SAMPLE_RATE) * 2
+        self._ended: float | None = None
+
+    @property
+    def since_end(self) -> float:
+        """Seconds since `phrase_end`, or since the cut-off: a turn's timings count from it."""
+        now = time.monotonic()
+        return now - (self._ended or now)
 
     def add(self, audio: bytes) -> None:
         if self._room > 0:
@@ -143,6 +152,7 @@ class _Phrase:
 
     def end(self) -> None:
         self._room = 0
+        self._ended = self._ended or time.monotonic()
         self._audio.put_nowait(None)
 
     async def __aiter__(self) -> AsyncIterator[bytes]:
@@ -220,24 +230,36 @@ class _Session:
 
     async def _answer_aloud(self, phrase: _Phrase) -> None:
         transcript = await self._voice.hear(phrase)
-        if not transcript.text:
+        timings = [f"text in {phrase.since_end:.2f} s"]
+        if transcript.text:
+            _say(f"{self._name} > {transcript.text}")
+            answer = await self._voice.answer(transcript, actor=Actor(node=self._name))
+            _say(f"{self._name} < {answer.text}")
+            if Capability.AUDIO_OUT in self._capabilities:
+                first_audio = await self._speak(answer, phrase)
+                if first_audio is not None:
+                    timings.append(f"first audio in {first_audio:.2f} s")
+        else:
             _say(f"{self._name} > (nothing heard)")
-            return
-        _say(f"{self._name} > {transcript.text}")
-        answer = await self._voice.answer(transcript, actor=Actor(node=self._name))
-        _say(f"{self._name} < {answer.text}")
-        if Capability.AUDIO_OUT not in self._capabilities:
-            return
+        if round_trip := self._connection.latency:  # 0 until the first pong
+            timings.append(f"round trip {round_trip * 1000:.0f} ms")
+        log.info("%s: turn %d: %s", self._name, phrase.turn, ", ".join(timings))
+
+    async def _speak(self, answer: Answer, phrase: _Phrase) -> float | None:
+        """Sends the answer's audio; returns when its first frame went, after the phrase ended."""
         speak = Speak(turn=phrase.turn, sample_rate=self._voice.sample_rate)
         await self._connection.send(speak.model_dump_json())
+        first_audio = None
         async for chunk in self._voice.speak(answer):
             for start in range(0, len(chunk), LARGEST_FRAME):
                 await self._connection.send(chunk[start : start + LARGEST_FRAME])
+                first_audio = phrase.since_end if first_audio is None else first_audio
+        return first_audio
 
     async def _log_round_trips(self) -> None:
         while True:
             await asyncio.sleep(PING_EVERY)
-            log.info("%s: round trip %.0f ms", self._name, self._connection.latency * 1000)
+            log.debug("%s: round trip %.0f ms", self._name, self._connection.latency * 1000)
 
 
 async def _close(connection: ServerConnection, code: CloseCode, reason: str) -> None:

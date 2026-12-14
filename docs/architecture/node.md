@@ -127,7 +127,7 @@ How a lost link is noticed:
 - Pings also keep an idle link open: routers and proxies drop a silent connection, some after 60 s.
 - A second connection under a node's name replaces the first: a node that changed networks is back before the hub notices its old link is dead.
 - The hub ends any phrase at 15 s, as the node does, and closes a connection that sends no `hello` within 5 s.
-- Each turn's line in the hub's log carries the node's round trip, measured by its pings ([timings](voice.md#latency)).
+- Each turn's line in the hub's log carries the node's round trip, measured by the hub's pings ([timings](voice.md#latency)).
 
 ## Config
 
