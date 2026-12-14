@@ -8,12 +8,13 @@ import logging
 import sys
 import time
 from collections.abc import AsyncIterable, AsyncIterator, Callable
+from contextlib import suppress
 from http import HTTPStatus
 from typing import Final, NoReturn
 
 from pydantic import TypeAdapter, ValidationError
 from websockets.asyncio.client import ClientConnection, connect
-from websockets.exceptions import ConnectionClosed, InvalidHandshake, InvalidStatus
+from websockets.exceptions import ConnectionClosed, InvalidHandshake, InvalidStatus, InvalidURI
 from websockets.frames import CloseCode
 from websockets.typing import Subprotocol
 
@@ -27,6 +28,7 @@ from poltergeist_protocol import (
     PhraseStart,
     Speak,
     TurnEnd,
+    Welcome,
 )
 from poltergeist_runtime.state import HubKey
 
@@ -51,6 +53,10 @@ class HubRefusedError(Exception):
     """The hub won't take this node: retrying can't help; the message says what to do."""
 
 
+class JoinError(Exception):
+    """Joining failed; the message says why and what to do."""
+
+
 class _Lost:
     """The connection closed mid-turn."""
 
@@ -65,10 +71,61 @@ class _BrokenProtocolError(Exception):
 type _Reply = HubMessage | bytes | _Lost
 
 
+async def join(url: str, code: str, hello: Hello) -> str:
+    """The token the hub at `url` gives this node for an invite's `code`."""
+    try:
+        connection = await connect(
+            url,
+            additional_headers={"Authorization": f"Bearer {code}"},
+            subprotocols=[Subprotocol(SUBPROTOCOL)],
+            compression=None,
+            close_timeout=CLOSE_WITHIN,
+            max_size=LARGEST_FRAME,
+        )
+    except InvalidURI:
+        raise JoinError(f"{url} isn't a ws:// or wss:// URL") from None
+    except InvalidStatus as error:
+        raise JoinError(_join_refused(url, error.response.status_code)) from None
+    except (OSError, TimeoutError, InvalidHandshake) as error:
+        raise JoinError(f"can't reach the hub at {url}: {_why(error)}") from None
+    async with connection:
+        try:
+            await connection.send(hello.model_dump_json())
+            async with asyncio.timeout(ANSWER_WITHIN):
+                frame = await connection.recv()
+        except ConnectionClosed:
+            raise JoinError(f"the hub at {url} refused: {_closed(connection)}") from None
+        except TimeoutError:
+            raise JoinError(
+                f"the hub at {url} sent no welcome within {ANSWER_WITHIN:g} s"
+            ) from None
+    with suppress(ValidationError):
+        if isinstance(welcome := _messages.validate_json(frame), Welcome):
+            return welcome.token
+    raise JoinError(f"the hub at {url} sent no welcome")
+
+
+def _join_refused(url: str, status: int) -> str:
+    if status == HTTPStatus.UNAUTHORIZED:
+        return (
+            f"the hub at {url} refused the code: mistyped, used or expired; run polter invite again"
+        )
+    if status == HTTPStatus.BAD_REQUEST:
+        return _other_protocol(url)
+    return f"the hub at {url} answered HTTP {status}"
+
+
 class HubLink:
-    def __init__(self, find: Callable[[], HubKey | None], hello: Hello) -> None:
-        """`find` says, before each attempt, where the hub is and which token it takes."""
+    def __init__(
+        self, find: Callable[[], HubKey | None], hello: Hello, *, joined: bool = False
+    ) -> None:
+        """`find` says, before each attempt, where the hub is and which token it takes.
+
+        A `joined` hub's refusal is final: it removed this node. The local hub's token changes
+        as it restarts, so its refusal is retried.
+        """
         self._find = find
+        self._joined = joined
         self._url = ""
         """The hub's, as last found."""
         self._hello = hello
@@ -91,7 +148,7 @@ class HubLink:
         retry = FIRST_RETRY
         while True:
             if (key := self._find()) is None:
-                self._unreachable("no hub runs on this machine")
+                self._unreachable("no hub runs on this machine, and this node joined none")
             elif (connection := await self._connect(key)) is not None:
                 await self._use(connection)
                 retry = FIRST_RETRY
@@ -116,9 +173,11 @@ class HubLink:
         except InvalidStatus as error:
             status = error.response.status_code
             if status == HTTPStatus.BAD_REQUEST:
+                raise HubRefusedError(_other_protocol(key.url)) from None
+            if status == HTTPStatus.UNAUTHORIZED and self._joined:
                 raise HubRefusedError(
-                    f"the hub at {key.url} doesn't speak {SUBPROTOCOL}:"
-                    " update the hub and its nodes together"
+                    f"the hub at {key.url} refused this node: {_body(error)};"
+                    " to join it again, run polter invite on the hub"
                 ) from None
             if status == HTTPStatus.UNAUTHORIZED:
                 # A hub that restarts writes its new token a moment after it listens.
@@ -177,7 +236,7 @@ class HubLink:
         if self._replies:
             self._replies.put_nowait(_Lost(why))
         if connection.close_code == CloseCode.POLICY_VIOLATION:
-            raise HubRefusedError(f"{why}: give this node another [node] name")
+            raise HubRefusedError(why)
         if not self._abandoned:
             _error(f"polter-node: lost the hub: {why}; reconnecting")
 
@@ -331,6 +390,8 @@ def _named(reply: _Reply) -> str:
             return "audio"
         case _Lost():
             return "the end of the connection"
+        case Welcome():
+            return reply.type
         case _:
             return f"{reply.type} {reply.turn}"
 
@@ -354,6 +415,10 @@ def _why(error: Exception) -> str:
         return "connection refused"  # asyncio words it "connect call failed"
     message = (error.strerror if isinstance(error, OSError) else None) or str(error)
     return message[:1].lower() + message[1:]
+
+
+def _other_protocol(url: str) -> str:
+    return f"the hub at {url} doesn't speak {SUBPROTOCOL}: update the hub and its nodes together"
 
 
 def _body(error: InvalidStatus) -> str:

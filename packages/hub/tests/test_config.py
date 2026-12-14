@@ -1,3 +1,4 @@
+import socket
 from typing import Any
 from zoneinfo import ZoneInfo
 
@@ -49,6 +50,7 @@ def test_the_hub_listens_on_any_address(listen: str, where: tuple[str, int]) -> 
         ({"hub": "ru"}, "hub: input should be a valid dictionary"),
         ({"hub": {"listen": "8765"}}, "hub.listen: '8765' isn't host:port"),
         ({"hub": {"listen": "127.0.0.1:0"}}, "hub.listen: no port 0"),
+        ({"hub": {"url": "https://polter.example.com"}}, "hub.url: string should match pattern"),
         ({"voice": {"pause": 0.8}}, "voice: unknown setting"),
         ({"version": 2}, "version: this hub reads version 1, not 2"),
         ({"langauge": "ru"}, "langauge: unknown setting"),
@@ -64,4 +66,25 @@ def test_a_wrong_setting_is_named_with_the_reason(data: dict[str, Any], problem:
 def test_the_schema_holds_the_hubs_tables() -> None:
     schema = json_schema([Plugin("clock")])
     assert schema["properties"].keys() == {"version", "hub", "providers", "plugins"}
-    assert schema["$defs"]["HubConfig"]["properties"].keys() == {"language", "timezone", "listen"}
+    assert schema["$defs"]["HubConfig"]["properties"].keys() == {
+        "language",
+        "timezone",
+        "listen",
+        "url",
+    }
+
+
+@pytest.mark.parametrize(
+    ("hub", "url"),
+    [
+        ({}, "ws://127.0.0.1:8765"),
+        ({"listen": "[::1]:9000"}, "ws://[::1]:9000"),
+        ({"listen": "0.0.0.0:8765"}, "ws://pi.local:8765"),
+        ({"listen": "0.0.0.0:8765", "url": "wss://polter.example.com"}, "wss://polter.example.com"),
+    ],
+)
+def test_nodes_are_told_the_url_or_where_the_hub_listens(
+    monkeypatch: pytest.MonkeyPatch, hub: dict[str, str], url: str
+) -> None:
+    monkeypatch.setattr(socket, "gethostname", lambda: "pi.local")
+    assert load([], {"hub": hub}, {}, languages=LANGUAGES).hub.reachable_at == url

@@ -10,15 +10,16 @@ from pathlib import Path
 import pytest
 
 from poltergeist_hub.adapters.node_server import NodeServer
+from poltergeist_hub.adapters.state_files import StateFiles
 from poltergeist_hub.application.access import Access
 from poltergeist_hub.application.voice import Voice
 from poltergeist_hub.bootstrap import build_assistant, read_config
 from poltergeist_node.adapters.console import talk
-from poltergeist_node.adapters.hub_link import HubLink
+from poltergeist_node.adapters.hub_link import HubLink, join
 from poltergeist_node.application.listening import Listener
 from poltergeist_protocol import Capability, Hello
 from poltergeist_runtime.plugins import ENTRY_POINT_GROUP, load_plugins
-from poltergeist_runtime.state import HubKey
+from poltergeist_runtime.state import HubKey, directory
 from poltergeist_sdk import Transcript
 
 SAID = b"\x01\x00" * 1600
@@ -66,7 +67,7 @@ class Recording:
         await self.stopped.wait()
 
 
-def test_a_phrase_said_to_the_node_is_answered_aloud(
+def test_a_node_joins_by_invite_and_its_phrase_is_answered_aloud(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
     monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path))
@@ -77,11 +78,12 @@ def test_a_phrase_said_to_the_node_is_answered_aloud(
 
     async def hub_and_node() -> None:
         assistant = await build_assistant(plugins, read_config(plugins, None))
-        access = Access()
+        access = Access(StateFiles(directory()))
         voice = Voice(assistant, ears, Mouth())
         async with NodeServer(voice, access).serving("127.0.0.1", 0) as url:
-            local = HubKey(url=url, token=access.local_token)
-            link = HubLink(lambda: local, Hello(node="kitchen", capabilities=frozenset(Capability)))
+            hello = Hello(node="kitchen", capabilities=frozenset(Capability))
+            joined = HubKey(url=url, token=await join(url, access.invite(), hello))
+            link = HubLink(lambda: joined, hello, joined=True)
             linking = asyncio.create_task(link.run())
             await link.tried.wait()
             await talk(link, Listener(None, pause=0.5), speaker, Recording)
@@ -93,6 +95,7 @@ def test_a_phrase_said_to_the_node_is_answered_aloud(
     assert answer.decode().startswith("It's ")
     assert rate == Mouth.sample_rate
     out = capsys.readouterr().out
+    assert out.startswith("kitchen joined\n")
     assert "kitchen connected\n" in out
     assert "kitchen > what's the time now\n" in out
     assert f"kitchen < {answer.decode()}" in out

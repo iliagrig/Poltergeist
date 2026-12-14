@@ -6,9 +6,10 @@ import sys
 from collections.abc import Collection, Sequence
 from importlib.metadata import entry_points
 from pathlib import Path
+from typing import Final
 
 from poltergeist_node.adapters.console import talk
-from poltergeist_node.adapters.hub_link import HubLink, HubRefusedError
+from poltergeist_node.adapters.hub_link import HubLink, HubRefusedError, JoinError, join
 from poltergeist_node.adapters.plugins import PORTS, start_voice_activity_detector
 from poltergeist_node.application.config import Config, load
 from poltergeist_node.application.listening import Listener
@@ -17,11 +18,20 @@ from poltergeist_runtime.config import ConfigError
 from poltergeist_runtime.files import default_path, read_env, read_file, shown
 from poltergeist_runtime.logs import to_stderr
 from poltergeist_runtime.plugins import ENTRY_POINT_GROUP, StartupError, load_plugins
-from poltergeist_runtime.state import LOCAL_HUB, StateError, directory, read_key
+from poltergeist_runtime.state import (
+    LOCAL_HUB,
+    HubKey,
+    StateError,
+    directory,
+    read_key,
+    write_key,
+)
 from poltergeist_sdk import Plugin
 
 FILE = "node.toml"
 """The node's config file, without `--config`."""
+JOINED_HUB: Final = "joined-hub.json"
+"""Written by `polter-node join`: the hub this node talks to, wherever it runs."""
 
 
 def read_config(
@@ -45,6 +55,13 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser.add_argument(
         "-v", "--verbose", action="store_true", help="log debug too, tracebacks included"
     )
+    commands = parser.add_subparsers(
+        dest="command", metavar="command", help="without one, talk to the hub"
+    )
+    joining = commands.add_parser("join", help="join the hub that polter invite names: once")
+    joining.add_argument("url", help="the hub's, as polter invite prints it")
+    joining.add_argument("code", help="the invite's, as polter invite prints it")
+    commands.add_parser("leave", help="forget the joined hub: talk to one on this machine")
     args = parser.parse_args(argv)
     with to_stderr(verbose=args.verbose):
         return _main(args)
@@ -52,11 +69,18 @@ def main(argv: Sequence[str] | None = None) -> int:
 
 def _main(args: argparse.Namespace) -> int:
     try:
+        if args.command == "leave":
+            _leave()
+            return 0
         installed = load_plugins(entry_points(group=ENTRY_POINT_GROUP))
         plugins = [plugin for plugin in installed if plugin.providers.keys() & PORTS]
         elsewhere = {plugin.name for plugin in installed} - {plugin.name for plugin in plugins}
-        asyncio.run(_run(plugins, read_config(plugins, args.config, elsewhere=elsewhere)))
-    except (ConfigError, StartupError, StateError, HubRefusedError) as error:
+        config = read_config(plugins, args.config, elsewhere=elsewhere)
+        if args.command == "join":
+            asyncio.run(_join(config, args.url, args.code))
+        else:
+            asyncio.run(_run(plugins, config))
+    except (ConfigError, StartupError, StateError, HubRefusedError, JoinError) as error:
         sys.stderr.write(f"polter-node: {error}\n")
         return 1
     except KeyboardInterrupt:
@@ -73,7 +97,10 @@ async def _run(plugins: Sequence[Plugin], config: Config) -> None:
 
     _warn(config, *without)
     hello = Hello(node=config.node.name, capabilities=frozenset(Capability))
-    link = HubLink(lambda: read_key(directory() / LOCAL_HUB), hello)
+    if joined := read_key(directory() / JOINED_HUB):
+        link = HubLink(lambda: joined, hello, joined=True)
+    else:
+        link = HubLink(lambda: read_key(directory() / LOCAL_HUB), hello)
     listener = Listener(vad, pause=config.voice.pause)
     linking = asyncio.create_task(link.run())
     tried = asyncio.create_task(link.tried.wait())
@@ -91,6 +118,29 @@ async def _run(plugins: Sequence[Plugin], config: Config) -> None:
         linking.cancel()
     if linking.done():
         linking.result()  # raises why the hub refused the node
+
+
+async def _join(config: Config, url: str, code: str) -> None:
+    hello = Hello(node=config.node.name, capabilities=frozenset(Capability))
+    token = await join(url, code, hello)
+    path = directory() / JOINED_HUB
+    try:
+        write_key(path, HubKey(url=url, token=token))
+    except OSError as error:
+        raise StateError(f"can't write {shown(path)}: {error.strerror}") from error
+    sys.stdout.write(f"polter-node: joined {url} as {config.node.name}\n")
+
+
+def _leave() -> None:
+    path = directory() / JOINED_HUB
+    try:
+        path.unlink()
+    except FileNotFoundError:
+        sys.stdout.write("polter-node: this node joined no hub\n")
+        return
+    except OSError as error:
+        raise StateError(f"can't delete {shown(path)}: {error.strerror}") from error
+    sys.stdout.write("polter-node: left the joined hub\n")
 
 
 def _warn(config: Config, *more: str) -> None:

@@ -10,6 +10,7 @@ from poltergeist_protocol import (
     PhraseStart,
     Speak,
     TurnEnd,
+    Welcome,
 )
 
 from_node = TypeAdapter[NodeMessage](NodeMessage)
@@ -37,6 +38,7 @@ def test_a_node_message_is_picked_by_its_type(json: str, message: BaseModel) -> 
     [
         ('{"type": "speak", "turn": 1, "sample_rate": 24000}', Speak(turn=1, sample_rate=24_000)),
         ('{"type": "turn_end", "turn": 1, "failed": false}', TurnEnd(turn=1)),
+        ('{"type": "welcome", "token": "t0k3n"}', Welcome(token="t0k3n")),
     ],
 )
 def test_a_hub_message_is_picked_by_its_type(json: str, message: BaseModel) -> None:

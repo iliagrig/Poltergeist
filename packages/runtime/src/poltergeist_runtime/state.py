@@ -9,7 +9,7 @@ import tempfile
 from pathlib import Path
 from typing import Final
 
-from pydantic import BaseModel, ValidationError
+from pydantic import BaseModel, TypeAdapter, ValidationError
 
 LOCAL_HUB: Final = "local-hub.json"
 """Written by the hub at each start, for nodes on its machine."""
@@ -26,22 +26,29 @@ class HubKey(BaseModel, frozen=True):
     token: str
 
 
+_keys: Final = TypeAdapter(HubKey)
+
+
 def directory() -> Path:
     """`$XDG_STATE_HOME/poltergeist`, `~/.local/state/poltergeist` by default."""
     home = os.environ.get("XDG_STATE_HOME") or Path.home() / ".local" / "state"
     return Path(home) / "poltergeist"
 
 
-def read_key(path: Path) -> HubKey | None:
-    """The key in the file; None if there's none."""
+def read_json[T](path: Path, kind: TypeAdapter[T]) -> T | None:
+    """The file's content; None if there's no file."""
     try:
-        return HubKey.model_validate_json(path.read_bytes())
+        return kind.validate_json(path.read_bytes())
     except FileNotFoundError:
         return None
     except ValidationError as error:
         [first, *_] = error.errors()
         where = "".join(f"{part}: " for part in first["loc"])
         raise StateError(f"{path}: {where}{first['msg'][:1].lower()}{first['msg'][1:]}") from None
+
+
+def read_key(path: Path) -> HubKey | None:
+    return read_json(path, _keys)
 
 
 def write_private(path: Path, text: str) -> None:

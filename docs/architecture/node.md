@@ -178,12 +178,12 @@ What each side keeps, in `$XDG_STATE_HOME/poltergeist/`, `~/.local/state/polterg
 | `joined-hub.json` | The joined hub's URL and this node's token; its user's eyes only | `polter-node join`; `polter-node leave` deletes it |
 
 - The token travels in the handshake: the hub refuses with 401 before the WebSocket opens, so nothing a stranger sends gets parsed.
-- A token is 32 random bytes; a code is 8 base32 characters, 40 bits for one use in 10 minutes. Neither can be guessed in time, so SHA-256 suffices, and `nodes.json` holds no secret.
+- A token is 32 random bytes; a code is 8 characters of Crockford's base32, 40 bits for one use in 10 minutes. Neither can be guessed in time, so SHA-256 suffices, and `nodes.json` holds no secret.
+- A code survives retyping: case, the dash, O for 0 and I or L for 1 don't matter.
 - `hello` must name the token's node. A node with the local token may take any name: whoever reads the hub's files owns the hub anyway.
 - Joining again under a name replaces its token: a reinstalled Pi just joins.
 - `polter nodes` lists the joined nodes. `polter nodes remove kitchen` revokes its token and drops its connection within 10 s, without a restart.
-- A refused node says why and exits: retrying can't fix a token. The hub logs refusals with the client's address, from `X-Forwarded-For` behind a proxy.
-- A request that doesn't offer `poltergeist.v1` gets 401 and only a debug line: scanners find every new hostname.
+- A refused node says why and exits: retrying can't fix a token. Only the hub on its machine is retried: it writes a new token as it restarts. The hub logs refusals with the client's address, from `X-Forwarded-For` behind a proxy.
 - A request that doesn't offer `poltergeist.v1` gets 401 and only a debug line: scanners find every new hostname.
 - Beyond the home network, tokens cross only TLS, ended by a proxy such as Caddy ([deployment](deployment.md)).
 - A joined hub wins over the local one; `polter-node leave` goes back.

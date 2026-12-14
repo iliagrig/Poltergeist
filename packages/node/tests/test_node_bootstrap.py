@@ -11,11 +11,11 @@ from pydantic import BaseModel
 
 import poltergeist_node.adapters
 from poltergeist_node import bootstrap
-from poltergeist_node.adapters.hub_link import HubRefusedError
+from poltergeist_node.adapters.hub_link import HubRefusedError, JoinError
 from poltergeist_node.application.listening import Listener
 from poltergeist_node.application.talk import Outcome, Speaker
 from poltergeist_protocol import Capability, Hello
-from poltergeist_runtime.state import HubKey, write_key
+from poltergeist_runtime.state import HubKey, read_key, write_key
 from poltergeist_sdk import Plugin, SpeechToText, Transcript, VoiceActivityDetector
 
 
@@ -60,10 +60,13 @@ class Link:
         self.refused = refused
         self.find: Callable[[], HubKey | None] = lambda: None
         self.hello: Hello | None = None
+        self.joined = False
         self.tried = asyncio.Event()
 
-    def __call__(self, find: Callable[[], HubKey | None], hello: Hello) -> Link:
-        self.find, self.hello = find, hello
+    def __call__(
+        self, find: Callable[[], HubKey | None], hello: Hello, *, joined: bool = False
+    ) -> Link:
+        self.find, self.hello, self.joined = find, hello, joined
         return self
 
     online = True
@@ -137,6 +140,7 @@ def test_the_node_says_hello_as_its_file_names_it_to_the_hub_on_its_machine(
     local = HubKey(url="ws://127.0.0.1:8765", token="local")
     write_key(state / "local-hub.json", local)
     assert link.find() == local
+    assert not link.joined
     assert link.hello == Hello(node="kitchen", capabilities=frozenset(Capability))
     assert listener.ends_on_pause
     assert capsys.readouterr().err == ""
@@ -178,3 +182,63 @@ def test_a_hub_that_refuses_the_node_stops_it(
     assert code == 1
     assert listeners == [], "the console never started"
     assert capsys.readouterr().err == "polter-node: name taken\n"
+
+
+@pytest.mark.usefixtures("home")
+def test_a_joined_hub_wins_over_the_one_on_this_machine(
+    state: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    joined = HubKey(url="wss://polter.example.com", token="kitchen's")
+    write_key(state / "joined-hub.json", joined)
+    write_key(state / "local-hub.json", HubKey(url="ws://127.0.0.1:8765", token="local"))
+    code, link, _ = started(monkeypatch, silero())
+    assert code == 0
+    assert link.find() == joined
+    assert link.joined
+
+
+def test_joining_keeps_the_hub_and_the_token_it_gave(
+    home: Path, state: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    (home / "poltergeist").mkdir()
+    (home / "poltergeist" / "node.toml").write_text('[node]\nname = "kitchen"\n', "utf-8")
+    asked: list[tuple[str, str, Hello]] = []
+
+    async def join(url: str, code: str, hello: Hello) -> str:
+        asked.append((url, code, hello))
+        return "kitchen's"
+
+    monkeypatch.setattr(bootstrap, "join", join)
+    monkeypatch.setattr(bootstrap, "load_plugins", lambda _: [silero()])
+    url = "wss://polter.example.com"
+    assert bootstrap.main(["join", url, "7KQ2-M9XD"]) == 0
+    assert asked == [(url, "7KQ2-M9XD", Hello(node="kitchen", capabilities=frozenset(Capability)))]
+    assert read_key(state / "joined-hub.json") == HubKey(url=url, token="kitchen's")
+    assert (state / "joined-hub.json").stat().st_mode & 0o777 == 0o600
+    assert capsys.readouterr() == (f"polter-node: joined {url} as kitchen\n", "")
+
+
+@pytest.mark.usefixtures("home")
+def test_a_failed_join_says_why_and_keeps_nothing(
+    state: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    async def join(*_: object) -> str:
+        raise JoinError("the hub at wss://polter.example.com refused the code")
+
+    monkeypatch.setattr(bootstrap, "join", join)
+    monkeypatch.setattr(bootstrap, "load_plugins", lambda _: [silero()])
+    assert bootstrap.main(["join", "wss://polter.example.com", "7KQ2-M9XD"]) == 1
+    assert capsys.readouterr().err == (
+        "polter-node: the hub at wss://polter.example.com refused the code\n"
+    )
+    assert not (state / "joined-hub.json").exists()
+
+
+def test_leaving_forgets_the_joined_hub(state: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    write_key(state / "joined-hub.json", HubKey(url="wss://polter.example.com", token="t"))
+    assert bootstrap.main(["leave"]) == 0
+    assert not (state / "joined-hub.json").exists()
+    assert bootstrap.main(["leave"]) == 0
+    assert capsys.readouterr().out == (
+        "polter-node: left the joined hub\npolter-node: this node joined no hub\n"
+    )

@@ -2,6 +2,7 @@ import asyncio
 import logging
 import re
 from collections.abc import AsyncIterable, AsyncIterator, Awaitable, Callable, Collection, Mapping
+from datetime import UTC, datetime
 from typing import Any, NamedTuple
 
 import pytest
@@ -13,7 +14,8 @@ from websockets.typing import Subprotocol
 
 from poltergeist_hub.adapters import node_server
 from poltergeist_hub.adapters.node_server import NodeServer
-from poltergeist_hub.application.access import Access
+from poltergeist_hub.adapters.state_files import StateFiles
+from poltergeist_hub.application.access import INVITE_FOR, Access
 from poltergeist_hub.application.assistant import Assistant
 from poltergeist_hub.application.commands import CommandRegistry
 from poltergeist_hub.application.intents import Intent
@@ -31,7 +33,9 @@ from poltergeist_protocol import (
     PhraseStart,
     Speak,
     TurnEnd,
+    Welcome,
 )
+from poltergeist_runtime.state import directory
 from poltergeist_sdk import Plugin, Transcript
 
 SECOND = b"\x01\x00" * SAMPLE_RATE
@@ -101,6 +105,7 @@ class Hub(NamedTuple):
     url: str
     token: str
     """The local one: it admits a node by any name."""
+    access: Access
 
 
 def run[T](
@@ -110,9 +115,9 @@ def run[T](
 
     async def main() -> T:
         voice = Voice(assistant(), ears or Ears(), mouth or Mouth())
-        access = Access()
+        access = Access(StateFiles(directory()))
         async with NodeServer(voice, access).serving("127.0.0.1", 0) as url:
-            return await asyncio.wait_for(test(Hub(url, access.local_token)), timeout=5)
+            return await asyncio.wait_for(test(Hub(url, access.local_token, access)), timeout=5)
 
     return asyncio.run(main())
 
@@ -337,7 +342,10 @@ def test_a_node_connecting_again_replaces_its_old_connection(
             return replaced, await answer(new)
 
     replaced, got = run(reconnect)
-    assert replaced == (CloseCode.POLICY_VIOLATION, "another connection took the name mac")
+    assert replaced == (
+        CloseCode.POLICY_VIOLATION,
+        "another node connected as mac; give one of them another name",
+    )
     assert got[-1] == TurnEnd(turn=1)
     assert capsys.readouterr().out.count("mac disconnected") == 1
 
@@ -432,3 +440,85 @@ def test_a_request_that_isnt_a_nodes_is_refused_with_only_a_debug_line(
     with caplog.at_level(logging.DEBUG):
         assert run(lambda hub: refused(hub, None, subprotocols=None)) == (401, b"no token\n")
     assert [level for level, _ in refusals(caplog)] == [logging.DEBUG]
+
+
+async def hello(hub: Hub, token: str, name: str = "kitchen") -> ClientConnection:
+    connection = await knock(hub, token)
+    await connection.send(Hello(node=name, capabilities=frozenset(Capability)).model_dump_json())
+    return connection
+
+
+async def join(hub: Hub, code: str, name: str = "kitchen") -> str:
+    """The token the hub gives for `code`."""
+    async with await hello(hub, code, name) as connection:
+        welcome = from_hub.validate_json(await connection.recv())
+        assert isinstance(welcome, Welcome)
+        assert await closed(connection) == (CloseCode.NORMAL_CLOSURE, "joined")
+        return welcome.token
+
+
+def test_a_node_joins_with_an_invite_then_connects_with_its_token(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    async def joining(hub: Hub) -> list[HubMessage | bytes]:
+        token = await join(hub, hub.access.invite())
+        async with await hello(hub, token) as connection:
+            await say(connection, 1, SECOND)
+            return await answer(connection)
+
+    assert run(joining)[-1] == TurnEnd(turn=1)
+    assert capsys.readouterr().out.splitlines()[:2] == ["kitchen joined", "kitchen connected"]
+
+
+def test_an_invite_admits_once() -> None:
+    async def twice(hub: Hub) -> tuple[int, bytes]:
+        code = hub.access.invite()
+        await join(hub, code)
+        return await refused(hub, code)
+
+    assert run(twice) == (401, b"unknown token\n")
+
+
+def test_an_expired_invite_is_refused() -> None:
+    async def late(hub: Hub) -> tuple[int, bytes]:
+        then = datetime.now(UTC) - INVITE_FOR
+        code = Access(StateFiles(directory()), now=lambda: then).invite()
+        return await refused(hub, code)
+
+    assert run(late) == (401, b"unknown token\n")
+
+
+def test_an_invite_spent_after_the_handshake_is_refused(caplog: pytest.LogCaptureFixture) -> None:
+    async def raced(hub: Hub) -> tuple[int | None, str | None]:
+        code = hub.access.invite()
+        slow = await knock(hub, code)
+        await join(hub, code)
+        await slow.send(Hello(node="hall", capabilities=frozenset(Capability)).model_dump_json())
+        return await closed(slow)
+
+    with caplog.at_level(logging.INFO):
+        assert run(raced) == (CloseCode.POLICY_VIOLATION, "the invite was used or expired")
+    [(_, message)] = refusals(caplog)
+    assert message.endswith(": the invite was used or expired")
+
+
+def test_a_joined_node_connects_only_under_its_name(caplog: pytest.LogCaptureFixture) -> None:
+    async def renamed(hub: Hub) -> tuple[int | None, str | None]:
+        token = await join(hub, hub.access.invite())
+        return await closed(await hello(hub, token, "hall"))
+
+    with caplog.at_level(logging.INFO):
+        assert run(renamed) == (
+            CloseCode.POLICY_VIOLATION,
+            "this node joined as kitchen; to be hall, it joins again",
+        )
+    assert len(refusals(caplog)) == 1
+
+
+def test_joining_again_under_a_name_revokes_its_old_token() -> None:
+    async def rejoined(hub: Hub) -> tuple[int, bytes]:
+        old = await join(hub, hub.access.invite())
+        await join(hub, hub.access.invite())
+        return await refused(hub, old)
+
+    assert run(rejoined) == (401, b"unknown token\n")

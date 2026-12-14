@@ -24,6 +24,7 @@ from poltergeist_protocol.nodes import (
     Speak,
     Turn,
     TurnEnd,
+    Welcome,
 )
 from poltergeist_protocol.replies import REPLY_KINDS, CurrentTime, Reply
 
@@ -52,4 +53,5 @@ __all__ = [
     "Succeeded",
     "Turn",
     "TurnEnd",
+    "Welcome",
 ]
