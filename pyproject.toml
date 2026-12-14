@@ -63,7 +63,7 @@ strict = true
 files = ["packages", "plugins", "tests", "evals"]
 
 [[tool.mypy.overrides]]
-module = ["sounddevice"]  # no types; only the hub's audio adapter uses it
+module = ["sounddevice"]  # no types; only the audio adapters use it
 ignore_missing_imports = true
 
 [tool.pytest]
@@ -78,6 +78,7 @@ root_packages = [
     "poltergeist_sdk",
     "poltergeist_runtime",
     "poltergeist_hub",
+    "poltergeist_node",
     "poltergeist_skill_clock",
     "poltergeist_embedding_fastembed",
     "poltergeist_langid_lingua",
@@ -90,24 +91,34 @@ root_packages = [
 name = "protocol imports nothing from the project"
 type = "forbidden"
 source_modules = ["poltergeist_protocol"]
-forbidden_modules = ["poltergeist_sdk", "poltergeist_runtime", "poltergeist_hub"]
+forbidden_modules = [
+    "poltergeist_sdk",
+    "poltergeist_runtime",
+    "poltergeist_hub",
+    "poltergeist_node",
+]
 
 [[tool.importlinter.contracts]]
 name = "sdk imports only protocol"
 type = "forbidden"
 source_modules = ["poltergeist_sdk"]
-forbidden_modules = ["poltergeist_runtime", "poltergeist_hub"]
+forbidden_modules = ["poltergeist_runtime", "poltergeist_hub", "poltergeist_node"]
 
 [[tool.importlinter.contracts]]
 name = "runtime imports only sdk and protocol"
 type = "forbidden"
 source_modules = ["poltergeist_runtime"]
-forbidden_modules = ["poltergeist_hub"]
+forbidden_modules = ["poltergeist_hub", "poltergeist_node"]
 
 [[tool.importlinter.contracts]]
-name = "hub layers import only downward"
+name = "hub and node never import each other"
+type = "independence"
+modules = ["poltergeist_hub", "poltergeist_node"]
+
+[[tool.importlinter.contracts]]
+name = "hub and node layers import only downward"
 type = "layers"
-containers = ["poltergeist_hub"]
+containers = ["poltergeist_hub", "poltergeist_node"]
 layers = ["(bootstrap)", "(adapters)", "(application)", "(domain)"]
 
 [[tool.importlinter.contracts]]
@@ -121,5 +132,10 @@ source_modules = [
     "poltergeist_tts_elevenlabs",
     "poltergeist_vad_silero",
 ]
-forbidden_modules = ["poltergeist_hub", "poltergeist_runtime", "poltergeist_protocol"]
+forbidden_modules = [
+    "poltergeist_hub",
+    "poltergeist_node",
+    "poltergeist_runtime",
+    "poltergeist_protocol",
+]
 allow_indirect_imports = true

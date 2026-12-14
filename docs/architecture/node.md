@@ -63,7 +63,7 @@ flowchart LR
     P <-->|WebSocket| L
 ```
 
-`packages/runtime` loads plugins and config for both: Silero runs on the node, Gladia and ElevenLabs on the hub.
+`packages/runtime` loads plugins and config for both. Each role runs the plugins for its ports, Silero on the node, Gladia and ElevenLabs on the hub; a role's file that sets another's plugin is an error.
 
 ## Capabilities
 

@@ -1,0 +1,363 @@
+import asyncio
+from collections.abc import AsyncIterable, AsyncIterator, Awaitable, Callable
+from contextlib import asynccontextmanager, suppress
+
+import pytest
+from pydantic import TypeAdapter
+from websockets.asyncio.server import ServerConnection, serve
+from websockets.exceptions import ConnectionClosed
+from websockets.frames import CloseCode
+from websockets.typing import Subprotocol
+
+from poltergeist_node.adapters import hub_link
+from poltergeist_node.adapters.hub_link import HubLink, HubRefusedError
+from poltergeist_node.application.talk import HubUnreachableError, Outcome, TurnError
+from poltergeist_protocol import (
+    SUBPROTOCOL,
+    Capability,
+    Hello,
+    NodeMessage,
+    PhraseEnd,
+    PhraseStart,
+    Speak,
+    TurnEnd,
+)
+
+AUDIO = b"\x01\x00" * 1600
+from_node = TypeAdapter[NodeMessage](NodeMessage)
+
+type Script = Callable[[ServerConnection, NodeMessage], Awaitable[None]]
+
+
+async def answers(connection: ServerConnection, message: NodeMessage) -> None:
+    """As a hub does: the answer's audio once the phrase ends."""
+    if isinstance(message, PhraseEnd):
+        await connection.send(Speak(turn=message.turn, sample_rate=24_000).model_dump_json())
+        await connection.send(b"answer")
+        await connection.send(TurnEnd(turn=message.turn).model_dump_json())
+
+
+class Hub:
+    """Follows `script` for each message a node sends; notes what it got."""
+
+    def __init__(self, script: Script = answers, subprotocol: str = SUBPROTOCOL) -> None:
+        self.script = script
+        self.subprotocol = subprotocol
+        self.hellos: list[Hello] = []
+        self.got: list[NodeMessage | bytes] = []
+        self.connections: list[ServerConnection] = []
+
+    async def handle(self, connection: ServerConnection) -> None:
+        with suppress(ConnectionClosed):  # nodes that drop the link are what's tested
+            self.hellos.append(Hello.model_validate_json(await connection.recv()))
+            self.connections.append(connection)
+            async for frame in connection:
+                message = frame if isinstance(frame, bytes) else from_node.validate_json(frame)
+                self.got.append(message)
+                if not isinstance(message, bytes):
+                    await self.script(connection, message)
+
+    @asynccontextmanager
+    async def serving(self) -> AsyncIterator[int]:
+        async with serve(
+            self.handle, "127.0.0.1", 0, subprotocols=[Subprotocol(self.subprotocol)]
+        ) as server:
+            yield server.sockets[0].getsockname()[1]
+
+
+class Proxy:
+    """Between node and hub: `freeze` silences the links open now, without closing them."""
+
+    def __init__(self, upstream: int) -> None:
+        self.upstream = upstream
+        self.frozen: set[asyncio.StreamWriter] = set()
+        self.links: list[asyncio.StreamWriter] = []
+
+    @asynccontextmanager
+    async def serving(self) -> AsyncIterator[int]:
+        server = await asyncio.start_server(self._connected, "127.0.0.1", 0)
+        async with server:
+            yield server.sockets[0].getsockname()[1]
+            for writer in self.links:
+                writer.transport.abort()
+
+    def freeze(self) -> None:
+        self.frozen.update(self.links)
+
+    async def _connected(self, reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> None:
+        up_reader, up_writer = await asyncio.open_connection("127.0.0.1", self.upstream)
+        self.links += [writer, up_writer]
+        await asyncio.gather(self._pump(reader, up_writer), self._pump(up_reader, writer))
+
+    async def _pump(self, reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> None:
+        while data := await reader.read(65536):
+            if writer not in self.frozen:
+                writer.write(data)
+        writer.close()
+
+
+class Speaker:
+    def __init__(self, fails: Exception | None = None) -> None:
+        self.fails = fails
+        self.played: list[tuple[bytes, int]] = []
+        self.stopped = asyncio.Event()
+
+    async def play(self, audio: AsyncIterable[bytes], sample_rate: int) -> None:
+        if self.fails:
+            raise self.fails
+        heard = b""
+        try:
+            async for chunk in audio:
+                heard += chunk
+        finally:
+            self.stopped.set()
+        self.played.append((heard, sample_rate))
+
+
+async def phrase(*audio: bytes) -> AsyncIterator[bytes]:
+    for chunk in audio:
+        yield chunk
+
+
+async def endless() -> AsyncIterator[bytes]:
+    """A user who doesn't stop talking."""
+    while True:
+        yield AUDIO
+        await asyncio.sleep(0.01)
+
+
+@pytest.fixture(autouse=True)
+def quick(monkeypatch: pytest.MonkeyPatch) -> None:
+    for name, seconds in [
+        ("PONG_WITHIN", 0.2),
+        ("ANSWER_WITHIN", 0.2),
+        ("FIRST_RETRY", 0.01),
+        ("LAST_RETRY", 0.05),
+        ("CLOSE_WITHIN", 0.2),
+    ]:
+        monkeypatch.setattr(hub_link, name, seconds)
+
+
+@asynccontextmanager
+async def linked(port: int) -> AsyncIterator[HubLink]:
+    """A node linked to the hub at `port`, once it's online."""
+    link = HubLink(f"ws://127.0.0.1:{port}", Hello(node="mac", capabilities=frozenset(Capability)))
+    running = asyncio.create_task(link.run())
+    try:
+        await until(lambda: link.online)
+        yield link
+    finally:
+        running.cancel()
+        await asyncio.wait([running])
+
+
+async def until(condition: Callable[[], bool]) -> None:
+    while not condition():  # noqa: ASYNC110 - the link has no event for each state
+        await asyncio.sleep(0.01)
+
+
+def run[T](test: Callable[[], Awaitable[T]]) -> T:
+    return asyncio.run(asyncio.wait_for(test(), timeout=5))
+
+
+def test_a_phrase_goes_to_the_hub_and_its_answer_plays(capsys: pytest.CaptureFixture[str]) -> None:
+    hub, speaker = Hub(), Speaker()
+
+    async def talk() -> Outcome:
+        async with hub.serving() as port, linked(port) as link:
+            return await link.turn(phrase(AUDIO, AUDIO), speaker)
+
+    assert run(talk) == Outcome.ANSWERED
+    assert hub.hellos == [Hello(node="mac", capabilities=frozenset(Capability))]
+    assert hub.got == [PhraseStart(turn=1), AUDIO, AUDIO, PhraseEnd(turn=1)]
+    assert speaker.played == [(b"answer", 24_000)]
+    assert capsys.readouterr().out.startswith("polter-node: connected to ws://127.0.0.1:")
+
+
+async def ends(connection: ServerConnection, message: NodeMessage) -> None:
+    if isinstance(message, PhraseEnd):
+        await connection.send(TurnEnd(turn=message.turn).model_dump_json())
+
+
+async def fails_at_once(connection: ServerConnection, message: NodeMessage) -> None:
+    if isinstance(message, PhraseStart):
+        await connection.send(TurnEnd(turn=message.turn, failed=True).model_dump_json())
+
+
+@pytest.mark.parametrize(
+    ("script", "said", "outcome"),
+    [(ends, phrase(AUDIO), Outcome.NOTHING_HEARD), (fails_at_once, endless(), Outcome.FAILED)],
+    ids=["nothing heard", "failed mid-phrase"],
+)
+def test_a_turn_ends_when_the_hub_ends_it(
+    script: Script, said: AsyncIterator[bytes], outcome: Outcome
+) -> None:
+    hub = Hub(script)
+
+    async def talk() -> list[Outcome]:
+        async with hub.serving() as port, linked(port) as link:
+            return [await link.turn(said, Speaker()), await link.turn(phrase(AUDIO), Speaker())]
+
+    assert run(talk) == [outcome, outcome]
+    assert [got for got in hub.got if isinstance(got, PhraseEnd)] == [
+        PhraseEnd(turn=1),
+        PhraseEnd(turn=2),
+    ], "the phrase ends even when the hub ended the turn first"
+
+
+def test_without_a_hub_a_turn_fails_at_once() -> None:
+    link = HubLink("ws://127.0.0.1:9", Hello(node="mac", capabilities=frozenset(Capability)))
+    with pytest.raises(HubUnreachableError, match=r"^not connected$"):
+        run(lambda: link.turn(phrase(AUDIO), Speaker()))
+
+
+def test_the_node_retries_until_the_hub_is_up(capsys: pytest.CaptureFixture[str]) -> None:
+    hub = Hub()
+
+    async def wait_for_hub() -> None:
+        async with hub.serving() as port:
+            pass  # the port is free again, and nothing listens on it
+        link = HubLink(f"ws://127.0.0.1:{port}", Hello(node="mac", capabilities=frozenset()))
+        running = asyncio.create_task(link.run())
+        await asyncio.sleep(0.2)
+        assert not link.online
+        async with serve(hub.handle, "127.0.0.1", port, subprotocols=[Subprotocol(SUBPROTOCOL)]):
+            await until(lambda: link.online)
+        running.cancel()
+
+    run(wait_for_hub)
+    out, err = capsys.readouterr()
+    [unreachable, *_] = err.splitlines()
+    assert unreachable.endswith(": connection refused; retrying")
+    assert err.count("hub unreachable") == 1, "said once, not per attempt"
+    assert "polter-node: connected to" in out
+
+
+def test_a_hub_of_another_protocol_version_stops_the_node() -> None:
+    hub = Hub(subprotocol="poltergeist.v2")
+
+    async def connect() -> None:
+        async with hub.serving() as port:
+            link = HubLink(f"ws://127.0.0.1:{port}", Hello(node="mac", capabilities=frozenset()))
+            await link.run()
+
+    with pytest.raises(HubRefusedError, match=r"doesn't speak poltergeist.v1"):
+        run(connect)
+
+
+def test_another_node_by_the_same_name_stops_this_one() -> None:
+    hub = Hub()
+
+    async def taken() -> None:
+        async with hub.serving() as port:
+            link = HubLink(f"ws://127.0.0.1:{port}", Hello(node="mac", capabilities=frozenset()))
+            running = asyncio.create_task(link.run())
+            await until(lambda: link.online)
+            reason = "another connection took the name mac"
+            await hub.connections[0].close(CloseCode.POLICY_VIOLATION, reason)
+            await running
+
+    with pytest.raises(HubRefusedError, match=r"^another connection took the name mac: give"):
+        run(taken)
+
+
+async def stops(connection: ServerConnection, message: NodeMessage) -> None:
+    if isinstance(message, PhraseStart):
+        await connection.close(CloseCode.GOING_AWAY)
+
+
+async def hangs(connection: ServerConnection, message: NodeMessage) -> None:
+    pass
+
+
+async def misnumbers(connection: ServerConnection, message: NodeMessage) -> None:
+    if isinstance(message, PhraseEnd):
+        await connection.send(TurnEnd(turn=message.turn + 1).model_dump_json())
+
+
+@pytest.mark.parametrize(
+    ("script", "why"),
+    [
+        (stops, "the hub stopped"),
+        (hangs, "the hub didn't answer within 0.2 s"),
+        (misnumbers, "the hub broke the protocol: turn_end 2 in turn 1"),
+    ],
+)
+def test_a_turn_the_hub_doesnt_finish_drops_the_link_and_the_node_reconnects(
+    script: Script, why: str
+) -> None:
+    hub = Hub(script)
+
+    async def talk() -> None:
+        async with hub.serving() as port, linked(port) as link:
+            with pytest.raises(HubUnreachableError, match=f"^{why}$"):
+                await link.turn(phrase(AUDIO), Speaker())
+            await until(lambda: len(hub.connections) == 2 and link.online)
+
+    run(talk)
+
+
+def test_a_link_that_dies_mid_phrase_is_noticed_while_the_user_talks() -> None:
+    hub = Hub(hangs)
+
+    async def talk() -> None:
+        async with hub.serving() as port:
+            proxy = Proxy(port)
+            async with proxy.serving() as through, linked(through) as link:
+                proxy.freeze()
+                with pytest.raises(HubUnreachableError, match=r"^no pong within 0.2 s$"):
+                    await link.turn(endless(), Speaker())
+
+    run(talk)
+
+
+def test_an_idle_link_that_dies_is_noticed_by_its_pings(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.setattr(hub_link, "PING_EVERY", 0.1)
+    hub = Hub()
+
+    async def idle() -> None:
+        async with hub.serving() as port:
+            proxy = Proxy(port)
+            async with proxy.serving() as through, linked(through) as link:
+                proxy.freeze()
+                await until(lambda: not link.online)
+                await until(lambda: link.online)
+
+    run(idle)
+    assert "polter-node: lost the hub: keepalive ping timeout; reconnecting\n" in (
+        capsys.readouterr().err
+    )
+
+
+def test_a_link_lost_mid_answer_stops_the_speaker() -> None:
+    async def speaks_then_stops(connection: ServerConnection, message: NodeMessage) -> None:
+        if isinstance(message, PhraseEnd):
+            await connection.send(Speak(turn=message.turn, sample_rate=24_000).model_dump_json())
+            await connection.send(b"ans")
+            await connection.close(CloseCode.GOING_AWAY)
+
+    hub, speaker = Hub(speaks_then_stops), Speaker()
+
+    async def talk() -> None:
+        async with hub.serving() as port, linked(port) as link:
+            with pytest.raises(HubUnreachableError, match=r"^the hub stopped$"):
+                await link.turn(phrase(AUDIO), speaker)
+            assert speaker.stopped.is_set()
+
+    run(talk)
+    assert speaker.played == [], "it stopped mid-answer"
+
+
+def test_a_failing_speaker_fails_the_turn_but_keeps_the_link() -> None:
+    hub = Hub()
+
+    async def talk() -> tuple[bool, Outcome]:
+        async with hub.serving() as port, linked(port) as link:
+            with pytest.raises(TurnError, match=r"^the speaker failed: no output device$"):
+                await link.turn(phrase(AUDIO), Speaker(fails=OSError("no output device")))
+            return link.online, await link.turn(phrase(AUDIO), Speaker())
+
+    assert run(talk) == (True, Outcome.ANSWERED)
+    assert len(hub.connections) == 1
