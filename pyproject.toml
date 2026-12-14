@@ -55,7 +55,9 @@ select = [
 known-first-party = ["poltergeist_*"]
 
 [tool.ruff.lint.per-file-ignores]
-"**/tests/**" = ["S101", "S311", "S603", "S607", "PLR2004"]  # S311: seeded test data, not secrets
+"**/tests/**" = [
+    "S101", "S104", "S105", "S106", "S311", "S603", "S607", "PLR2004"
+]  # S104-S106, S311: addresses, fake tokens and seeded data, not secrets
 "evals/**" = ["S101"]
 
 [tool.mypy]

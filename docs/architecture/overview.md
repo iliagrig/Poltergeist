@@ -22,7 +22,7 @@ flowchart LR
 | Node | Wake word, voice detection, audio in and out, local devices | `poltergeist-node` | [0001](../adr/0001-hub-and-nodes-are-roles.md) |
 | Hub | The kernel: dialog, agent, commands and jobs, events, config | `poltergeist-hub` | [0002](../adr/0002-microkernel.md) |
 | Plugins | Everything specific: skills, speech and LLM providers, devices, notifiers | `plugins/<kind>/<name>` | [0002](../adr/0002-microkernel.md) |
-| Runtime | What hub and node set up alike: plugins, the config, logging | `poltergeist-runtime` | [node](node.md#decisions) |
+| Runtime | What hub and node set up alike: plugins, the config, logging, state | `poltergeist-runtime` | [node](node.md#decisions) |
 | `sdk` | Plugin API for Python | `poltergeist-sdk` | [0007](../adr/0007-plugins-in-any-language.md) |
 | `protocol` | The contract for every language and machine | `poltergeist-protocol` | [0007](../adr/0007-plugins-in-any-language.md) |
 

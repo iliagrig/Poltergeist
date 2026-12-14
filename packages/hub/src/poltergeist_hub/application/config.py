@@ -3,7 +3,6 @@
 from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import tzinfo
-from ipaddress import ip_address
 from typing import Any
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
@@ -45,18 +44,13 @@ class HubConfig(BaseModel, extra="forbid", frozen=True):
 
     listen: str = Field(
         default="127.0.0.1:8765",
-        description="host:port where nodes connect; loopback only until node tokens exist",
+        description="host:port where nodes connect; every node shows its token",
     )
 
     @field_validator("listen")
     @classmethod
-    def _loopback(cls, listen: str) -> str:
-        host, port = address(listen)
-        if host != "localhost" and not _is_loopback(host):
-            raise ValueError(
-                f"{host} isn't loopback: until node tokens exist, a remote node"
-                " reaches the hub through an SSH tunnel"
-            )
+    def _address(cls, listen: str) -> str:
+        _, port = address(listen)
         if not 0 < port < 2**16:
             raise ValueError(f"no port {port}")
         return listen
@@ -73,13 +67,6 @@ def address(listen: str) -> tuple[str, int]:
     if not colon or not host or not port.isdigit():
         raise ValueError(f"{listen!r} isn't host:port")
     return host.removeprefix("[").removesuffix("]"), int(port)
-
-
-def _is_loopback(host: str) -> bool:
-    try:
-        return ip_address(host).is_loopback
-    except ValueError:
-        return False
 
 
 class HubTables(BaseModel, extra="forbid", frozen=True):

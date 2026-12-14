@@ -7,7 +7,9 @@ import sys
 from collections.abc import Collection, Sequence
 from importlib.metadata import entry_points
 from importlib.resources import files
+from ipaddress import ip_address
 from pathlib import Path
+from urllib.parse import urlsplit
 
 from poltergeist_hub.adapters.cli import chat
 from poltergeist_hub.adapters.fluent_packs import FluentPacks
@@ -20,6 +22,7 @@ from poltergeist_hub.adapters.plugins import (
     start_speech_to_text,
     start_text_to_speech,
 )
+from poltergeist_hub.application.access import Access
 from poltergeist_hub.application.assistant import Assistant
 from poltergeist_hub.application.commands import CommandRegistry
 from poltergeist_hub.application.config import Config, address, json_schema, load
@@ -36,6 +39,7 @@ from poltergeist_runtime.plugins import (
     choose_provider,
     load_plugins,
 )
+from poltergeist_runtime.state import LOCAL_HUB, HubKey, directory, write_key
 from poltergeist_sdk import LanguageDetector, Plugin, SpeechToText, TextToSpeech
 
 PACKS = files("poltergeist_hub") / "language"
@@ -127,14 +131,42 @@ async def _hub(plugins: Sequence[Plugin], config: Config) -> None:
     tts = start_text_to_speech(plugins, config)
     assistant = await build_assistant(plugins, config)
     _warn(config)
-    server = NodeServer(Voice(assistant, stt, tts))
+    access = Access()
+    server = NodeServer(Voice(assistant, stt, tts), access)
     try:
         async with server.serving(*address(config.hub.listen)) as url:
-            sys.stdout.write(f"polter: nodes connect to {url}\n")
-            sys.stdout.flush()
-            await asyncio.Event().wait()
+            local = _offer_locally(HubKey(url=_here(url), token=access.local_token))
+            try:
+                sys.stdout.write(f"polter: nodes connect to {url}\n")
+                sys.stdout.flush()
+                await asyncio.Event().wait()
+            finally:
+                local.unlink(missing_ok=True)
     except OSError as error:
         raise StartupError(f"can't listen on {config.hub.listen}: {error.strerror}") from error
+
+
+def _offer_locally(key: HubKey) -> Path:
+    """Where nodes on this machine find the hub and its local token."""
+    path = directory() / LOCAL_HUB
+    try:
+        write_key(path, key)
+    except OSError as error:
+        raise StartupError(f"can't write {shown(path)}: {error.strerror}") from error
+    return path
+
+
+def _here(url: str) -> str:
+    """The URL as a node on this machine reaches it: any address includes loopback."""
+    parts = urlsplit(url)
+    try:
+        host = ip_address(parts.hostname or "")
+    except ValueError:
+        return url
+    if not host.is_unspecified:
+        return url
+    loopback = "127.0.0.1" if host.version == 4 else "[::1]"  # noqa: PLR2004 - IPv4
+    return f"{parts.scheme}://{loopback}:{parts.port}"
 
 
 async def _prepare(plugins: Sequence[Plugin], config: Config) -> None:

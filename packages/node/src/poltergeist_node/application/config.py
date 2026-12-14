@@ -24,11 +24,6 @@ class NodeConfig(BaseModel, extra="forbid", frozen=True):
         default_factory=this_computer,
         description="What the hub calls this node; default: this computer's name",
     )
-    hub: str = Field(
-        default="ws://127.0.0.1:8765",
-        pattern=r"^wss?://[^/]+",
-        description="The hub's URL, as `polter hub` prints it",
-    )
 
 
 class VoiceConfig(BaseModel, extra="forbid", frozen=True):

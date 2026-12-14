@@ -275,7 +275,7 @@ url = "wss://polter.example.com"  # what polter invite tells nodes; default: fro
 - Wake word: the next stage.
 - `tools` and `events`: with the smart home.
 - Opus: if the measured link needs it.
-- Finding the hub on the local network: `[node] hub` names it.
+- Finding the hub on the local network: the invite names it.
 - The messages' JSON Schema for other languages: with the first node in another language, as [0007](../adr/0007-plugins-in-any-language.md) asks.
 - Barge-in: needs echo cancellation.
 - A command for a node whose link drops: with `tools`, as a job ([0004](../adr/0004-commands-run-as-jobs.md)).
