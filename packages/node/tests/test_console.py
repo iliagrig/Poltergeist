@@ -176,7 +176,8 @@ def test_a_failing_voice_activity_detector_is_reported(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
     vad = Loudness(fails=RuntimeError("no model"))
-    _, err = talk(monkeypatch, capsys, Hub(), "\n\n", [SPEECH], vad=vad)
+    # One Enter: the failure ends the turn, and a second Enter would start another.
+    _, err = talk(monkeypatch, capsys, Hub(), "\n", [SPEECH], vad=vad)
     assert err == "polter-node: voice activity detection failed: no model\n"
 
 
