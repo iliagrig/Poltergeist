@@ -59,7 +59,7 @@ flowchart LR
     R -->|main only| G
 ```
 
-[`smoke-test.sh`](../../deploy/docker/smoke-test.sh) runs the image locked down, as compose does: `polter config check` passes, a node with its token says hello and stays connected, and one without is refused.
+[`smoke-test.sh`](../../deploy/docker/smoke-test.sh) runs the image locked down, as compose does, with the example `hub.toml` and a state volume: `polter config check` passes, a node joins by invite and stays connected with its token, and one without is refused.
 
 ## The image
 

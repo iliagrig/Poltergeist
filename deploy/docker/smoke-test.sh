@@ -1,18 +1,23 @@
 #!/usr/bin/env bash
-# Runs the hub's image locked down, as compose.yaml does, and checks a node can say hello.
+# Runs the hub's image locked down, as compose.yaml does, and checks a node joins by invite,
+# connects with its token, and that a node without one is refused.
 # Usage: deploy/docker/smoke-test.sh IMAGE
 set -euo pipefail
 
 image=$1
 name=polter-smoke-$$
+state=polter-smoke-$$
+config=$(cd "$(dirname "$0")/../examples/cloud-hub" && pwd)/hub.toml
 locked=(--read-only --cap-drop ALL --security-opt no-new-privileges:true)
+mounts=(--volume "$config:/config/poltergeist/hub.toml:ro" --volume "$state:/var/lib/poltergeist")
 # Keys the providers accept at start; nothing here reaches them.
 keys=(--env GLADIA_API_KEY=smoke --env ELEVENLABS_API_KEY=smoke)
 
-docker run --rm "${locked[@]}" "${keys[@]}" "$image" config check
+trap 'docker rm --force "$name" >/dev/null 2>&1; docker volume rm "$state" >/dev/null 2>&1' EXIT
+docker run --rm "${locked[@]}" "${mounts[@]}" "${keys[@]}" "$image" config check
 
-docker run --detach --name "$name" --network host "${locked[@]}" "${keys[@]}" "$image" >/dev/null
-trap 'docker rm --force "$name" >/dev/null' EXIT
+docker run --detach --name "$name" --publish 127.0.0.1:8765:8765 \
+    "${locked[@]}" "${mounts[@]}" "${keys[@]}" "$image" >/dev/null
 # Not `docker logs | grep --quiet`: grep's early exit fails the pipe under pipefail.
 logged() { grep --quiet --fixed-strings "$1" <<<"$(docker logs "$name" 2>&1)"; }
 fail() {
@@ -27,22 +32,46 @@ for _ in $(seq 60); do
 done
 logged "nodes connect to" || fail "the hub didn't start in 60 s"
 
-# A node from the image's own Python: hello, and the hub keeps the connection.
+invite=$(docker exec "$name" polter invite) || fail "no invite"
+code=$(awk '/polter-node join/ {print $4}' <<<"$invite")
+
+# A node from the image's own Python: joins, says hello with its token, and stays.
 docker run --rm --network host --entrypoint python "$image" -c '
 import asyncio
-from websockets.asyncio.client import connect
+import json
+import sys
 
-async def hello():
-    async with connect("ws://127.0.0.1:8765", subprotocols=["poltergeist.v1"]) as hub:
-        await hub.send("{\"type\": \"hello\", \"node\": \"smoke\", \"capabilities\": []}")
+from websockets.asyncio.client import connect
+from websockets.exceptions import InvalidStatus
+
+HELLO = json.dumps({"type": "hello", "node": "smoke", "capabilities": []})
+
+
+def knock(token):
+    headers = {"Authorization": f"Bearer {token}"} if token else {}
+    return connect("ws://127.0.0.1:8765", additional_headers=headers, subprotocols=["poltergeist.v1"])
+
+
+async def main(code):
+    async with knock(code) as hub:
+        await hub.send(HELLO)
+        token = json.loads(await hub.recv())["token"]
+    async with knock(token) as hub:
+        await hub.send(HELLO)
         await asyncio.sleep(1)  # a hub that refused would close by now
         await (await hub.ping())  # the pong: the connection is alive
+    try:
+        async with knock(None):
+            sys.exit("a node without a token got in")
+    except InvalidStatus as error:
+        assert error.response.status_code == 401, error
 
-asyncio.run(hello())
-'
+
+asyncio.run(main(sys.argv[1]))
+' "$code"
 
 docker stop --time 5 "$name" >/dev/null
-for line in "smoke connected" "smoke disconnected"; do
+for line in "smoke joined" "smoke connected" "smoke disconnected" "refused"; do
     logged "$line" || fail "no \"$line\""
 done
 echo "smoke test: ok"

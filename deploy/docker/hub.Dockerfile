@@ -61,12 +61,16 @@ RUN --mount=from=uv,source=/uv,target=/bin/uv \
     uv sync --project /src --locked --no-dev --no-editable $PACKAGES \
     && python -m compileall -q /opt/poltergeist/lib/python3.14/site-packages/poltergeist_*
 
+# The hub's state, the joined nodes: a volume mounts here and takes its owner.
+RUN install --directory --owner 10001 --group 10001 --mode 700 /var/lib/poltergeist
+
 LABEL org.opencontainers.image.title="poltergeist-hub" \
       org.opencontainers.image.description="Poltergeist's hub: nodes connect to it and Polter answers them" \
       org.opencontainers.image.source="https://github.com/iliagrig/Poltergeist" \
       org.opencontainers.image.licenses="AGPL-3.0-only"
 ENV XDG_CONFIG_HOME=/config \
     XDG_CACHE_HOME=/var/cache \
+    XDG_STATE_HOME=/var/lib \
     PYTHONDONTWRITEBYTECODE=1 \
     ORT_DISABLE_TELEMETRY=1
 USER 10001:10001

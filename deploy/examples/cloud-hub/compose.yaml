@@ -1,13 +1,14 @@
-# The hub on a server; nodes reach it through an SSH tunnel until node tokens.
+# The hub on a server, behind a proxy such as Caddy that ends TLS.
 # Setup: docs/guides/cloud-hub.md
 services:
   hub:
     image: ghcr.io/iliagrig/poltergeist-hub:main
-    # The hub listens on loopback only; on the host's network that's the server's loopback.
-    network_mode: host
+    # On the server's loopback only: nodes come through the proxy.
+    ports: ["127.0.0.1:8765:8765"]
     env_file: .env
     volumes:
       - ./hub.toml:/config/poltergeist/hub.toml:ro
+      - state:/var/lib/poltergeist  # the joined nodes
     read_only: true
     cap_drop: [ALL]
     security_opt: [no-new-privileges:true]
@@ -15,3 +16,6 @@ services:
     restart: unless-stopped
     logging:
       options: { max-size: 10m, max-file: "3" }
+
+volumes:
+  state:
