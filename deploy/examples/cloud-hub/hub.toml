@@ -1,0 +1,5 @@
+# Every setting: docs/architecture/config.md
+version = 1
+
+[hub]
+timezone = "Europe/Vienna"  # the home's; servers run in UTC
