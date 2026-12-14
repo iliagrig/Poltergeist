@@ -90,6 +90,17 @@ From the last word to the first sound, measured on a Mac over home Wi-Fi:
 
 Live, the whole turn on recorded phrases: text 0.76–0.91 s, first audio 0.95–1.08 s after the last word. A 0.3 s pause brings the text 0.2 s sooner.
 
+Each turn logs its timings, counted from `phrase_end` on each side's own clock:
+
+```
+hub   mac: turn 1: text in 0.31 s, first audio in 0.52 s, round trip 41 ms
+node  turn 1: first audio in 0.58 s
+```
+
+- The node's `first audio in` is what the user waits; minus the hub's, it's the link.
+- Add the pause and Silero's lag, 0.55–0.7 s, for the time from the last word.
+- `round trip`: the node's last ping, every 10 s.
+
 - Silero takes 0.07 ms per 32 ms window on a Mac: it runs in the event loop.
 - Opening a Gladia session takes 0.3–0.7 s. It overlaps the phrase: the plugin opens it at the first audio and buffers until connected.
 - ElevenLabs reuses one connection, alive after 90 s idle; only the first reply pays for a new one.
@@ -238,6 +249,7 @@ Enter: talk, Enter again: done, Ctrl-D: quit
 | Eval speech | Own recordings · Common Voice · FLEURS | FLEURS: `en`, `ru` and 100 more languages, ungated, a standard benchmark. Common Voice needs an account; own recordings come with the node. Its sentences are longer than commands, so VAD cut-offs are a worst case |
 | Eval clips | Random · the first N of the test archive | The first 20 per language at a pinned revision: the same clips every run, and the download stops after them, ~10 MB instead of 290–430 MB |
 | When `evals/stt` runs | `poe check` · on demand | On demand: CI has no keys, and each run costs ~7 min of provider audio |
+| Turn timings | None · the hub's · both sides' | Both sides': the hub's show its stages, the node's what the user waits, and their difference is the link. Each on its own clock, so the two needn't agree on the time |
 
 ## Checklist
 
