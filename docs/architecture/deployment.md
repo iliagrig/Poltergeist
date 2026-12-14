@@ -95,7 +95,16 @@ A hub on the VPS is closer to its providers and one round trip from home:
 | The Mac, away from home | 33–276 ms, 95 on average | 308 ms | 208 ms |
 | The Mac, at home | To measure | | |
 
-From home: ten phrases through the tunnel; the turns' timings go here and into [voice](voice.md#latency).
+A turn through the tunnel, from a 5 s recorded phrase sent in real time five times, counted from `phrase_end` ([timings](voice.md#latency)):
+
+| Measured on | Text | First audio |
+|---|---|---|
+| The hub on the VPS | 0.06–0.09 s | 0.19–0.27 s; 0.41 s on a new ElevenLabs connection |
+| The node, the Mac away from home, ping 76–160 ms | | 0.34–0.40 s; 0.55 and 0.73 s when the link stalled |
+
+- The hub hears sooner than on the Mac, where text took 0.12–0.14 s.
+- The link adds 0.1–0.15 s, and its stalls up to 0.5 s.
+- From home: ten spoken phrases, to measure.
 
 ## Decisions
 
