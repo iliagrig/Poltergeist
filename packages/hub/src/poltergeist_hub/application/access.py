@@ -108,6 +108,15 @@ class Access:
             records.nodes[name] = JoinedNode(_sha256(token), joined=self._now())
         return token
 
+    def joined(self) -> dict[str, JoinedNode]:
+        """The joined nodes, by name."""
+        return dict(sorted(self._store.read().nodes.items()))
+
+    def remove(self, name: str) -> bool:
+        """Revokes the node's token; False if no node joined under `name`."""
+        with self._store.change() as records:
+            return records.nodes.pop(name, None) is not None
+
     def _forget_expired(self, records: Records) -> None:
         now = self._now()
         records.invites = {code: at for code, at in records.invites.items() if at > now}
