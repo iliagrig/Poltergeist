@@ -1,6 +1,6 @@
 # 0015. Nodes join with an invite and keep their own token
 
-- **Status:** Proposed
+- **Status:** Accepted
 - **Date:** 2026-12-14
 
 ## Context
