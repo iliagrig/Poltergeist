@@ -17,6 +17,7 @@
 | [0013](0013-plugins-return-data-hub-picks-words.md) | Plugins return data; the hub picks the words | Accepted |
 | [0014](0014-roles-ship-as-container-images.md) | Roles ship as container images | Accepted |
 | [0015](0015-nodes-join-with-an-invite.md) | Nodes join with an invite and keep their own token | Accepted |
+| [0016](0016-wake-words-baked-and-rated-per-word.md) | Wake words baked and rated per word, on clean data | Proposed |
 
 ## Rules
 

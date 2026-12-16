@@ -38,3 +38,7 @@
 | GPL-3.0 | Running it as a service isn't distribution, so changes may stay closed |
 | PolyForm Noncommercial, BSL | Not open source; deters contributors |
 | AGPL for everything | Pushes plugin and client authors toward AGPL |
+
+## Updates
+
+- 2026-12-16: the wake word tool and the models it makes are Apache-2.0, so anyone may reuse them: [0016](0016-wake-words-baked-and-rated-per-word.md).

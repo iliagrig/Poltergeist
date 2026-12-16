@@ -272,7 +272,7 @@ url = "wss://felix.example.com"  # what felix invite tells nodes; default: from 
 - Joining from the admin panel, by a QR code or a code Felix says aloud: with the panel.
 - What each node may do, such as which devices it reaches: with `tools`.
 - TLS in the hub, for a setup without a proxy: when one needs it.
-- Wake word: the next stage.
+- Wake word: [its own doc](wakeword.md).
 - `tools` and `events`: with the smart home.
 - Opus: if the measured link needs it.
 - Finding the hub on the local network: the invite names it.
