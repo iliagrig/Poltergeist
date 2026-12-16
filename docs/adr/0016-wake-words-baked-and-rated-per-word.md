@@ -9,7 +9,7 @@
 - The models and features openWakeWord ships are CC BY-NC-SA. Its package needs `tflite-runtime`, which has no wheel for Python 3.14 on Linux, so it can't install on a Pi.
 - Whatever ships must allow commercial use and must not pass on share-alike terms ([0011](0011-agpl-platform-apache-contracts.md)).
 - ElevenLabs forbids using its output to develop or improve any AI model, item 8 of its use policy. LiveKit's built-in data generation sends text to commercial TTS providers through LiveKit Inference. The Common Voice datasheet forbids imitating its speakers.
-- livekit-wakeword's pretrained encoder adapts to a phrase without training. In our trial with 30 synthetic voices against other speech, it caught «Феликс» and «Алиса» 98% of the time, «Полтэр» at most 19%. The word decides more than training would.
+- livekit-wakeword's pretrained encoder adapts to a phrase without training. At one false alarm an hour, it catches «Феликс» in 88% of synthetic wakes, «Полтэр» in 69%. The word and how it's spelled for the encoder decide a lot: «Полтэр» spelled `polter` catches 3%.
 - Training a word costs about two weeks of data pipeline, then a night of generation per word.
 - A node runs on a Pi's CPU and listens all the time.
 - Our real voices come from the household: personal data.

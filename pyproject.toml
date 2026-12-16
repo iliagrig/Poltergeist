@@ -32,9 +32,16 @@ cmd = "lint-imports"
 help = "Run tests"
 cmd = "pytest"
 
+[tool.poe.tasks.training]
+help = "Check the training tools, each in its own environment: they need torch"
+sequence = [
+    { cmd = "uv run --locked mypy", cwd = "training/wakeword" },
+    { cmd = "uv run --locked pytest", cwd = "training/wakeword" },
+]
+
 [tool.poe.tasks.check]
 help = "Everything CI runs"
-sequence = ["lint", "types", "arch", "test"]
+sequence = ["lint", "types", "arch", "test", "training"]
 
 [tool.poe.tasks.evals-stt]
 help = "Speech evals on FLEURS: needs keys, costs provider minutes"
@@ -70,7 +77,7 @@ ignore_missing_imports = true
 
 [tool.pytest]
 strict = true
-addopts = ["--import-mode=importlib", "-m", "not live"]
+addopts = ["--import-mode=importlib", "-m", "not live", "--ignore=training"]
 markers = ["live: calls paid APIs and downloads data; `poe evals-stt` runs these"]
 
 # One contract per rule in docs/architecture/repository.md#dependency-rules

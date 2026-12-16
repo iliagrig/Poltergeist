@@ -1,0 +1,36 @@
+# Every dataset and model the tool downloads, with its license: docs/architecture/wakeword.md#data.
+# A run that asks for a source missing here fails.
+
+[encoders]
+what = "livekit-wakeword's pretrained encoders, release v2.0.0"
+license = "Apache-2.0"
+url = "https://github.com/livekit/livekit-wakeword/releases/tag/v2.0.0"
+use = "The detector a word is baked into"
+
+[silero]
+what = "Silero TTS v5_cis_base: 29 Russian voices"
+license = "MIT"
+url = "https://models.silero.ai/models/tts/ru/v5_cis_base.pt"
+sha256 = "ba41b18f6a707ad93605a162998865e7c087153d2e010a26dd02229dab0e672a"
+use = "The voices a word is rated on"
+
+[fleurs]
+what = "FLEURS, validation: ru_ru, en_us"
+license = "CC-BY-4.0"
+url = "https://huggingface.co/datasets/google/fleurs"
+revision = "70bb2e84b976b7e960aa89f1c648e09c59f894dd"
+use = "Calibration: speech that isn't the word"
+
+[common_voice]
+what = "Mozilla Common Voice 17.0, validation: ru. Mirrored by fixie-ai"
+license = "CC0-1.0"
+url = "https://huggingface.co/datasets/fixie-ai/common_voice_17_0"
+revision = "34f78a43893414e7b6e271ba94c1d5e05f18b239"
+use = "Calibration: speech that isn't the word"
+
+[musan_noise]
+what = "MUSAN noise: Free Sound files in the public domain, Sound Bible files in the public domain or CC BY 3.0"
+license = "CC-BY-4.0, files public domain or CC-BY-3.0"
+url = "https://huggingface.co/datasets/FluidInference/musan"
+revision = "3edcfdf89b56dbe6a395ff29f9c29489e03d1321"
+use = "Calibration: noise"
