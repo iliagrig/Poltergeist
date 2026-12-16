@@ -44,7 +44,7 @@ flowchart LR
 
 - Plugins return data and never words. The hub says it in the user's language, so a new language is added once, for all plugins.
 - Every stage streams, so Felix starts speaking before the answer is complete ([0005](../adr/0005-streaming-voice-pipeline.md)).
-- Frequent phrases take the fast path; the agent handles the rest ([0012](../adr/0012-intents-by-meaning-agent-fallback.md), [0006](../adr/0006-agent-loop-over-commands.md)).
+- Frequent phrases take the fast path; the [agent](agent.md) handles the rest ([0012](../adr/0012-intents-by-meaning-agent-fallback.md), [0006](../adr/0006-agent-loop-over-commands.md)).
 
 ## A turn
 

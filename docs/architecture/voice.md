@@ -274,7 +274,7 @@ Enter: talk, Enter again: done, Ctrl-D: quit
 - Answering before the pause ends, on a turn-end model or the STT's finals: after `evals/stt` counts cut-off phrases.
 - Checking a phrase's speaking rate against made-up text: once an STT makes text up again. The made-up "Продолжение следует" ran at 99–687 characters a second, speech at 15–24, but one real short utterance at 52; confidence and VAD didn't tell them apart. `evals/stt` shows a return in WER.
 - Barge-in, filler phrases, acting on partials: need echo cancellation.
-- Streaming LLM sentences into TTS: with the agent.
+- Streaming LLM sentences into TTS: with the [agent](agent.md).
 - Listing a provider's voices from `felix`: its website lists them.
 - Caching spoken phrases: when credits run short.
 - Local providers and fallback chains: with a second provider per port.
