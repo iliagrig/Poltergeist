@@ -1,27 +1,27 @@
 [project]
-name = "poltergeist-node"
+name = "felix-node"
 version = "0.1.0"
-description = "Poltergeist node: Polter's ears and mouth in a room"
+description = "Felix Home node: Felix's ears and mouth in a room"
 authors = [{ name = "Ilia Grigorev" }]
 license = "AGPL-3.0-only"
 requires-python = ">=3.14"
 dependencies = [
-    "poltergeist-protocol",
-    "poltergeist-runtime",
-    "poltergeist-sdk",
+    "felix-protocol",
+    "felix-runtime",
+    "felix-sdk",
     "pydantic>=2.14.4",
     "sounddevice>=0.5.6",
     "websockets>=17.4",
 ]
 
 [project.scripts]
-polter-node = "poltergeist_node.bootstrap:main"
+felix-node = "felix_node.bootstrap:main"
 
 [build-system]
 requires = ["uv_build>=0.13.13,<0.14.0"]
 build-backend = "uv_build"
 
 [tool.uv.sources]
-poltergeist-sdk = { workspace = true }
-poltergeist-protocol = { workspace = true }
-poltergeist-runtime = { workspace = true }
+felix-sdk = { workspace = true }
+felix-protocol = { workspace = true }
+felix-runtime = { workspace = true }

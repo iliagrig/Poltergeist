@@ -16,23 +16,23 @@ The contract is language-neutral: the commands and events of [0004](0004-command
 ```mermaid
 flowchart LR
     P[Python plugin] -->|in process, sdk| R["Hub: commands and events"]
-    X[Plugin in any language] -->|Poltergeist protocol| R
+    X[Plugin in any language] -->|Felix Home protocol| R
     M[MCP server] -->|MCP client adapter| R
 ```
 
 | Transport | For |
 |---|---|
-| In process | Python plugins through `poltergeist-sdk` |
-| Poltergeist protocol, JSON over WebSocket | Any language. An external plugin is a [node](0001-hub-and-nodes-are-roles.md) with the capabilities `tools` and `events` |
+| In process | Python plugins through `felix-sdk` |
+| Felix Home protocol, JSON over WebSocket | Any language. An external plugin is a [node](0001-hub-and-nodes-are-roles.md) with the capabilities `tools` and `events` |
 | MCP | Existing MCP servers become tools |
 
 - Only JSON types cross the contract: ISO 8601 durations (`PT5M`) and timestamps with an offset, never Python objects.
-- Pydantic models in `poltergeist-protocol` are the source of truth. Their JSON Schema is committed, CI checks it's current, and other languages generate types from it.
+- Pydantic models in `felix-protocol` are the source of truth. Their JSON Schema is committed, CI checks it's current, and other languages generate types from it.
 
 ## Consequences
 
 - **Gain:** a tool in any language, on any machine.
-- **Gain:** every MCP server is a ready tool for Polter.
+- **Gain:** every MCP server is a ready tool for Felix.
 - **Cost:** the protocol is a public API with strict semver.
 - **Cost:** MCP tools can't publish events; the adapter wraps their calls as jobs.
 

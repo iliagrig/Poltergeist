@@ -1,6 +1,6 @@
 ---
 name: sync-docs
-description: Updates Poltergeist's docs to match the staged changes, so each commit carries its own doc updates. Run it before every `git commit` in this repository (a hook rejects commits it hasn't approved), and whenever the user asks to check, refresh or fix the docs.
+description: Updates Felix Home's docs to match the staged changes, so each commit carries its own doc updates. Run it before every `git commit` in this repository (a hook rejects commits it hasn't approved), and whenever the user asks to check, refresh or fix the docs.
 ---
 
 # Sync docs
@@ -27,7 +27,7 @@ Readers trust docs, so a stale doc does more harm than a missing one. Before eac
 
 | Doc | Owns |
 |---|---|
-| `README.md` | What Poltergeist is, status, quick start |
+| `README.md` | What Felix Home is, status, quick start |
 | `CLAUDE.md` | How Claude works here: commands, commit and writing rules |
 | `docs/` | One topic per folder, see the [layout](../../../docs/architecture/repository.md#layout) |
 | `docs/architecture/` | How each part works: flows, API, answers to the design checklist |

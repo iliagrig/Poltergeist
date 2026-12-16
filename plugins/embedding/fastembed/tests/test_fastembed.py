@@ -4,8 +4,8 @@ from collections.abc import Sequence
 
 import pytest
 
-from poltergeist_embedding_fastembed import FastEmbedConfig, FastEmbedder, cache_dir, embedder
-from poltergeist_sdk import Embedder
+from felix_embedding_fastembed import FastEmbedConfig, FastEmbedder, cache_dir, embedder
+from felix_sdk import Embedder
 
 
 @pytest.fixture(scope="module")

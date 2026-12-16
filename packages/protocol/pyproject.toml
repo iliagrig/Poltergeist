@@ -1,7 +1,7 @@
 [project]
-name = "poltergeist-protocol"
+name = "felix-protocol"
 version = "0.1.0"
-description = "Language-neutral contract of Poltergeist: commands, outcomes, events"
+description = "Language-neutral contract of Felix Home: commands, outcomes, events"
 authors = [{ name = "Ilia Grigorev" }]
 license = "Apache-2.0"
 license-files = ["LICENSE"]

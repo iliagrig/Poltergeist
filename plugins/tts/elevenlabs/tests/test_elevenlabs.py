@@ -5,8 +5,8 @@ import httpx
 import pytest
 from pydantic import SecretStr
 
-from poltergeist_sdk import TextToSpeech
-from poltergeist_tts_elevenlabs import ElevenLabs, ElevenLabsConfig, ElevenLabsError, plugin
+from felix_sdk import TextToSpeech
+from felix_tts_elevenlabs import ElevenLabs, ElevenLabsConfig, ElevenLabsError, plugin
 
 CONFIG = ElevenLabsConfig(api_key=SecretStr("el-test"), voices={"ru": "anna"})
 

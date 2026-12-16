@@ -3,9 +3,9 @@ from typing import Any
 
 import pytest
 
-from poltergeist_node.application import config
-from poltergeist_node.application.config import load
-from poltergeist_runtime.config import ConfigError
+from felix_node.application import config
+from felix_node.application.config import load
+from felix_runtime.config import ConfigError
 
 
 def test_a_file_names_the_node_and_its_pause() -> None:

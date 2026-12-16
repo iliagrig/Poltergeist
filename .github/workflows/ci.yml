@@ -13,9 +13,9 @@ concurrency:
   cancel-in-progress: true
 
 env:
-  IMAGE: ghcr.io/iliagrig/poltergeist-hub
+  IMAGE: ghcr.io/iliagrig/felix-hub
   # Images go out from main of this repo only; a fork's CI builds and tests them.
-  PUBLISH: ${{ github.repository == 'iliagrig/Poltergeist' && github.ref == 'refs/heads/main' }}
+  PUBLISH: ${{ github.repository == 'iliagrig/felix-home' && github.ref == 'refs/heads/main' }}
 
 jobs:
   poe-check:
@@ -29,7 +29,7 @@ jobs:
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
-          path: ~/.cache/poltergeist
+          path: ~/.cache/felix
           key: models-${{ hashFiles('plugins/embedding/*/src/**/*.py') }}
       - run: uv sync --locked
       - run: uv run poe check
@@ -54,11 +54,11 @@ jobs:
           file: deploy/docker/hub.Dockerfile
           platforms: ${{ matrix.platform }}
           load: true
-          tags: poltergeist-hub:test
+          tags: felix-hub:test
           # Unchanged layers keep their digests, so an update pulls only what changed.
           cache-from: type=gha,scope=hub-${{ matrix.platform }}
           cache-to: type=gha,scope=hub-${{ matrix.platform }},mode=max
-      - run: deploy/docker/smoke-test.sh poltergeist-hub:test
+      - run: deploy/docker/smoke-test.sh felix-hub:test
       - if: env.PUBLISH == 'true'
         uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
         with:
@@ -99,7 +99,7 @@ jobs:
 
   publish:
     # One tag for both architectures, once everything passed.
-    if: github.repository == 'iliagrig/Poltergeist' && github.ref == 'refs/heads/main'
+    if: github.repository == 'iliagrig/felix-home' && github.ref == 'refs/heads/main'
     needs: check
     runs-on: ubicloud-standard-2
     permissions:

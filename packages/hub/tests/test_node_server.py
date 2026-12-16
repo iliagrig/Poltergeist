@@ -12,16 +12,16 @@ from websockets.exceptions import InvalidStatus
 from websockets.frames import CloseCode
 from websockets.typing import Subprotocol
 
-from poltergeist_hub.adapters import node_server
-from poltergeist_hub.adapters.node_server import NodeServer
-from poltergeist_hub.adapters.state_files import StateFiles
-from poltergeist_hub.application.access import INVITE_FOR, Access
-from poltergeist_hub.application.assistant import Assistant
-from poltergeist_hub.application.commands import CommandRegistry
-from poltergeist_hub.application.intents import Intent
-from poltergeist_hub.application.replies import Arg, Replies
-from poltergeist_hub.application.voice import Voice
-from poltergeist_protocol import (
+from felix_hub.adapters import node_server
+from felix_hub.adapters.node_server import NodeServer
+from felix_hub.adapters.state_files import StateFiles
+from felix_hub.application.access import INVITE_FOR, Access
+from felix_hub.application.assistant import Assistant
+from felix_hub.application.commands import CommandRegistry
+from felix_hub.application.intents import Intent
+from felix_hub.application.replies import Arg, Replies
+from felix_hub.application.voice import Voice
+from felix_protocol import (
     LARGEST_FRAME,
     LONGEST_PHRASE,
     SAMPLE_RATE,
@@ -35,8 +35,8 @@ from poltergeist_protocol import (
     TurnEnd,
     Welcome,
 )
-from poltergeist_runtime.state import directory
-from poltergeist_sdk import Plugin, Transcript
+from felix_runtime.state import directory
+from felix_sdk import Plugin, Transcript
 
 SECOND = b"\x01\x00" * SAMPLE_RATE
 TICK = Transcript("tick", "ru")
@@ -310,7 +310,7 @@ def test_a_connection_starts_with_hello(
     assert capsys.readouterr().err.endswith(f": protocol error: {reason}\n")
 
 
-@pytest.mark.parametrize("subprotocols", [None, [Subprotocol("poltergeist.v0")]])
+@pytest.mark.parametrize("subprotocols", [None, [Subprotocol("felix.v0")]])
 def test_a_client_without_the_protocol_is_refused(subprotocols: list[Subprotocol] | None) -> None:
     async def offer(hub: Hub) -> int:
         with pytest.raises(InvalidStatus) as refused:
@@ -422,7 +422,7 @@ def test_a_node_without_its_token_is_refused_before_the_websocket_opens(
         assert run(lambda hub: refused(hub, token)) == (401, f"{why}\n".encode())
     [(level, message)] = refusals(caplog)
     assert level == logging.INFO
-    assert re.fullmatch(rf"polter: refused 127\.0\.0\.1:\d+: {why}", message)
+    assert re.fullmatch(rf"felix: refused 127\.0\.0\.1:\d+: {why}", message)
 
 
 def test_behind_a_proxy_a_refusal_names_the_address_it_forwards_for(
@@ -431,7 +431,7 @@ def test_behind_a_proxy_a_refusal_names_the_address_it_forwards_for(
     forwarded = {"X-Forwarded-For": "198.51.100.1, 203.0.113.7"}
     with caplog.at_level(logging.INFO):
         run(lambda hub: refused(hub, "a guess", additional_headers=forwarded))
-    assert refusals(caplog) == [(logging.INFO, "polter: refused 203.0.113.7: unknown token")]
+    assert refusals(caplog) == [(logging.INFO, "felix: refused 203.0.113.7: unknown token")]
 
 
 def test_a_request_that_isnt_a_nodes_is_refused_with_only_a_debug_line(
@@ -545,7 +545,7 @@ def test_a_node_whose_token_is_revoked_is_dropped(
 
     assert run(revoked) == (
         CloseCode.POLICY_VIOLATION,
-        "the hub revoked this node's token; to join again, run polter invite",
+        "the hub revoked this node's token; to join again, run felix invite",
     )
     out = capsys.readouterr().out
     assert "kitchen's token was revoked\nkitchen disconnected\n" in out

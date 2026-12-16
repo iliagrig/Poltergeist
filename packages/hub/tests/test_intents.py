@@ -3,8 +3,8 @@ from collections.abc import Sequence
 
 import pytest
 
-from poltergeist_hub.application.intents import Intent, SemanticMatcher
-from poltergeist_protocol import CommandSpec
+from felix_hub.application.intents import Intent, SemanticMatcher
+from felix_protocol import CommandSpec
 
 # Phrases point in set directions, so each test knows its similarities.
 DIRECTIONS = {

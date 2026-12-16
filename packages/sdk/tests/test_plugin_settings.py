@@ -4,9 +4,9 @@ from collections.abc import Sequence
 import pytest
 from pydantic import BaseModel, SecretStr, ValidationError
 
-from poltergeist_sdk import Embedder, Plugin, secret
-from poltergeist_sdk.settings import secret_env
-from poltergeist_sdk.testing import FakeContext
+from felix_sdk import Embedder, Plugin, secret
+from felix_sdk.settings import secret_env
+from felix_sdk.testing import FakeContext
 
 
 class Letters:

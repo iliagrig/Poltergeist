@@ -5,7 +5,7 @@
 A folder appears with its first code. The tree shows the target.
 
 ```
-poltergeist/
+felix-home/
 ├── packages/                 # platform
 │   ├── sdk/                  # plugin API: ports, commands, events, test fakes
 │   ├── protocol/             # messages among hub, nodes, plugins + JSON Schema for other languages
@@ -46,7 +46,7 @@ poltergeist/
 ```
 packages/hub/
 ├── pyproject.toml
-├── src/poltergeist_hub/
+├── src/felix_hub/
 │   ├── domain/               # entities, events, rules; no I/O
 │   ├── application/          # use cases, dialog pipeline, internal ports
 │   ├── adapters/             # SQLite, WebSocket, HTTP, CLI
@@ -60,10 +60,10 @@ Each layer imports only the layers below it: `bootstrap → adapters → applica
 
 | Folder | Distribution | Import |
 |---|---|---|
-| `packages/<name>` | `poltergeist-<name>` | `poltergeist_<name>` |
-| `plugins/<kind>/<name>` | `poltergeist-<kind>-<name>` | `poltergeist_<kind>_<name>` |
+| `packages/<name>` | `felix-<name>` | `felix_<name>` |
+| `plugins/<kind>/<name>` | `felix-<kind>-<name>` | `felix_<kind>_<name>` |
 
-Example: `plugins/device/tuya` → `poltergeist-device-tuya` → `poltergeist_device_tuya`.
+Example: `plugins/device/tuya` → `felix-device-tuya` → `felix_device_tuya`.
 
 ## Dependency rules
 

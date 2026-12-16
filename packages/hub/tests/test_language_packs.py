@@ -4,18 +4,18 @@ from pathlib import Path
 
 import pytest
 
-from poltergeist_hub.adapters.fluent_packs import FluentPacks
-from poltergeist_hub.application.replies import HUB_MESSAGES, KINDS, Replies
-from poltergeist_protocol import REPLY_KINDS, CurrentTime, Reply, Succeeded
+from felix_hub.adapters.fluent_packs import FluentPacks
+from felix_hub.application.replies import HUB_MESSAGES, KINDS, Replies
+from felix_protocol import REPLY_KINDS, CurrentTime, Reply, Succeeded
 
-PACKS = FluentPacks(files("poltergeist_hub") / "language")
+PACKS = FluentPacks(files("felix_hub") / "language")
 VIENNA_WINTER = timezone(timedelta(hours=1))
 SAMPLES: dict[type[Reply], Reply] = {
     CurrentTime: CurrentTime(time=datetime(2026, 12, 13, 13, 5, tzinfo=UTC)),
 }
 
 
-def test_polter_speaks_english_and_russian() -> None:
+def test_felix_speaks_english_and_russian() -> None:
     assert PACKS.languages == {"en", "ru"}
 
 

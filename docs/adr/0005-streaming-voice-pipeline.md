@@ -22,7 +22,7 @@ flowchart LR
 |---|---|
 | Speak the first sentence while the LLM writes the rest | The silence lasts until the first sentence, not the whole answer |
 | Fast path: phrase templates run a command without the LLM | "Turn on the light" answers in about 0.3 s |
-| Filler: no output for about 1 s → a short phrase or sound | The user knows Polter heard |
+| Filler: no output for about 1 s → a short phrase or sound | The user knows Felix heard |
 | Barge-in: speech during playback cancels the turn | `asyncio.TaskGroup` carries the cancellation to the LLM request and TTS |
 
 - Budget from the end of speech to the first sound: 1 s, measured per stage in evals.

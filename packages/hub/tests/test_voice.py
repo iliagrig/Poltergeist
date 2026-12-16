@@ -3,13 +3,13 @@ from collections.abc import AsyncIterable, AsyncIterator, Collection, Mapping
 
 import pytest
 
-from poltergeist_hub.application.assistant import Answer, Assistant
-from poltergeist_hub.application.commands import CommandRegistry
-from poltergeist_hub.application.intents import Intent
-from poltergeist_hub.application.replies import Arg, Replies
-from poltergeist_hub.application.voice import Voice, VoiceError, whole_samples
-from poltergeist_protocol import Actor
-from poltergeist_sdk import Plugin, Transcript
+from felix_hub.application.assistant import Answer, Assistant
+from felix_hub.application.commands import CommandRegistry
+from felix_hub.application.intents import Intent
+from felix_hub.application.replies import Arg, Replies
+from felix_hub.application.voice import Voice, VoiceError, whole_samples
+from felix_protocol import Actor
+from felix_sdk import Plugin, Transcript
 
 ANN = Actor(node="test", user="ann")
 TICK = Transcript("tick", "ru")

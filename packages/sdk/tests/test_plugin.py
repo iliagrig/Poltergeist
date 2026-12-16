@@ -4,9 +4,9 @@ from datetime import UTC, datetime, timedelta
 import pytest
 from pydantic import BaseModel
 
-from poltergeist_protocol import Actor, ErrorCode
-from poltergeist_sdk import CommandError, Context, Plugin
-from poltergeist_sdk.testing import FakeContext
+from felix_protocol import Actor, ErrorCode
+from felix_sdk import CommandError, Context, Plugin
+from felix_sdk.testing import FakeContext
 
 
 class Start(BaseModel):

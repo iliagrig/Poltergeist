@@ -5,20 +5,20 @@
 
 ## Context
 
-- Users run Polter on whatever they have: a Linux server, a VPS, a Raspberry Pi; amd64 or arm64.
+- Users run Felix on whatever they have: a Linux server, a VPS, a Raspberry Pi; amd64 or arm64.
 - The hub needs Python 3.14 and native wheels: onnxruntime, lingua, tokenizers. Few distributions ship 3.14 yet.
 - A home server often runs other services, which a role mustn't disturb.
 - In-process plugins are Python packages found through entry points ([0007](0007-plugins-in-any-language.md)): whatever is installed next to the role.
 
 ## Decision
 
-- Each role ships as an OCI image for amd64 and arm64: `ghcr.io/iliagrig/poltergeist-hub`, and `-node` with the Pi.
+- Each role ships as an OCI image for amd64 and arm64: `ghcr.io/iliagrig/felix-hub`, and `-node` with the Pi.
 - CI builds each architecture on a native runner, tests the image, and publishes it from `main`.
 - An image holds its role, the built-in plugins it runs and their models: it starts without downloads.
 - Config and keys come from the host. The container writes only its state, to a volume.
 - A Python plugin from outside the repo goes into a derived image: `FROM` ours, plus the plugin in its venv.
 - A plugin in another process needs nothing from the image ([0007](0007-plugins-in-any-language.md)).
-- Development stays on uv: `uv sync`, `uv run polter`.
+- Development stays on uv: `uv sync`, `uv run felix`.
 
 ## Consequences
 

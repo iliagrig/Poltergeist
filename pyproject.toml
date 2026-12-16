@@ -52,7 +52,7 @@ select = [
 ]
 
 [tool.ruff.lint.isort]
-known-first-party = ["poltergeist_*"]
+known-first-party = ["felix_*"]
 
 [tool.ruff.lint.per-file-ignores]
 "**/tests/**" = [
@@ -76,68 +76,68 @@ markers = ["live: calls paid APIs and downloads data; `poe evals-stt` runs these
 # One contract per rule in docs/architecture/repository.md#dependency-rules
 [tool.importlinter]
 root_packages = [
-    "poltergeist_protocol",
-    "poltergeist_sdk",
-    "poltergeist_runtime",
-    "poltergeist_hub",
-    "poltergeist_node",
-    "poltergeist_skill_clock",
-    "poltergeist_embedding_fastembed",
-    "poltergeist_langid_lingua",
-    "poltergeist_stt_gladia",
-    "poltergeist_tts_elevenlabs",
-    "poltergeist_vad_silero",
+    "felix_protocol",
+    "felix_sdk",
+    "felix_runtime",
+    "felix_hub",
+    "felix_node",
+    "felix_skill_clock",
+    "felix_embedding_fastembed",
+    "felix_langid_lingua",
+    "felix_stt_gladia",
+    "felix_tts_elevenlabs",
+    "felix_vad_silero",
 ]
 
 [[tool.importlinter.contracts]]
 name = "protocol imports nothing from the project"
 type = "forbidden"
-source_modules = ["poltergeist_protocol"]
+source_modules = ["felix_protocol"]
 forbidden_modules = [
-    "poltergeist_sdk",
-    "poltergeist_runtime",
-    "poltergeist_hub",
-    "poltergeist_node",
+    "felix_sdk",
+    "felix_runtime",
+    "felix_hub",
+    "felix_node",
 ]
 
 [[tool.importlinter.contracts]]
 name = "sdk imports only protocol"
 type = "forbidden"
-source_modules = ["poltergeist_sdk"]
-forbidden_modules = ["poltergeist_runtime", "poltergeist_hub", "poltergeist_node"]
+source_modules = ["felix_sdk"]
+forbidden_modules = ["felix_runtime", "felix_hub", "felix_node"]
 
 [[tool.importlinter.contracts]]
 name = "runtime imports only sdk and protocol"
 type = "forbidden"
-source_modules = ["poltergeist_runtime"]
-forbidden_modules = ["poltergeist_hub", "poltergeist_node"]
+source_modules = ["felix_runtime"]
+forbidden_modules = ["felix_hub", "felix_node"]
 
 [[tool.importlinter.contracts]]
 name = "hub and node never import each other"
 type = "independence"
-modules = ["poltergeist_hub", "poltergeist_node"]
+modules = ["felix_hub", "felix_node"]
 
 [[tool.importlinter.contracts]]
 name = "hub and node layers import only downward"
 type = "layers"
-containers = ["poltergeist_hub", "poltergeist_node"]
+containers = ["felix_hub", "felix_node"]
 layers = ["(bootstrap)", "(adapters)", "(application)", "(domain)"]
 
 [[tool.importlinter.contracts]]
 name = "plugins import only sdk"
 type = "forbidden"
 source_modules = [
-    "poltergeist_skill_clock",
-    "poltergeist_embedding_fastembed",
-    "poltergeist_langid_lingua",
-    "poltergeist_stt_gladia",
-    "poltergeist_tts_elevenlabs",
-    "poltergeist_vad_silero",
+    "felix_skill_clock",
+    "felix_embedding_fastembed",
+    "felix_langid_lingua",
+    "felix_stt_gladia",
+    "felix_tts_elevenlabs",
+    "felix_vad_silero",
 ]
 forbidden_modules = [
-    "poltergeist_hub",
-    "poltergeist_node",
-    "poltergeist_runtime",
-    "poltergeist_protocol",
+    "felix_hub",
+    "felix_node",
+    "felix_runtime",
+    "felix_protocol",
 ]
 allow_indirect_imports = true

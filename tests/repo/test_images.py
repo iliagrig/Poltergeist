@@ -4,9 +4,9 @@ import re
 from importlib.metadata import entry_points
 from pathlib import Path
 
-from poltergeist_hub.bootstrap import runs
-from poltergeist_runtime.plugins import ENTRY_POINT_GROUP
-from poltergeist_sdk import Plugin
+from felix_hub.bootstrap import runs
+from felix_runtime.plugins import ENTRY_POINT_GROUP
+from felix_sdk import Plugin
 
 ROOT = Path(__file__).parents[2]
 
@@ -19,7 +19,7 @@ def test_the_hub_image_installs_the_hub_and_every_plugin_it_runs() -> None:
         for entry in entry_points(group=ENTRY_POINT_GROUP)
         if entry.dist and isinstance(plugin := entry.load(), Plugin) and runs(plugin)
     }
-    assert installed == {"poltergeist-hub", *plugins}
+    assert installed == {"felix-hub", *plugins}
 
 
 def test_the_build_context_takes_only_what_it_lists() -> None:

@@ -1,11 +1,12 @@
 # CLAUDE.md
 
-**Poltergeist** is a self-hosted voice assistant platform (a smart speaker). One hub, nodes in rooms, everything else is a plugin.
+**Felix Home** is a self-hosted voice assistant platform (a smart speaker). One hub, nodes in rooms, everything else is a plugin.
 
 | Name | Used for |
 |---|---|
-| Poltergeist | The project, the repo, the packages |
-| Polter | The assistant: its voice, its wake word, how users address it |
+| Felix Home | The project and its repo, `felix-home` |
+| `felix-*` | Its packages; `felix` and `felix-node` are its commands |
+| Felix | The assistant: its voice, its wake word, how users address it |
 
 ## Repository
 
@@ -17,9 +18,9 @@ Layout, naming and dependency rules: [docs/architecture/repository.md](docs/arch
 | `uv run poe check` | Everything CI runs: style, types, dependency rules, tests, evals |
 | `uv run poe evals-stt` | Speech evals on FLEURS: needs keys, costs provider minutes |
 | `uv run poe fmt` | Format and autofix |
-| `uv run polter hub` | Run the hub: nodes connect to it and Polter answers them |
-| `uv run polter-node` | With the hub running, talk to Polter aloud: Enter, then speak; a pause ends the phrase |
-| `uv run polter chat` | Talk to Polter in text, one phrase per line |
+| `uv run felix hub` | Run the hub: nodes connect to it and Felix answers them |
+| `uv run felix-node` | With the hub running, talk to Felix aloud: Enter, then speak; a pause ends the phrase |
+| `uv run felix chat` | Talk to Felix in text, one phrase per line |
 
 ## Design before code
 

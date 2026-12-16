@@ -1,22 +1,22 @@
 # Node
 
-Polter's ears and mouth in a room, later its hands: it records a phrase, streams it to the hub and plays the answer. Understanding stays on the hub ([0001](../adr/0001-hub-and-nodes-are-roles.md)).
+Felix's ears and mouth in a room, later its hands: it records a phrase, streams it to the hub and plays the answer. Understanding stays on the hub ([0001](../adr/0001-hub-and-nodes-are-roles.md)).
 
 ## Goal
 
 Two terminals on one Mac; the node's moves to a Raspberry Pi later:
 
 ```
-$ uv run polter hub
-polter: nodes connect to ws://127.0.0.1:8765
+$ uv run felix hub
+felix: nodes connect to ws://127.0.0.1:8765
 mac connected
 mac > который час
 mac < Сейчас 14:05.
 ```
 
 ```
-$ uv run polter-node
-polter-node: connected to ws://127.0.0.1:8765 as mac
+$ uv run felix-node
+felix-node: connected to ws://127.0.0.1:8765 as mac
 Enter: talk, a pause: done, Ctrl-D: quit
 listening…        # Enter, "который час", a pause; the answer plays
 turn 1: first audio in 0.21 s
@@ -55,10 +55,10 @@ Where the parts live:
 
 ```mermaid
 flowchart LR
-    subgraph N[polter-node]
+    subgraph N[felix-node]
         K["mic, speaker, Enter"] --- P["phrase end:<br/>VAD, pause"]
     end
-    subgraph H[polter hub]
+    subgraph H[felix hub]
         L[node link] --> V["voice turn:<br/>STT, Assistant, TTS"]
     end
     P <-->|WebSocket| L
@@ -81,7 +81,7 @@ The hub decides which node runs a command; it needn't be the one that heard it. 
 
 ## Protocol
 
-JSON messages and binary audio frames over one WebSocket, subprotocol `poltergeist.v1`:
+JSON messages and binary audio frames over one WebSocket, subprotocol `felix.v1`:
 
 ```
 node → hub  {"type": "hello", "node": "mac", "capabilities": ["audio_in", "audio_out"]}
@@ -100,7 +100,7 @@ hub → node  {"type": "welcome", "token": "…"}   # only to a node that joins,
 - `failed`: the hub couldn't answer aloud. The node says so its own way: a message on the Mac, a beep on a Pi.
 - Anything else is a protocol error: the hub closes the connection with a reason the node prints.
 - The handshake carries the node's token: [joining](#joining).
-- Pydantic models in `poltergeist-protocol` define the messages; hub and node both import them.
+- Pydantic models in `felix-protocol` define the messages; hub and node both import them.
 
 ## Connection
 
@@ -137,29 +137,29 @@ How a lost link is noticed:
 Every node proves who it is with a token. A node on the hub's machine finds one by itself; any other joins once, with an invite ([0015](../adr/0015-nodes-join-with-an-invite.md)).
 
 ```
-server$ polter invite   # in Docker: docker compose exec hub polter invite
+server$ felix invite   # in Docker: docker compose exec hub felix invite
 On the node, within 10 minutes:
-  polter-node join wss://polter.example.com 7KQ2-M9XD
+  felix-node join wss://felix.example.com 7KQ2-M9XD
 ```
 
 ```
-pi$ polter-node join wss://polter.example.com 7KQ2-M9XD
-polter-node: joined wss://polter.example.com as kitchen
-pi$ polter-node
-polter-node: connected to wss://polter.example.com as kitchen
+pi$ felix-node join wss://felix.example.com 7KQ2-M9XD
+felix-node: joined wss://felix.example.com as kitchen
+pi$ felix-node
+felix-node: connected to wss://felix.example.com as kitchen
 ```
 
 ```mermaid
 sequenceDiagram
     participant N as Node
     participant H as Hub
-    Note over N,H: polter-node join, once
+    Note over N,H: felix-node join, once
     N->>H: handshake, Authorization: Bearer CODE
     H->>N: 101, if the code is fresh and unused
     N->>H: hello: kitchen
     H->>N: welcome: kitchen's token
     Note over N: saves the hub's URL and the token
-    Note over N,H: polter-node, every start
+    Note over N,H: felix-node, every start
     N->>H: handshake, Authorization: Bearer TOKEN
     alt its SHA-256 is kitchen's
         H->>N: 101, then hello and turns
@@ -168,29 +168,29 @@ sequenceDiagram
     end
 ```
 
-What each side keeps, in `$XDG_STATE_HOME/poltergeist/`, `~/.local/state/poltergeist` by default:
+What each side keeps, in `$XDG_STATE_HOME/felix/`, `~/.local/state/felix` by default:
 
 | File | Holds | Written by |
 |---|---|---|
-| `nodes.json` | Each joined node's name and its token's SHA-256 | The hub on a join; `polter nodes remove` |
-| `invites.json` | Each code's SHA-256 until it's used or 10 minutes pass | `polter invite`; the hub on a join |
+| `nodes.json` | Each joined node's name and its token's SHA-256 | The hub on a join; `felix nodes remove` |
+| `invites.json` | Each code's SHA-256 until it's used or 10 minutes pass | `felix invite`; the hub on a join |
 | `local-hub.json` | The hub's URL and a token for nodes on its machine; its user's eyes only | The hub, at each start |
-| `joined-hub.json` | The joined hub's URL and this node's token; its user's eyes only | `polter-node join`; `polter-node leave` deletes it |
+| `joined-hub.json` | The joined hub's URL and this node's token; its user's eyes only | `felix-node join`; `felix-node leave` deletes it |
 
 - The token travels in the handshake: the hub refuses with 401 before the WebSocket opens, so nothing a stranger sends gets parsed.
 - A token is 32 random bytes; a code is 8 characters of Crockford's base32, 40 bits for one use in 10 minutes. Neither can be guessed in time, so SHA-256 suffices, and `nodes.json` holds no secret.
 - A code survives retyping: case, the dash, O for 0 and I or L for 1 don't matter.
 - `hello` must name the token's node. A node with the local token may take any name: whoever reads the hub's files owns the hub anyway.
 - Joining again under a name replaces its token: a reinstalled Pi just joins.
-- `polter nodes` lists the joined nodes. `polter nodes remove kitchen` revokes its token and drops its connection within 10 s, without a restart.
+- `felix nodes` lists the joined nodes. `felix nodes remove kitchen` revokes its token and drops its connection within 10 s, without a restart.
 - A refused node says why and exits: retrying can't fix a token. Only the hub on its machine is retried: it writes a new token as it restarts. The hub logs refusals with the client's address, from `X-Forwarded-For` behind a proxy.
-- A request that doesn't offer `poltergeist.v1` gets 401 and only a debug line: scanners find every new hostname.
+- A request that doesn't offer `felix.v1` gets 401 and only a debug line: scanners find every new hostname.
 - Beyond the home network, tokens cross only TLS, ended by a proxy such as Caddy ([deployment](deployment.md)).
-- A joined hub wins over the local one; `polter-node leave` goes back.
+- A joined hub wins over the local one; `felix-node leave` goes back.
 
 ## Config
 
-Each role reads its own file in `~/.config/poltergeist/`: the hub `hub.toml`, the node `node.toml` ([config](config.md)). On one Mac, neither is needed. Where the hub is, the node learns by [joining](#joining).
+Each role reads its own file in `~/.config/felix/`: the hub `hub.toml`, the node `node.toml` ([config](config.md)). On one Mac, neither is needed. Where the hub is, the node learns by [joining](#joining).
 
 ```toml
 # node.toml
@@ -208,7 +208,7 @@ threshold = 0.5
 # hub.toml
 [hub]
 listen = "127.0.0.1:8765"         # default
-url = "wss://polter.example.com"  # what polter invite tells nodes; default: from listen
+url = "wss://felix.example.com"  # what felix invite tells nodes; default: from listen
 ```
 
 ## Latency
@@ -228,7 +228,7 @@ url = "wss://polter.example.com"  # what polter invite tells nodes; default: fro
 | Who connects | The hub dials nodes · nodes dial the hub | Nodes: a hub on a VPS can't reach into a home network. One outgoing connection crosses NAT with no open ports |
 | Wire format | JSON with base64 audio · JSON plus binary frames · a second connection for audio | JSON plus binary frames: base64 adds a third; a second connection doubles setup and reconnects. Refines [0007](../adr/0007-plugins-in-any-language.md) |
 | Audio codec | PCM · Opus | PCM: no codec on the Pi, and 256 kbit/s is little for home internet. Opus if the measured link needs it |
-| Protocol version | A field in `hello` · a WebSocket subprotocol | Subprotocol `poltergeist.v1`: the handshake refuses a mismatch and any other WebSocket client before a message is read |
+| Protocol version | A field in `hello` · a WebSocket subprotocol | Subprotocol `felix.v1`: the handshake refuses a mismatch and any other WebSocket client before a message is read |
 | WebSocket library | websockets · aiohttp · an ASGI server | websockets (BSD-3-Clause): Gladia's plugin already uses it, it serves and connects, and its client reconnects with backoff. Compression off: deflate costs CPU and barely shrinks audio. An ASGI server comes with the admin panel |
 | Where the phrase ends | Node · hub | Node: the mic and VAD are there, as [0005](../adr/0005-streaming-voice-pipeline.md) says |
 | What the hub sends back | Text, language and audio · audio and the end of the turn | Audio and the end of the turn: a speaker doesn't read. A node with a screen will declare `text` |
@@ -239,8 +239,8 @@ url = "wss://polter.example.com"  # what polter invite tells nodes; default: fro
 | A phrase lost with the link | Resend it after reconnecting · drop it | Drop: the user hears at once that the hub is unreachable. An answer seconds late is worse than saying it again |
 | Code both roles need | Duplicated · in `sdk` · a `runtime` package | `runtime`: plugins and config load the same way in both, `sdk` is the plugin API under strict semver, and hub and node never import each other |
 | Config files | One shared · one per role | One per role: each role checks every setting it reads. A shared file would make each skip the other's sections, typos included |
-| `polter voice` | Keep, hub and node in one process · remove | Remove: one way to talk; two terminals on one Mac |
-| Node command | `polter node` · `polter-node` | `polter-node`, from `poltergeist-node`: a Pi installs only the node |
+| `felix voice` | Keep, hub and node in one process · remove | Remove: one way to talk; two terminals on one Mac |
+| Node command | `felix node` · `felix-node` | `felix-node`, from `felix-node`: a Pi installs only the node |
 | Where the hub listens | Loopback only · any address | Any address: every node needs a token. Loopback was the only safe choice before tokens |
 | How a node gets its token | Copied by hand into both roles' files · approved on the hub when the node asks · an invite | An invite: [0015](../adr/0015-nodes-join-with-an-invite.md) |
 | A node on the hub's machine | Joins like any · no token on loopback · a token from the hub's files | From the hub's files: one Mac needs no setup, and no address is trusted. Through a tunnel or a proxy on that machine, a node still joins |
@@ -269,7 +269,7 @@ url = "wss://polter.example.com"  # what polter invite tells nodes; default: fro
 
 ## Out of scope
 
-- Joining from the admin panel, by a QR code or a code Polter says aloud: with the panel.
+- Joining from the admin panel, by a QR code or a code Felix says aloud: with the panel.
 - What each node may do, such as which devices it reaches: with `tools`.
 - TLS in the hub, for a setup without a proxy: when one needs it.
 - Wake word: the next stage.

@@ -1,13 +1,13 @@
 # Write a plugin
 
-A plugin is a Python package that exposes a `Plugin` through the `poltergeist.plugins` entry point. The smallest complete one is [clock](../../plugins/skill/clock/).
+A plugin is a Python package that exposes a `Plugin` through the `felix.plugins` entry point. The smallest complete one is [clock](../../plugins/skill/clock/).
 
 ## Layout
 
 ```
 plugins/skill/clock/
 ├── pyproject.toml
-├── src/poltergeist_skill_clock/
+├── src/felix_skill_clock/
 │   └── __init__.py          # the plugin and its commands
 └── tests/
 ```
@@ -17,8 +17,8 @@ Folder and package names follow the [naming rules](../architecture/repository.md
 ## Register
 
 ```toml
-[project.entry-points."poltergeist.plugins"]
-clock = "poltergeist_skill_clock:plugin"
+[project.entry-points."felix.plugins"]
+clock = "felix_skill_clock:plugin"
 ```
 
 The entry point's name is the plugin's name.
@@ -38,12 +38,12 @@ async def now() -> CurrentTime:
 - The command's name is `<plugin>.<function>`: `clock.now`.
 - Parameters are picked by type, so ask only for what you use: a `Context` parameter gets the caller, the plugin's config model its [settings](#settings), any other pydantic model the arguments.
 - Return a pydantic model or `None`. Callers get it as JSON.
-- The docstring describes the command. `examples` are a few English phrases; Polter matches other wordings and languages [by meaning](../architecture/intents.md). Commands that require arguments aren't matched yet.
+- The docstring describes the command. `examples` are a few English phrases; Felix matches other wordings and languages [by meaning](../architecture/intents.md). Commands that require arguments aren't matched yet.
 - Raise `CommandError(code, message)` for an expected failure. Callers get the code, the log gets the message.
 
 ## Replies
 
-Plugins write no words. Return a reply kind such as `CurrentTime` when one fits, and Polter says it in the user's language; for any other result it says "Done." How: [dialog](../architecture/dialog.md).
+Plugins write no words. Return a reply kind such as `CurrentTime` when one fits, and Felix says it in the user's language; for any other result it says "Done." How: [dialog](../architecture/dialog.md).
 
 ## Settings
 
@@ -56,7 +56,7 @@ class WeatherConfig(BaseModel):
 plugin = Plugin("weather", config=WeatherConfig)
 ```
 
-Users set them under `[plugins.weather]` in the [config file](../architecture/config.md). A `secret()` comes only from the named environment variable or `.env`, never from the file; without it, the plugin is off and Polter warns.
+Users set them under `[plugins.weather]` in the [config file](../architecture/config.md). A `secret()` comes only from the named environment variable or `.env`, never from the file; without it, the plugin is off and Felix warns.
 
 ## Providers
 
@@ -72,7 +72,7 @@ The hub calls the factory only if it picks this plugin, so load models there, no
 
 ## Test
 
-Handlers stay plain functions, so call them directly. `FakeContext` from `poltergeist_sdk.testing` stands in for the hub.
+Handlers stay plain functions, so call them directly. `FakeContext` from `felix_sdk.testing` stands in for the hub.
 
 ```python
 def test_now_is_aware() -> None:
@@ -83,7 +83,7 @@ def test_now_is_aware() -> None:
 
 ```sh
 uv sync
-uv run polter chat
+uv run felix chat
 ```
 
 In this repo, also add the package to import-linter in `pyproject.toml`; `tests/repo/` fails until you do.

@@ -1,0 +1,78 @@
+"""Messages between a node and its hub over one WebSocket. See docs/architecture/node.md#protocol.
+
+Binary frames between them carry audio: 16-bit mono PCM.
+"""
+
+from enum import StrEnum
+from typing import Annotated, Final, Literal
+
+from pydantic import BaseModel, Field
+
+SUBPROTOCOL: Final = "felix.v1"
+SAMPLE_RATE: Final = 16_000
+"""Of a phrase's audio."""
+LONGEST_PHRASE: Final = 15.0
+"""Seconds that end any phrase: noise that never pauses mustn't stream to the cloud forever."""
+LARGEST_FRAME: Final = 64 * 1024
+"""Bytes: a larger frame closes the connection."""
+
+type NodeName = Annotated[str, Field(pattern=r"^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$")]
+"""A hostname's first label, lowercased: `kitchen`, `ilias-macbook-pro`."""
+type Turn = Annotated[int, Field(ge=1)]
+"""The node's count of its phrases."""
+
+
+class Capability(StrEnum):
+    AUDIO_IN = "audio_in"
+    """Sends phrases."""
+    AUDIO_OUT = "audio_out"
+    """Plays answers."""
+
+
+class Hello(BaseModel, frozen=True):
+    """A node's first message."""
+
+    type: Literal["hello"] = "hello"
+    node: NodeName
+    capabilities: frozenset[Capability]
+
+
+class PhraseStart(BaseModel, frozen=True):
+    """The phrase's audio follows, until `PhraseEnd`."""
+
+    type: Literal["phrase_start"] = "phrase_start"
+    turn: Turn
+
+
+class PhraseEnd(BaseModel, frozen=True):
+    type: Literal["phrase_end"] = "phrase_end"
+    turn: Turn
+
+
+class Speak(BaseModel, frozen=True):
+    """The answer's audio follows, until `TurnEnd`."""
+
+    type: Literal["speak"] = "speak"
+    turn: Turn
+    sample_rate: int = Field(gt=0)
+
+
+class TurnEnd(BaseModel, frozen=True):
+    """The hub is done with the turn: the node may start the next one."""
+
+    type: Literal["turn_end"] = "turn_end"
+    turn: Turn
+    failed: bool = False
+    """The hub couldn't answer aloud."""
+
+
+class Welcome(BaseModel, frozen=True):
+    """To a node that joined with an invite: the token it shows from now on. Then the hub
+    closes the connection."""
+
+    type: Literal["welcome"] = "welcome"
+    token: str = Field(min_length=1)
+
+
+type NodeMessage = Annotated[Hello | PhraseStart | PhraseEnd, Field(discriminator="type")]
+type HubMessage = Annotated[Speak | TurnEnd | Welcome, Field(discriminator="type")]

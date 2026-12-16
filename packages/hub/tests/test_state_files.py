@@ -6,9 +6,9 @@ from pathlib import Path
 
 import pytest
 
-from poltergeist_hub.adapters.state_files import INVITES, NODES, StateFiles
-from poltergeist_hub.application.access import JoinedNode
-from poltergeist_runtime.state import StateError
+from felix_hub.adapters.state_files import INVITES, NODES, StateFiles
+from felix_hub.application.access import JoinedNode
+from felix_runtime.state import StateError
 
 AT = datetime(2026, 12, 14, 12, 0, tzinfo=UTC)
 
@@ -80,6 +80,6 @@ def test_a_broken_file_is_named(state: Path) -> None:
 
 def test_a_directory_it_cant_write_is_named(tmp_path: Path) -> None:
     (tmp_path / "file").touch()
-    files = StateFiles(tmp_path / "file" / "poltergeist")
-    with pytest.raises(StateError, match="file/poltergeist: Not a directory"), files.change():
+    files = StateFiles(tmp_path / "file" / "felix")
+    with pytest.raises(StateError, match="file/felix: Not a directory"), files.change():
         pass

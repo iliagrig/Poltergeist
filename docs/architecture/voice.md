@@ -1,13 +1,13 @@
 # Voice
 
-Polter hears a phrase and says the answer: speech to text, the same turn as chat, text to speech.
+Felix hears a phrase and says the answer: speech to text, the same turn as chat, text to speech.
 
 ## Goal
 
 A [node](node.md#goal) hears and speaks; the hub understands:
 
 ```
-$ uv run polter-node
+$ uv run felix-node
 Enter: talk, a pause: done, Ctrl-D: quit
 listening…        # Enter, "который час", a pause; "Сейчас 14:05." plays
 ```
@@ -108,7 +108,7 @@ node  turn 1: first audio in 0.58 s
 
 ## Evals
 
-`evals/stt` checks hearing on real speech: the first 20 test clips per language of [FLEURS](https://huggingface.co/datasets/google/fleurs), read sentences under CC-BY-4.0. They download once to `~/.cache/poltergeist/evals/fleurs` and stay out of git.
+`evals/stt` checks hearing on real speech: the first 20 test clips per language of [FLEURS](https://huggingface.co/datasets/google/fleurs), read sentences under CC-BY-4.0. They download once to `~/.cache/felix/evals/fleurs` and stay out of git.
 
 ```
 $ uv run poe evals-stt     # ~2 min; needs GLADIA_API_KEY; ~7 min of Gladia audio
@@ -121,7 +121,7 @@ vad silero ru: phrases cut by a 0.3 / 0.5 / 0.8 s pause: 7 / 2 / 0 of 15; 5 over
 | Measure | How | Fails when |
 |---|---|---|
 | Words: WER per language | Word edit distance to FLEURS' transcription; both lowercased, without punctuation, ё as е | Over 10%: a broken provider or setting, as [naming `solaria-1`](#decisions) was. Digits against spelled-out numbers count as errors |
-| Language | The turn's, as Polter picks it from the transcript, against the clip's | Any is wrong: Polter would answer in it |
+| Language | The turn's, as Felix picks it from the transcript, against the clip's | Any is wrong: Felix would answer in it |
 | Latency: text after the audio ends | The last 2 s paced like a mic, the rest as fast as the provider takes it: the same latency as fully paced, in a fifth of the time | Never: the network varies |
 | VAD: phrases cut short | `until_pause` at each pause; cut if speech follows its end. Clips over 15 s are left out: the limit would end them, not a pause | Never: read sentences pause more than commands do |
 
@@ -208,19 +208,19 @@ voices = { ru = "…" }           # except these
 Keys: `GLADIA_API_KEY` and `ELEVENLABS_API_KEY` in the environment or `.env`. Without one, its plugin is off:
 
 ```
-$ uv run polter chat
-polter: warning: gladia is off: set GLADIA_API_KEY in the environment or .env
+$ uv run felix chat
+felix: warning: gladia is off: set GLADIA_API_KEY in the environment or .env
 >
-$ uv run polter hub
-polter: speech to text gladia is off: set GLADIA_API_KEY in the environment or .env
+$ uv run felix hub
+felix: speech to text gladia is off: set GLADIA_API_KEY in the environment or .env
 ```
 
 Without a voice activity detector, Enter ends the phrase:
 
 ```
-$ uv run polter-node
-polter-node: warning: no voice activity detector installed: install poltergeist-vad-silero; Enter ends a phrase
-polter-node: connected to ws://127.0.0.1:8765 as mac
+$ uv run felix-node
+felix-node: warning: no voice activity detector installed: install felix-vad-silero; Enter ends a phrase
+felix-node: connected to ws://127.0.0.1:8765 as mac
 Enter: talk, Enter again: done, Ctrl-D: quit
 ```
 
@@ -242,10 +242,10 @@ Enter: talk, Enter again: done, Ctrl-D: quit
 | VAD port shape | Speech probability per window · speech or not per chunk | Speech or not, per chunk of any length: the threshold is the provider's setting, the pause is the node's and the same for every provider. `listen` gives each phrase a fresh model state |
 | The pause | 0.3 · 0.5 · 0.8 s | 0.5 s, the default of OpenAI's realtime API. 0.3 s answers 0.2 s sooner but ends a phrase at a breath; 0.8 s blows the budget. `[voice] pause` in `node.toml` changes it |
 | When STT gets audio | From Enter · from the first speech | From Enter: the Gladia session opens while the user starts to talk. From the first speech, a short phrase would wait 0.3–0.7 s for it |
-| No VAD installed or enabled | Stop · Enter only, with a warning | Enter only, with a warning: Polter starts with what it has, as with a missing key |
+| No VAD installed or enabled | Stop · Enter only, with a warning | Enter only, with a warning: Felix starts with what it has, as with a missing key |
 | Reply language for TTS | The phrase's · the reply's | The reply's: `Assistant.answer` returns the text and its language |
 | Voice settings | The hub's, for every provider · each provider's own | Each provider's, in its `[plugins.<name>]`: voice IDs, models and styles don't map across providers. The hub passes only the language |
-| A plugin's key is missing | Stop every start · the plugin is off, with a warning | Off, with a warning: Polter starts with what it has, and CI has no keys. A `polter` command that needs the plugin stops and names the key; `enabled = false` silences the warning. Refines the [config](config.md#decisions) rule for missing settings |
+| A plugin's key is missing | Stop every start · the plugin is off, with a warning | Off, with a warning: Felix starts with what it has, and CI has no keys. A `felix` command that needs the plugin stops and names the key; `enabled = false` silences the warning. Refines the [config](config.md#decisions) rule for missing settings |
 | Fallback chains | Now · with a second provider | With a second provider: one per port until then |
 | Eval speech | Own recordings · Common Voice · FLEURS | FLEURS: `en`, `ru` and 100 more languages, ungated, a standard benchmark. Common Voice needs an account; own recordings come with the node. Its sentences are longer than commands, so VAD cut-offs are a worst case |
 | Eval clips | Random · the first N of the test archive | The first 20 per language at a pinned revision: the same clips every run, and the download stops after them, ~10 MB instead of 290–430 MB |
@@ -258,7 +258,7 @@ Enter: talk, Enter again: done, Ctrl-D: quit
 |---|---|
 | Languages: what the user says and hears | The packs' languages: STT chooses among them, TTS gets the reply's as `language_code`. Times as digits come out right in `en` and `ru` |
 | Time: zones, daylight saving | Doesn't apply |
-| Errors: what the user hears, what the logs get | A missing key: a warning, or a stop if `polter hub` needs it, as [above](#api). STT or TTS fails: the hub's console names the stage, as in `mac: speech to text failed: …`, `--verbose` adds the traceback, the node says the hub couldn't answer. VAD fails: the node names it. The next Enter tries again. A mic that sends only silence, as macOS does without permission: the node says where to allow it |
+| Errors: what the user hears, what the logs get | A missing key: a warning, or a stop if `felix hub` needs it, as [above](#api). STT or TTS fails: the hub's console names the stage, as in `mac: speech to text failed: …`, `--verbose` adds the traceback, the node says the hub couldn't answer. VAD fails: the node names it. The next Enter tries again. A mic that sends only silence, as macOS does without permission: the node says where to allow it |
 | Offline: what works without internet | Text chat only: STT and TTS are cloud, only Silero is local. Local ones join as fallbacks later |
 | Users: who asked, what they may do | The node is the actor: `Actor(node="mac")` |
 | Security: untrusted input, secrets | Keys only from the environment. Audio goes to Gladia, reply text to ElevenLabs; Gladia's free plan trains on audio unless opted out in its settings. A transcript is untrusted, like typed text |
@@ -275,6 +275,6 @@ Enter: talk, Enter again: done, Ctrl-D: quit
 - Checking a phrase's speaking rate against made-up text: once an STT makes text up again. The made-up "Продолжение следует" ran at 99–687 characters a second, speech at 15–24, but one real short utterance at 52; confidence and VAD didn't tell them apart. `evals/stt` shows a return in WER.
 - Barge-in, filler phrases, acting on partials: need echo cancellation.
 - Streaming LLM sentences into TTS: with the agent.
-- Listing a provider's voices from `polter`: its website lists them.
+- Listing a provider's voices from `felix`: its website lists them.
 - Caching spoken phrases: when credits run short.
 - Local providers and fallback chains: with a second provider per port.

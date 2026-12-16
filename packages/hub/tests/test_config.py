@@ -4,9 +4,9 @@ from zoneinfo import ZoneInfo
 
 import pytest
 
-from poltergeist_hub.application.config import address, json_schema, load
-from poltergeist_runtime.config import ConfigError
-from poltergeist_sdk import Plugin
+from felix_hub.application.config import address, json_schema, load
+from felix_runtime.config import ConfigError
+from felix_sdk import Plugin
 
 LANGUAGES = {"en", "ru"}
 
@@ -50,7 +50,7 @@ def test_the_hub_listens_on_any_address(listen: str, where: tuple[str, int]) -> 
         ({"hub": "ru"}, "hub: input should be a valid dictionary"),
         ({"hub": {"listen": "8765"}}, "hub.listen: '8765' isn't host:port"),
         ({"hub": {"listen": "127.0.0.1:0"}}, "hub.listen: no port 0"),
-        ({"hub": {"url": "https://polter.example.com"}}, "hub.url: string should match pattern"),
+        ({"hub": {"url": "https://felix.example.com"}}, "hub.url: string should match pattern"),
         ({"voice": {"pause": 0.8}}, "voice: unknown setting"),
         ({"version": 2}, "version: this hub reads version 1, not 2"),
         ({"langauge": "ru"}, "langauge: unknown setting"),
@@ -80,7 +80,7 @@ def test_the_schema_holds_the_hubs_tables() -> None:
         ({}, "ws://127.0.0.1:8765"),
         ({"listen": "[::1]:9000"}, "ws://[::1]:9000"),
         ({"listen": "0.0.0.0:8765"}, "ws://pi.local:8765"),
-        ({"listen": "0.0.0.0:8765", "url": "wss://polter.example.com"}, "wss://polter.example.com"),
+        ({"listen": "0.0.0.0:8765", "url": "wss://felix.example.com"}, "wss://felix.example.com"),
     ],
 )
 def test_nodes_are_told_the_url_or_where_the_hub_listens(

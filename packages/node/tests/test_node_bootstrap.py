@@ -9,14 +9,14 @@ from typing import NoReturn
 import pytest
 from pydantic import BaseModel
 
-import poltergeist_node.adapters
-from poltergeist_node import bootstrap
-from poltergeist_node.adapters.hub_link import HubRefusedError, JoinError
-from poltergeist_node.application.listening import Listener
-from poltergeist_node.application.talk import Outcome, Speaker
-from poltergeist_protocol import Capability, Hello
-from poltergeist_runtime.state import HubKey, read_key, write_key
-from poltergeist_sdk import Plugin, SpeechToText, Transcript, VoiceActivityDetector
+import felix_node.adapters
+from felix_node import bootstrap
+from felix_node.adapters.hub_link import HubRefusedError, JoinError
+from felix_node.application.listening import Listener
+from felix_node.application.talk import Outcome, Speaker
+from felix_protocol import Capability, Hello
+from felix_runtime.state import HubKey, read_key, write_key
+from felix_sdk import Plugin, SpeechToText, Transcript, VoiceActivityDetector
 
 
 class Ears:
@@ -89,8 +89,8 @@ def home(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     monkeypatch.chdir(tmp_path)
     audio = ModuleType("audio")
     audio.Speaker = audio.Recording = object  # type: ignore[attr-defined]
-    monkeypatch.setitem(sys.modules, "poltergeist_node.adapters.audio", audio)
-    monkeypatch.setattr(poltergeist_node.adapters, "audio", audio, raising=False)
+    monkeypatch.setitem(sys.modules, "felix_node.adapters.audio", audio)
+    monkeypatch.setattr(felix_node.adapters, "audio", audio, raising=False)
     return tmp_path
 
 
@@ -100,12 +100,12 @@ def started(
     link: Link | None = None,
     flags: Sequence[str] = (),
 ) -> tuple[int, Link, list[Listener]]:
-    """Runs `polter-node` until the user presses Ctrl-D, at once."""
+    """Runs `felix-node` until the user presses Ctrl-D, at once."""
     link = link or Link()
     listeners: list[Listener] = []
 
     async def talk(_: object, listener: Listener, *__: object) -> None:
-        logging.getLogger("poltergeist_node.test").debug("talking")
+        logging.getLogger("felix_node.test").debug("talking")
         listeners.append(listener)
 
     monkeypatch.setattr(bootstrap, "load_plugins", lambda _: list(plugins))
@@ -129,8 +129,8 @@ def test_verbose_logs_debug_too(
 def test_the_node_says_hello_as_its_file_names_it_to_the_hub_on_its_machine(
     home: Path, state: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    (home / "poltergeist").mkdir()
-    (home / "poltergeist" / "node.toml").write_text(
+    (home / "felix").mkdir()
+    (home / "felix" / "node.toml").write_text(
         '[node]\nname = "kitchen"\n[voice]\npause = 0.8\n[plugins.silero]\nthreshold = 0.7\n',
         "utf-8",
     )
@@ -154,21 +154,21 @@ def test_without_a_voice_activity_detector_enter_ends_a_phrase(
     assert code == 0
     assert not listener.ends_on_pause
     assert capsys.readouterr().err == (
-        "polter-node: warning: no voice activity detector installed: "
-        "install poltergeist-vad-silero; Enter ends a phrase\n"
+        "felix-node: warning: no voice activity detector installed: "
+        "install felix-vad-silero; Enter ends a phrase\n"
     )
 
 
 def test_the_node_checks_its_file_and_names_the_hubs_plugins(
     home: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    path = home / "poltergeist" / "node.toml"
+    path = home / "felix" / "node.toml"
     path.parent.mkdir()
     path.write_text('[node]\nname = "Kitchen"\n[plugins.gladia]\n', "utf-8")
     code, _, _ = started(monkeypatch, silero(), gladia())
     assert code == 1
     assert capsys.readouterr().err == (
-        f"polter-node: {path}: node.name: string should match pattern"
+        f"felix-node: {path}: node.name: string should match pattern"
         " '^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$'\n"
         f"{path}: plugins.gladia: the node doesn't run it\n"
     )
@@ -181,14 +181,14 @@ def test_a_hub_that_refuses_the_node_stops_it(
     code, _, listeners = started(monkeypatch, silero(), link=Link(refused="name taken"))
     assert code == 1
     assert listeners == [], "the console never started"
-    assert capsys.readouterr().err == "polter-node: name taken\n"
+    assert capsys.readouterr().err == "felix-node: name taken\n"
 
 
 @pytest.mark.usefixtures("home")
 def test_a_joined_hub_wins_over_the_one_on_this_machine(
     state: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    joined = HubKey(url="wss://polter.example.com", token="kitchen's")
+    joined = HubKey(url="wss://felix.example.com", token="kitchen's")
     write_key(state / "joined-hub.json", joined)
     write_key(state / "local-hub.json", HubKey(url="ws://127.0.0.1:8765", token="local"))
     code, link, _ = started(monkeypatch, silero())
@@ -200,8 +200,8 @@ def test_a_joined_hub_wins_over_the_one_on_this_machine(
 def test_joining_keeps_the_hub_and_the_token_it_gave(
     home: Path, state: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    (home / "poltergeist").mkdir()
-    (home / "poltergeist" / "node.toml").write_text('[node]\nname = "kitchen"\n', "utf-8")
+    (home / "felix").mkdir()
+    (home / "felix" / "node.toml").write_text('[node]\nname = "kitchen"\n', "utf-8")
     asked: list[tuple[str, str, Hello]] = []
 
     async def join(url: str, code: str, hello: Hello) -> str:
@@ -210,12 +210,12 @@ def test_joining_keeps_the_hub_and_the_token_it_gave(
 
     monkeypatch.setattr(bootstrap, "join", join)
     monkeypatch.setattr(bootstrap, "load_plugins", lambda _: [silero()])
-    url = "wss://polter.example.com"
+    url = "wss://felix.example.com"
     assert bootstrap.main(["join", url, "7KQ2-M9XD"]) == 0
     assert asked == [(url, "7KQ2-M9XD", Hello(node="kitchen", capabilities=frozenset(Capability)))]
     assert read_key(state / "joined-hub.json") == HubKey(url=url, token="kitchen's")
     assert (state / "joined-hub.json").stat().st_mode & 0o777 == 0o600
-    assert capsys.readouterr() == (f"polter-node: joined {url} as kitchen\n", "")
+    assert capsys.readouterr() == (f"felix-node: joined {url} as kitchen\n", "")
 
 
 @pytest.mark.usefixtures("home")
@@ -223,22 +223,22 @@ def test_a_failed_join_says_why_and_keeps_nothing(
     state: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
     async def join(*_: object) -> str:
-        raise JoinError("the hub at wss://polter.example.com refused the code")
+        raise JoinError("the hub at wss://felix.example.com refused the code")
 
     monkeypatch.setattr(bootstrap, "join", join)
     monkeypatch.setattr(bootstrap, "load_plugins", lambda _: [silero()])
-    assert bootstrap.main(["join", "wss://polter.example.com", "7KQ2-M9XD"]) == 1
+    assert bootstrap.main(["join", "wss://felix.example.com", "7KQ2-M9XD"]) == 1
     assert capsys.readouterr().err == (
-        "polter-node: the hub at wss://polter.example.com refused the code\n"
+        "felix-node: the hub at wss://felix.example.com refused the code\n"
     )
     assert not (state / "joined-hub.json").exists()
 
 
 def test_leaving_forgets_the_joined_hub(state: Path, capsys: pytest.CaptureFixture[str]) -> None:
-    write_key(state / "joined-hub.json", HubKey(url="wss://polter.example.com", token="t"))
+    write_key(state / "joined-hub.json", HubKey(url="wss://felix.example.com", token="t"))
     assert bootstrap.main(["leave"]) == 0
     assert not (state / "joined-hub.json").exists()
     assert bootstrap.main(["leave"]) == 0
     assert capsys.readouterr().out == (
-        "polter-node: left the joined hub\npolter-node: this node joined no hub\n"
+        "felix-node: left the joined hub\nfelix-node: this node joined no hub\n"
     )

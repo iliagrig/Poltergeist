@@ -5,7 +5,7 @@
 
 ## Context
 
-Polter will keep gaining features: skills, device integrations, speech and LLM providers, notification channels. If each one is wired into the core, every feature touches it and the core grows without limit.
+Felix will keep gaining features: skills, device integrations, speech and LLM providers, notification channels. If each one is wired into the core, every feature touches it and the core grows without limit.
 
 ## Decision
 
@@ -18,7 +18,7 @@ The hub is a kernel. Every feature is a plugin, built-in ones included.
 | Sessions and the agent loop | Devices: Tuya, Zigbee, … |
 | Config and storage ports | Notifiers: phone push, messengers, … |
 
-- Plugins plug into extension points defined in `poltergeist-sdk`. Python plugins are found through entry points and enabled in config.
+- Plugins plug into extension points defined in `felix-sdk`. Python plugins are found through entry points and enabled in config.
 - Built-in plugins in `plugins/` get no private API: they use the same sdk as third-party ones.
 - Plugins never import each other. They cooperate through commands and events.
 

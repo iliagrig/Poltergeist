@@ -3,15 +3,15 @@ from collections.abc import Callable, Collection, Sequence
 import pytest
 from pydantic import BaseModel, SecretStr
 
-from poltergeist_hub.adapters.plugins import (
+from felix_hub.adapters.plugins import (
     start_embedder,
     start_language_detector,
     start_speech_to_text,
     start_text_to_speech,
 )
-from poltergeist_hub.application.config import load
-from poltergeist_runtime.plugins import StartupError
-from poltergeist_sdk import (
+from felix_hub.application.config import load
+from felix_runtime.plugins import StartupError
+from felix_sdk import (
     Embedder,
     LanguageDetector,
     Plugin,
@@ -83,7 +83,7 @@ def test_an_embedder_without_its_key_is_skipped_for_the_next() -> None:
 @pytest.mark.parametrize(
     ("plugins", "data", "reason"),
     [
-        ([Plugin("clock")], {}, "no embedder installed: install poltergeist-embedding-fastembed"),
+        ([Plugin("clock")], {}, "no embedder installed: install felix-embedding-fastembed"),
         (
             [embedder_plugin("letters", letters)],
             {"plugins": {"letters": {"enabled": False}}},

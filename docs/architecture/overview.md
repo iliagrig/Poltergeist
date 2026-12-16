@@ -19,12 +19,12 @@ flowchart LR
 
 | Part | Does | Package | Decided in |
 |---|---|---|---|
-| Node | Wake word, voice detection, audio in and out, local devices | `poltergeist-node` | [0001](../adr/0001-hub-and-nodes-are-roles.md) |
-| Hub | The kernel: dialog, agent, commands and jobs, events, config | `poltergeist-hub` | [0002](../adr/0002-microkernel.md) |
+| Node | Wake word, voice detection, audio in and out, local devices | `felix-node` | [0001](../adr/0001-hub-and-nodes-are-roles.md) |
+| Hub | The kernel: dialog, agent, commands and jobs, events, config | `felix-hub` | [0002](../adr/0002-microkernel.md) |
 | Plugins | Everything specific: skills, speech and LLM providers, devices, notifiers | `plugins/<kind>/<name>` | [0002](../adr/0002-microkernel.md) |
-| Runtime | What hub and node set up alike: plugins, the config, logging, state | `poltergeist-runtime` | [node](node.md#decisions) |
-| `sdk` | Plugin API for Python | `poltergeist-sdk` | [0007](../adr/0007-plugins-in-any-language.md) |
-| `protocol` | The contract for every language and machine | `poltergeist-protocol` | [0007](../adr/0007-plugins-in-any-language.md) |
+| Runtime | What hub and node set up alike: plugins, the config, logging, state | `felix-runtime` | [node](node.md#decisions) |
+| `sdk` | Plugin API for Python | `felix-sdk` | [0007](../adr/0007-plugins-in-any-language.md) |
+| `protocol` | The contract for every language and machine | `felix-protocol` | [0007](../adr/0007-plugins-in-any-language.md) |
 
 ## Inside the hub
 
@@ -43,7 +43,7 @@ flowchart LR
 ```
 
 - Plugins return data and never words. The hub says it in the user's language, so a new language is added once, for all plugins.
-- Every stage streams, so Polter starts speaking before the answer is complete ([0005](../adr/0005-streaming-voice-pipeline.md)).
+- Every stage streams, so Felix starts speaking before the answer is complete ([0005](../adr/0005-streaming-voice-pipeline.md)).
 - Frequent phrases take the fast path; the agent handles the rest ([0012](../adr/0012-intents-by-meaning-agent-fallback.md), [0006](../adr/0006-agent-loop-over-commands.md)).
 
 ## A turn
