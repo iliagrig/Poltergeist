@@ -256,6 +256,6 @@ none = ["таймер на час", "который час в Урюпинске
 - Cities without a zone, «Пекин»; device names: with the skills that need them.
 - Arithmetic said verb first, «раздели 100 на 7», "multiply 6 by 7"; fractions in words, «две трети»; percent change, "200 plus 15%"; follow-ups, «а теперь на 2».
 - Movable holidays such as Easter; days since a date.
-- The agent: wording results without a kind, unsure phrases, learning new examples.
+- Unsure phrases, learning new examples, wording results without a kind: the [agent](agent.md).
 - Provider fallbacks, health checks, decorators: with the second provider.
 - Catching requests for capabilities nobody provides, beyond the threshold: if evals show the need.

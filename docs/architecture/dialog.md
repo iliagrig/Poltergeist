@@ -245,7 +245,7 @@ raise CommandError("no_alarm", "no alarm is set")
 
 ## Out of scope
 
-- Wording results without a kind with the LLM: with the agent.
+- Wording results without a kind with the LLM: with the first plugin that returns one, [agent](agent.md#out-of-scope).
 - The language STT hears: [voice](voice.md).
 - Remembering a conversation's language for an unsure turn: with conversations.
 - Limiting detection to the languages a home speaks: once two packs share a script.

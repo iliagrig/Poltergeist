@@ -35,6 +35,7 @@ felix-home/
 │   ├── guides/               # install, write a plugin
 │   └── reference/            # config and protocol, generated
 ├── evals/
+│   ├── agent/                # phrase → commands run, reply language, time to first sentence
 │   ├── intents/              # phrase → expected command, per language
 │   ├── langid/               # phrase → its language
 │   ├── stt/                  # FLEURS clips → WER, language, latency, VAD cut-offs
