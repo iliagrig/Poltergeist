@@ -1,28 +1,28 @@
 [project]
-name = "poltergeist-hub"
+name = "felix-hub"
 version = "0.1.0"
-description = "Poltergeist hub: dialog, skills and state"
+description = "Felix Home hub: dialog, skills and state"
 authors = [{ name = "Ilia Grigorev" }]
 license = "AGPL-3.0-only"
 requires-python = ">=3.14"
 dependencies = [
     "fluent-runtime>=0.4.0",
     "numpy>=2.5.5",
-    "poltergeist-protocol",
-    "poltergeist-runtime",
-    "poltergeist-sdk",
+    "felix-protocol",
+    "felix-runtime",
+    "felix-sdk",
     "pydantic>=2.14.4",
     "websockets>=17.4",
 ]
 
 [project.scripts]
-polter = "poltergeist_hub.bootstrap:main"
+felix = "felix_hub.bootstrap:main"
 
 [build-system]
 requires = ["uv_build>=0.13.13,<0.14.0"]
 build-backend = "uv_build"
 
 [tool.uv.sources]
-poltergeist-sdk = { workspace = true }
-poltergeist-protocol = { workspace = true }
-poltergeist-runtime = { workspace = true }
+felix-sdk = { workspace = true }
+felix-protocol = { workspace = true }
+felix-runtime = { workspace = true }

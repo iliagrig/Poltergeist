@@ -8,17 +8,17 @@ resolution-markers = [
 
 [manifest]
 members = [
-    "poltergeist-embedding-fastembed",
-    "poltergeist-hub",
-    "poltergeist-langid-lingua",
-    "poltergeist-node",
-    "poltergeist-protocol",
-    "poltergeist-runtime",
-    "poltergeist-sdk",
-    "poltergeist-skill-clock",
-    "poltergeist-stt-gladia",
-    "poltergeist-tts-elevenlabs",
-    "poltergeist-vad-silero",
+    "felix-embedding-fastembed",
+    "felix-hub",
+    "felix-langid-lingua",
+    "felix-node",
+    "felix-protocol",
+    "felix-runtime",
+    "felix-sdk",
+    "felix-skill-clock",
+    "felix-stt-gladia",
+    "felix-tts-elevenlabs",
+    "felix-vad-silero",
 ]
 
 [manifest.dependency-groups]
@@ -333,6 +333,193 @@ dependencies = [
 sdist = { url = "https://files.pythonhosted.org/packages/75/36/e5faec3c37878a22216241f32e375a754fb519db4564fefd1ba0e9135547/fastembed-0.9.1.tar.gz", hash = "sha256:8b4b2881ea85a4d36e8f284466671437b3fed869c33cdc71d6f6c48ddff115c7", size = 106290, upload-time = "2026-10-24T18:23:46.233Z" }
 wheels = [
     { url = "https://files.pythonhosted.org/packages/25/9f/04650110be2c2554655e8b2c216567e6028cc767a2a0ad26f84972829c60/fastembed-0.9.1-py3-none-any.whl", hash = "sha256:95042ac7f685bda6697861066d49f8b119fbde8b75ed5162bbb7e84e2dad0e1d", size = 150228, upload-time = "2026-10-24T18:23:45.012Z" },
+]
+
+[[package]]
+name = "felix-embedding-fastembed"
+version = "0.1.0"
+source = { editable = "plugins/embedding/fastembed" }
+dependencies = [
+    { name = "fastembed" },
+    { name = "felix-sdk" },
+    { name = "huggingface-hub" },
+    { name = "pydantic" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "fastembed", specifier = ">=0.9.1" },
+    { name = "felix-sdk", editable = "packages/sdk" },
+    { name = "huggingface-hub", specifier = ">=1.33.0" },
+    { name = "pydantic", specifier = ">=2.14.4" },
+]
+
+[[package]]
+name = "felix-hub"
+version = "0.1.0"
+source = { editable = "packages/hub" }
+dependencies = [
+    { name = "felix-protocol" },
+    { name = "felix-runtime" },
+    { name = "felix-sdk" },
+    { name = "fluent-runtime" },
+    { name = "numpy" },
+    { name = "pydantic" },
+    { name = "websockets" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "felix-protocol", editable = "packages/protocol" },
+    { name = "felix-runtime", editable = "packages/runtime" },
+    { name = "felix-sdk", editable = "packages/sdk" },
+    { name = "fluent-runtime", specifier = ">=0.4.0" },
+    { name = "numpy", specifier = ">=2.5.5" },
+    { name = "pydantic", specifier = ">=2.14.4" },
+    { name = "websockets", specifier = ">=17.4" },
+]
+
+[[package]]
+name = "felix-langid-lingua"
+version = "0.1.0"
+source = { editable = "plugins/langid/lingua" }
+dependencies = [
+    { name = "felix-sdk" },
+    { name = "lingua-language-detector" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "felix-sdk", editable = "packages/sdk" },
+    { name = "lingua-language-detector", specifier = ">=2.2.0" },
+]
+
+[[package]]
+name = "felix-node"
+version = "0.1.0"
+source = { editable = "packages/node" }
+dependencies = [
+    { name = "felix-protocol" },
+    { name = "felix-runtime" },
+    { name = "felix-sdk" },
+    { name = "pydantic" },
+    { name = "sounddevice" },
+    { name = "websockets" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "felix-protocol", editable = "packages/protocol" },
+    { name = "felix-runtime", editable = "packages/runtime" },
+    { name = "felix-sdk", editable = "packages/sdk" },
+    { name = "pydantic", specifier = ">=2.14.4" },
+    { name = "sounddevice", specifier = ">=0.5.6" },
+    { name = "websockets", specifier = ">=17.4" },
+]
+
+[[package]]
+name = "felix-protocol"
+version = "0.1.0"
+source = { editable = "packages/protocol" }
+dependencies = [
+    { name = "pydantic" },
+]
+
+[package.metadata]
+requires-dist = [{ name = "pydantic", specifier = ">=2.14.4" }]
+
+[[package]]
+name = "felix-runtime"
+version = "0.1.0"
+source = { editable = "packages/runtime" }
+dependencies = [
+    { name = "felix-sdk" },
+    { name = "pydantic" },
+    { name = "python-dotenv" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "felix-sdk", editable = "packages/sdk" },
+    { name = "pydantic", specifier = ">=2.14.4" },
+    { name = "python-dotenv", specifier = ">=1.2.4" },
+]
+
+[[package]]
+name = "felix-sdk"
+version = "0.1.0"
+source = { editable = "packages/sdk" }
+dependencies = [
+    { name = "felix-protocol" },
+    { name = "pydantic" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "felix-protocol", editable = "packages/protocol" },
+    { name = "pydantic", specifier = ">=2.14.4" },
+]
+
+[[package]]
+name = "felix-skill-clock"
+version = "0.1.0"
+source = { editable = "plugins/skill/clock" }
+dependencies = [
+    { name = "felix-sdk" },
+    { name = "pydantic" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "felix-sdk", editable = "packages/sdk" },
+    { name = "pydantic", specifier = ">=2.14.4" },
+]
+
+[[package]]
+name = "felix-stt-gladia"
+version = "0.1.0"
+source = { editable = "plugins/stt/gladia" }
+dependencies = [
+    { name = "felix-sdk" },
+    { name = "httpx" },
+    { name = "websockets" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "felix-sdk", editable = "packages/sdk" },
+    { name = "httpx", specifier = ">=0.29.0" },
+    { name = "websockets", specifier = ">=17.4" },
+]
+
+[[package]]
+name = "felix-tts-elevenlabs"
+version = "0.1.0"
+source = { editable = "plugins/tts/elevenlabs" }
+dependencies = [
+    { name = "felix-sdk" },
+    { name = "httpx" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "felix-sdk", editable = "packages/sdk" },
+    { name = "httpx", specifier = ">=0.29.0" },
+]
+
+[[package]]
+name = "felix-vad-silero"
+version = "0.1.0"
+source = { editable = "plugins/vad/silero" }
+dependencies = [
+    { name = "felix-sdk" },
+    { name = "pysilero-vad" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "felix-sdk", editable = "packages/sdk" },
+    { name = "pysilero-vad", specifier = ">=3.4.1" },
 ]
 
 [[package]]
@@ -978,193 +1165,6 @@ dependencies = [
 sdist = { url = "https://files.pythonhosted.org/packages/4e/7e/160d391368d359f7dd6dd647575499c395687beb4a6b2ebfbfbf8a20b817/poethepoet-0.49.0.tar.gz", hash = "sha256:256b72c057b5f60341bbe09498212939e558341fac4ab59d0ce478aca04f0d2a", size = 157750, upload-time = "2026-10-15T06:08:57.094Z" }
 wheels = [
     { url = "https://files.pythonhosted.org/packages/a1/f5/a2404b9cb3c299cd148533d07e1a378b60aa4ae640c69fb522596ca157ae/poethepoet-0.49.0-py3-none-any.whl", hash = "sha256:97b456f3c52c9af75d4bc504e0f5cfee44545a84f446ba645a0a8f6a0131422f", size = 195985, upload-time = "2026-10-15T06:08:55.332Z" },
-]
-
-[[package]]
-name = "poltergeist-embedding-fastembed"
-version = "0.1.0"
-source = { editable = "plugins/embedding/fastembed" }
-dependencies = [
-    { name = "fastembed" },
-    { name = "huggingface-hub" },
-    { name = "poltergeist-sdk" },
-    { name = "pydantic" },
-]
-
-[package.metadata]
-requires-dist = [
-    { name = "fastembed", specifier = ">=0.9.1" },
-    { name = "huggingface-hub", specifier = ">=1.33.0" },
-    { name = "poltergeist-sdk", editable = "packages/sdk" },
-    { name = "pydantic", specifier = ">=2.14.4" },
-]
-
-[[package]]
-name = "poltergeist-hub"
-version = "0.1.0"
-source = { editable = "packages/hub" }
-dependencies = [
-    { name = "fluent-runtime" },
-    { name = "numpy" },
-    { name = "poltergeist-protocol" },
-    { name = "poltergeist-runtime" },
-    { name = "poltergeist-sdk" },
-    { name = "pydantic" },
-    { name = "websockets" },
-]
-
-[package.metadata]
-requires-dist = [
-    { name = "fluent-runtime", specifier = ">=0.4.0" },
-    { name = "numpy", specifier = ">=2.5.5" },
-    { name = "poltergeist-protocol", editable = "packages/protocol" },
-    { name = "poltergeist-runtime", editable = "packages/runtime" },
-    { name = "poltergeist-sdk", editable = "packages/sdk" },
-    { name = "pydantic", specifier = ">=2.14.4" },
-    { name = "websockets", specifier = ">=17.4" },
-]
-
-[[package]]
-name = "poltergeist-langid-lingua"
-version = "0.1.0"
-source = { editable = "plugins/langid/lingua" }
-dependencies = [
-    { name = "lingua-language-detector" },
-    { name = "poltergeist-sdk" },
-]
-
-[package.metadata]
-requires-dist = [
-    { name = "lingua-language-detector", specifier = ">=2.2.0" },
-    { name = "poltergeist-sdk", editable = "packages/sdk" },
-]
-
-[[package]]
-name = "poltergeist-node"
-version = "0.1.0"
-source = { editable = "packages/node" }
-dependencies = [
-    { name = "poltergeist-protocol" },
-    { name = "poltergeist-runtime" },
-    { name = "poltergeist-sdk" },
-    { name = "pydantic" },
-    { name = "sounddevice" },
-    { name = "websockets" },
-]
-
-[package.metadata]
-requires-dist = [
-    { name = "poltergeist-protocol", editable = "packages/protocol" },
-    { name = "poltergeist-runtime", editable = "packages/runtime" },
-    { name = "poltergeist-sdk", editable = "packages/sdk" },
-    { name = "pydantic", specifier = ">=2.14.4" },
-    { name = "sounddevice", specifier = ">=0.5.6" },
-    { name = "websockets", specifier = ">=17.4" },
-]
-
-[[package]]
-name = "poltergeist-protocol"
-version = "0.1.0"
-source = { editable = "packages/protocol" }
-dependencies = [
-    { name = "pydantic" },
-]
-
-[package.metadata]
-requires-dist = [{ name = "pydantic", specifier = ">=2.14.4" }]
-
-[[package]]
-name = "poltergeist-runtime"
-version = "0.1.0"
-source = { editable = "packages/runtime" }
-dependencies = [
-    { name = "poltergeist-sdk" },
-    { name = "pydantic" },
-    { name = "python-dotenv" },
-]
-
-[package.metadata]
-requires-dist = [
-    { name = "poltergeist-sdk", editable = "packages/sdk" },
-    { name = "pydantic", specifier = ">=2.14.4" },
-    { name = "python-dotenv", specifier = ">=1.2.4" },
-]
-
-[[package]]
-name = "poltergeist-sdk"
-version = "0.1.0"
-source = { editable = "packages/sdk" }
-dependencies = [
-    { name = "poltergeist-protocol" },
-    { name = "pydantic" },
-]
-
-[package.metadata]
-requires-dist = [
-    { name = "poltergeist-protocol", editable = "packages/protocol" },
-    { name = "pydantic", specifier = ">=2.14.4" },
-]
-
-[[package]]
-name = "poltergeist-skill-clock"
-version = "0.1.0"
-source = { editable = "plugins/skill/clock" }
-dependencies = [
-    { name = "poltergeist-sdk" },
-    { name = "pydantic" },
-]
-
-[package.metadata]
-requires-dist = [
-    { name = "poltergeist-sdk", editable = "packages/sdk" },
-    { name = "pydantic", specifier = ">=2.14.4" },
-]
-
-[[package]]
-name = "poltergeist-stt-gladia"
-version = "0.1.0"
-source = { editable = "plugins/stt/gladia" }
-dependencies = [
-    { name = "httpx" },
-    { name = "poltergeist-sdk" },
-    { name = "websockets" },
-]
-
-[package.metadata]
-requires-dist = [
-    { name = "httpx", specifier = ">=0.29.0" },
-    { name = "poltergeist-sdk", editable = "packages/sdk" },
-    { name = "websockets", specifier = ">=17.4" },
-]
-
-[[package]]
-name = "poltergeist-tts-elevenlabs"
-version = "0.1.0"
-source = { editable = "plugins/tts/elevenlabs" }
-dependencies = [
-    { name = "httpx" },
-    { name = "poltergeist-sdk" },
-]
-
-[package.metadata]
-requires-dist = [
-    { name = "httpx", specifier = ">=0.29.0" },
-    { name = "poltergeist-sdk", editable = "packages/sdk" },
-]
-
-[[package]]
-name = "poltergeist-vad-silero"
-version = "0.1.0"
-source = { editable = "plugins/vad/silero" }
-dependencies = [
-    { name = "poltergeist-sdk" },
-    { name = "pysilero-vad" },
-]
-
-[package.metadata]
-requires-dist = [
-    { name = "poltergeist-sdk", editable = "packages/sdk" },
-    { name = "pysilero-vad", specifier = ">=3.4.1" },
 ]
 
 [[package]]

@@ -3,7 +3,7 @@ from datetime import UTC, datetime
 import pytest
 from pydantic import ValidationError
 
-from poltergeist_protocol import REPLY_KINDS, CurrentTime, Reply
+from felix_protocol import REPLY_KINDS, CurrentTime, Reply
 
 
 def kind_of(reply: type[Reply]) -> object:

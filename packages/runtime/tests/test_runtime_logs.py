@@ -2,9 +2,9 @@ import logging
 
 import pytest
 
-from poltergeist_runtime.logs import to_stderr
+from felix_runtime.logs import to_stderr
 
-ours = logging.getLogger("poltergeist_hub.adapters.node_server")
+ours = logging.getLogger("felix_hub.adapters.node_server")
 theirs = logging.getLogger("httpx")
 
 

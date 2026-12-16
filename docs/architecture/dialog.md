@@ -5,7 +5,7 @@ One turn: a phrase comes in, a reply in the same language goes out. Plugins retu
 ## Goal
 
 ```
-$ uv run polter chat
+$ uv run felix chat
 > what time is it
 It's 2:05 PM.
 > который час
@@ -54,7 +54,7 @@ flowchart LR
 
 ## Reply kinds
 
-A reply kind is a result the hub knows how to say in every language. Kinds live in `poltergeist-protocol`, so a plugin in any language can return one.
+A reply kind is a result the hub knows how to say in every language. Kinds live in `felix-protocol`, so a plugin in any language can return one.
 
 | Kind | Fields | en | ru |
 |---|---|---|---|
@@ -73,7 +73,7 @@ The hub's own messages, needed by every turn:
 
 ## Language packs
 
-One [Fluent](https://projectfluent.org) file per language in the hub: `packages/hub/src/poltergeist_hub/language/<code>.ftl`.
+One [Fluent](https://projectfluent.org) file per language in the hub: `packages/hub/src/felix_hub/language/<code>.ftl`.
 
 ```ftl
 current_time = Сейчас { DATETIME($time, timeStyle: "short") }.
@@ -84,7 +84,7 @@ failed = Не получилось.
 
 - Plural rules and date, time and number formats come from each language's CLDR data.
 - Instants are converted to the home time zone before formatting.
-- The languages Polter speaks are the packs that exist: `en` and `ru` to start.
+- The languages Felix speaks are the packs that exist: `en` and `ru` to start.
 
 ## Language of a turn
 
@@ -99,7 +99,7 @@ flowchart LR
 ```
 
 - The text's language wins over STT's: STT labels a whole phrase by its first words, so a Russian one opening with "Sultan Morocco" came out `en`.
-- The detector chooses only among languages with a pack: Polter answers in no other, and among few languages even "ok" or "да" comes out right.
+- The detector chooses only among languages with a pack: Felix answers in no other, and among few languages even "ok" or "да" comes out right.
 - With one pack, nothing is detected.
 - Latin words in a phrase with another script are names, as in "включи Imagine Dragons"; detection ignores them.
 - A reply uses the pack of the turn's language, or `hub.language`'s if it has none.
@@ -125,7 +125,7 @@ Mixed: Russian commands with Latin names, such as "открой YouTube". lingua
 A plugin returns a kind and writes no words:
 
 ```python
-from poltergeist_sdk import CurrentTime, Plugin
+from felix_sdk import CurrentTime, Plugin
 
 plugin = Plugin("clock")
 
@@ -161,7 +161,7 @@ raise CommandError("no_alarm", "no alarm is set")
 | Plugin error messages | Spoken · logged | Logged: they're in the developer's language |
 | Language of a turn | Configured · per turn | Per turn: detected, else STT's, else `hub.language` |
 | Voice: STT's language or the text's | STT's · the text's, else STT's | The text's: we answer the text. STT mislabeled 1 of 40 [FLEURS](voice.md#evals) clips; detection got it right. Gladia's `code_switching` fixes its label too, but costs 1–2 points of WER |
-| Detect among | Every language · the packs' languages | The packs': among all, short phrases come out wrong or unsure, and Polter can't answer in a language without a pack |
+| Detect among | Every language · the packs' languages | The packs': among all, short phrases come out wrong or unsure, and Felix can't answer in a language without a pack |
 | Detector | lingua · py3langid · fastText lid.176 · langdetect · script only | lingua (Apache-2.0): the fewest mistakes where languages share a script, can say "unsure", 3 MB in memory. It installs 304 MB, as its wheel holds every language. fastText's model is CC-BY-SA-3.0; a script check can't tell English from German |
 | Where it runs | A hub adapter · a provider plugin | Plugin `plugins/langid/lingua`: a capability with alternatives, as [0008](../adr/0008-providers-with-fallbacks.md) says. Uninstalled or `enabled = false`: every typed turn is in `hub.language`, a spoken one in STT's |
 | Unsure | `hub.language` · the conversation's last language | STT's with voice, else `hub.language`, the home's usual language. Conversations don't exist yet. The plugin is unsure below a minimum relative distance of 0.2: an unsure answer falls back to the likely language, a wrong one doesn't |

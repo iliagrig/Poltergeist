@@ -5,7 +5,7 @@ A phrase in any language → the command it asks for, by meaning; when unsure, n
 ## Goal
 
 ```
-$ uv run polter chat
+$ uv run felix chat
 > what's the time now
 It's 2:05 PM.
 > подскажи, который час
@@ -74,7 +74,7 @@ Examples in the user's language also pull in phrases that only share words with 
 A provider plugin:
 
 ```python
-from poltergeist_sdk import Embedder, Plugin
+from felix_sdk import Embedder, Plugin
 
 plugin = Plugin("fastembed")
 
@@ -135,7 +135,7 @@ none = ["который час в Токио", "таймер на час", "ка
 | Users: who asked, what they may do | Doesn't apply: the same for every user |
 | Security: untrusted input, secrets | ONNX files are data, not code, unlike pickled PyTorch weights. Downloaded over HTTPS at a pinned revision. Phrases stay on the hub |
 | Latency: how long, against which budget | About 2 ms per phrase of the 1 s budget, on a worker thread so the event loop keeps serving. Examples embed at start: 500 in 0.5 s |
-| Config: what is configurable | The provider, in `[providers] embedder`; threshold and margin, in `[plugins.fastembed]`. Models cache in `$XDG_CACHE_HOME/poltergeist`, by default `~/.cache/poltergeist` |
+| Config: what is configurable | The provider, in `[providers] embedder`; threshold and margin, in `[plugins.fastembed]`. Models cache in `$XDG_CACHE_HOME/felix`, by default `~/.cache/felix` |
 | Tests: how we check it, evals included | The matcher on a fake embedder. Evals with the real model in `poe check`: any wrong action fails, hits are reported. End to end in `en` and `ru`. CI caches the model |
 | Plugin authors: what they have to write | Skills: a few English examples, as today. Providers: one factory with the port as return annotation |
 

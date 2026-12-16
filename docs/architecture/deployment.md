@@ -5,13 +5,13 @@ How a role gets onto a machine: as a container image for amd64 and arm64 ([0014]
 ## Goal
 
 ```
-server$ cd /opt/poltergeist   # compose.yaml, hub.toml and .env, from deploy/examples/cloud-hub
+server$ cd /opt/felix   # compose.yaml, hub.toml and .env, from deploy/examples/cloud-hub
 server$ docker compose up -d
-server$ docker compose exec hub polter invite
+server$ docker compose exec hub felix invite
 On the node, within 10 minutes:
-  polter-node join wss://polter.srv.iliagrig.com 7KQ2-M9XD
+  felix-node join wss://felix.srv.iliagrig.com 7KQ2-M9XD
 server$ docker compose logs -f
-hub-1  | polter: nodes connect to ws://0.0.0.0:8765
+hub-1  | felix: nodes connect to ws://0.0.0.0:8765
 hub-1  | mac joined
 hub-1  | mac connected
 hub-1  | mac > который час
@@ -20,10 +20,10 @@ hub-1  | mac: turn 1: text in 0.31 s, first audio in 0.52 s, round trip 41 ms
 ```
 
 ```
-mac$ uv run polter-node join wss://polter.srv.iliagrig.com 7KQ2-M9XD
-polter-node: joined wss://polter.srv.iliagrig.com as mac
-mac$ uv run polter-node
-polter-node: connected to wss://polter.srv.iliagrig.com as mac
+mac$ uv run felix-node join wss://felix.srv.iliagrig.com 7KQ2-M9XD
+felix-node: joined wss://felix.srv.iliagrig.com as mac
+mac$ uv run felix-node
+felix-node: connected to wss://felix.srv.iliagrig.com as mac
 Enter: talk, a pause: done, Ctrl-D: quit
 listening…
 turn 1: first audio in 0.58 s
@@ -35,7 +35,7 @@ The timings are the voice turn's: [voice](voice.md#latency).
 
 ```mermaid
 flowchart LR
-    N["polter-node<br/>at home"] == "wss://polter.srv.iliagrig.com" ==> C
+    N["felix-node<br/>at home"] == "wss://felix.srv.iliagrig.com" ==> C
     subgraph V["VPS, arm64"]
         C["Caddy<br/>TLS on 443"] -->|"127.0.0.1:8765"| H["hub container<br/>own bridge network"]
     end
@@ -55,11 +55,11 @@ How an image gets built:
 flowchart LR
     P[PR or main] --> A["amd64 runner:<br/>poe check, build, smoke test"]
     P --> R["arm64 runner:<br/>poe check, build, smoke test"]
-    A -->|main only| G["ghcr.io/iliagrig/poltergeist-hub<br/>one tag, both architectures"]
+    A -->|main only| G["ghcr.io/iliagrig/felix-hub<br/>one tag, both architectures"]
     R -->|main only| G
 ```
 
-[`smoke-test.sh`](../../deploy/docker/smoke-test.sh) runs the image locked down, as compose does, with the example `hub.toml` and a state volume: `polter config check` passes, a node joins by invite and stays connected with its token, and one without is refused.
+[`smoke-test.sh`](../../deploy/docker/smoke-test.sh) runs the image locked down, as compose does, with the example `hub.toml` and a state volume: `felix config check` passes, a node joins by invite and stays connected with its token, and one without is refused.
 
 ## The image
 
@@ -69,14 +69,14 @@ flowchart LR
 |---|---|---|
 | Base | `python:3.14-slim-trixie`, pinned by digest | A new digest |
 | Packages | Third-party packages of the hub and the built-in plugins it runs. No node, no Silero, no dev tools | `uv.lock` |
-| Models | Fetched at build by `polter prepare`: the image starts without downloads | A model's pinned revision |
+| Models | Fetched at build by `felix prepare`: the image starts without downloads | A model's pinned revision |
 | Our code | The hub, `runtime`, `sdk`, `protocol`, the plugins | Every commit |
 
-It runs as user 10001, reads its config from `/config/poltergeist/hub.toml`, mounted from the host, and keeps its state, the joined nodes, in a volume at `/var/lib/poltergeist`. A layer whose files didn't change keeps its digest, so an update doesn't pull it: CI keeps the build cache, and model files get fixed times.
+It runs as user 10001, reads its config from `/config/felix/hub.toml`, mounted from the host, and keeps its state, the joined nodes, in a volume at `/var/lib/felix`. A layer whose files didn't change keeps its digest, so an update doesn't pull it: CI keeps the build cache, and model files get fixed times.
 
 1.1 GB unpacked, 0.5 GB to pull: packages 0.58 GB, half of it lingua's language models; the embedding model 0.3 GB; our code 1 MB.
 
-`polter prepare` starts what `polter hub` starts, so each plugin fetches its models, and exits. Keys aren't needed: a provider without its key stays off.
+`felix prepare` starts what `felix hub` starts, so each plugin fetches its models, and exits. Keys aren't needed: a provider without its key stays off.
 
 [`deploy/examples/cloud-hub`](../../deploy/examples/cloud-hub/) runs it: `compose.yaml` in a bridge network, locked down as [decided](#decisions), with `hub.toml` and `.env` beside it. Every step, updates included: [the guide](../guides/cloud-hub.md).
 
@@ -86,10 +86,10 @@ It runs as user 10001, reads its config from `/config/poltergeist/hub.toml`, mou
 |---|---|
 | Docker | 29.10 and Compose 5.8, from Docker's own apt repository |
 | `/etc/docker/daemon.json` | `"ip": "127.0.0.1"`: a published port listens on loopback unless it names an address. Logs rotate at 2 × 5 MB |
-| `compose.yaml`, `hub.toml` | `/opt/poltergeist` |
-| Joined nodes | The `poltergeist_state` volume |
-| Keys | `/opt/poltergeist/.env`, readable by root only |
-| `/etc/caddy/Caddyfile` | `polter.srv.iliagrig.com { reverse_proxy 127.0.0.1:8765 }`, beside the server's other sites |
+| `compose.yaml`, `hub.toml` | `/opt/felix` |
+| Joined nodes | The `felix_state` volume |
+| Keys | `/opt/felix/.env`, readable by root only |
+| `/etc/caddy/Caddyfile` | `felix.srv.iliagrig.com { reverse_proxy 127.0.0.1:8765 }`, beside the server's other sites |
 
 Docker adds a bridge for the hub and its iptables chains, and turns IP forwarding on with the `FORWARD` policy set to `DROP`. The server has no firewall and forwards nothing else, so its other services don't notice. Only Caddy faces the internet, on 80 and 443 as before.
 
@@ -130,7 +130,7 @@ A turn through the tunnel, from a 5 s recorded phrase sent in real time five tim
 | Memory | Unlimited · `mem_limit` | 1.5 GB: the hub takes 0.8 GB idle on a Mac, and a leak mustn't starve a server's other services |
 | Logs | json-file, rotated · journald | json-file, rotated in `compose.yaml`: works on any host, `docker compose logs` reads it |
 | Docker on our VPS | Docker's own repo · Ubuntu's packages · Podman | Docker's own repo: the newest Docker and Compose, as Docker's docs install them, and apt updates them. Podman runs the same image |
-| How the node reaches it | Open the port · an SSH tunnel · Caddy with `wss://` | Caddy at `polter.srv.iliagrig.com`: no SSH on the node, and the server already serves 443 with certificates. The tunnel was the way in before tokens |
+| How the node reaches it | Open the port · an SSH tunnel · Caddy with `wss://` | Caddy at `felix.srv.iliagrig.com`: no SSH on the node, and the server already serves 443 with certificates. The tunnel was the way in before tokens |
 | TLS | In the hub · at a proxy | At a proxy: [0015](../adr/0015-nodes-join-with-an-invite.md) |
 | Updates | By hand · Watchtower · CI deploys | By hand: one command. Auto-updates need releases first |
 
@@ -147,7 +147,7 @@ A turn through the tunnel, from a 5 s recorded phrase sent in real time five tim
 | Latency: how long, against which budget | One round trip from home on top of the [voice turn](voice.md#latency), while STT and TTS get closer: [above](#latency) |
 | Config: what is configurable | `hub.toml` and `.env` beside `compose.yaml`, `[hub] url` the proxy's address; the image tag; the proxy's site |
 | Tests: how we check it, evals included | CI on amd64 and arm64: `poe check`, then the image built and smoke-tested on each, tokens included. By hand: the hub on the VPS, ten phrases from home through Caddy |
-| Plugin authors: what they have to write | A plugin fetches its models when its provider starts, so `polter prepare` bakes them in. At runtime the file system is read-only. A Python plugin outside the repo gets a derived image ([0014](../adr/0014-roles-ship-as-container-images.md)) |
+| Plugin authors: what they have to write | A plugin fetches its models when its provider starts, so `felix prepare` bakes them in. At runtime the file system is read-only. A Python plugin outside the repo gets a derived image ([0014](../adr/0014-roles-ship-as-container-images.md)) |
 
 ## Out of scope
 

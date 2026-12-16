@@ -1,7 +1,7 @@
 import pytest
 from pydantic import BaseModel, TypeAdapter, ValidationError
 
-from poltergeist_protocol import (
+from felix_protocol import (
     Capability,
     Hello,
     HubMessage,

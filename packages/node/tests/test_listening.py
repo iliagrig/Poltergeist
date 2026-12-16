@@ -3,9 +3,9 @@ from collections.abc import AsyncIterable, AsyncIterator, Callable
 
 import pytest
 
-from poltergeist_node.application.listening import WAIT, DetectionError, Listener
-from poltergeist_protocol import LONGEST_PHRASE, SAMPLE_RATE
-from poltergeist_sdk import VoiceActivityDetector
+from felix_node.application.listening import WAIT, DetectionError, Listener
+from felix_protocol import LONGEST_PHRASE, SAMPLE_RATE
+from felix_sdk import VoiceActivityDetector
 
 SPEECH = b"\x7f\x00" * (SAMPLE_RATE // 10)
 """0.1 s, loud."""

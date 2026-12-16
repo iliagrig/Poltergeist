@@ -5,8 +5,8 @@ from functools import cache
 
 import pytest
 
-from poltergeist_sdk import SAMPLE_RATE, VoiceActivityDetector
-from poltergeist_vad_silero import Silero, SileroConfig, plugin
+from felix_sdk import SAMPLE_RATE, VoiceActivityDetector
+from felix_vad_silero import Silero, SileroConfig, plugin
 
 CHUNK = SAMPLE_RATE // 10 * 2  # 0.1 s, as the mic sends it
 

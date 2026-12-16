@@ -1,8 +1,8 @@
-# Poltergeist
+# Felix Home
 
-Self-hosted voice assistant platform. Say "Polter" and ask for a timer, the weather, music or the lights.
+Self-hosted voice assistant platform. Say "Felix" and ask for a timer, the weather, music or the lights.
 
-**Status:** early development. Polter answers typed phrases, and spoken ones through a node. The hub runs beside the node or in Docker on a server, amd64 or arm64.
+**Status:** early development. Felix answers typed phrases, and spoken ones through a node. The hub runs beside the node or in Docker on a server, amd64 or arm64.
 
 ```mermaid
 flowchart LR
@@ -20,10 +20,10 @@ Speech, AI, skills and devices are plugins. Run everything on one box or put the
 
 ```sh
 uv sync
-uv run polter hub           # nodes connect to ws://127.0.0.1:8765; needs GLADIA_API_KEY and ELEVENLABS_API_KEY in .env
-uv run polter-node          # in a second terminal: Enter, then speak
-uv run polter chat          # try "what's the time now" or "который час"; the first run downloads a 270 MB model
-uv run polter config check  # checks ~/.config/poltergeist/hub.toml
+uv run felix hub           # nodes connect to ws://127.0.0.1:8765; needs GLADIA_API_KEY and ELEVENLABS_API_KEY in .env
+uv run felix-node          # in a second terminal: Enter, then speak
+uv run felix chat          # try "what's the time now" or "который час"; the first run downloads a 270 MB model
+uv run felix config check  # checks ~/.config/felix/hub.toml
 uv run poe check            # everything CI runs
 uv run poe evals-stt        # speech evals on FLEURS; needs GLADIA_API_KEY
 ```

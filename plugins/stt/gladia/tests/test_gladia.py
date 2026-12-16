@@ -9,8 +9,8 @@ import pytest
 from pydantic import SecretStr
 from websockets.asyncio.server import ServerConnection, serve
 
-from poltergeist_sdk import SpeechToText, Transcript
-from poltergeist_stt_gladia import Gladia, GladiaConfig, GladiaError, plugin
+from felix_sdk import SpeechToText, Transcript
+from felix_stt_gladia import Gladia, GladiaConfig, GladiaError, plugin
 
 CONFIG = GladiaConfig(api_key=SecretStr("gl-test"))
 AMONG = {"en", "ru"}

@@ -5,11 +5,11 @@
 set -euo pipefail
 
 image=$1
-name=polter-smoke-$$
-state=polter-smoke-$$
+name=felix-smoke-$$
+state=felix-smoke-$$
 config=$(cd "$(dirname "$0")/../examples/cloud-hub" && pwd)/hub.toml
 locked=(--read-only --cap-drop ALL --security-opt no-new-privileges:true)
-mounts=(--volume "$config:/config/poltergeist/hub.toml:ro" --volume "$state:/var/lib/poltergeist")
+mounts=(--volume "$config:/config/felix/hub.toml:ro" --volume "$state:/var/lib/felix")
 # Keys the providers accept at start; nothing here reaches them.
 keys=(--env GLADIA_API_KEY=smoke --env ELEVENLABS_API_KEY=smoke)
 
@@ -32,8 +32,8 @@ for _ in $(seq 60); do
 done
 logged "nodes connect to" || fail "the hub didn't start in 60 s"
 
-invite=$(docker exec "$name" polter invite) || fail "no invite"
-code=$(awk '/polter-node join/ {print $4}' <<<"$invite")
+invite=$(docker exec "$name" felix invite) || fail "no invite"
+code=$(awk '/felix-node join/ {print $4}' <<<"$invite")
 
 # A node from the image's own Python: joins, says hello with its token, and stays.
 docker run --rm --network host --entrypoint python "$image" -c '
@@ -49,7 +49,7 @@ HELLO = json.dumps({"type": "hello", "node": "smoke", "capabilities": []})
 
 def knock(token):
     headers = {"Authorization": f"Bearer {token}"} if token else {}
-    return connect("ws://127.0.0.1:8765", additional_headers=headers, subprotocols=["poltergeist.v1"])
+    return connect("ws://127.0.0.1:8765", additional_headers=headers, subprotocols=["felix.v1"])
 
 
 async def main(code):

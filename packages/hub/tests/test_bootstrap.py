@@ -11,12 +11,12 @@ from pathlib import Path
 import pytest
 from pydantic import BaseModel, SecretStr
 
-from poltergeist_hub import bootstrap
-from poltergeist_hub.adapters.state_files import StateFiles
-from poltergeist_hub.application.access import Access, Invited
-from poltergeist_hub.application.voice import Voice
-from poltergeist_runtime.state import HubKey, read_key, write_key
-from poltergeist_sdk import (
+from felix_hub import bootstrap
+from felix_hub.adapters.state_files import StateFiles
+from felix_hub.application.access import Access, Invited
+from felix_hub.application.voice import Voice
+from felix_runtime.state import HubKey, read_key, write_key
+from felix_sdk import (
     Embedder,
     Plugin,
     SpeechToText,
@@ -66,7 +66,7 @@ def test_verbose_logs_debug_too(
     shown: bool,
 ) -> None:
     def loading(_: object) -> list[Plugin]:
-        logging.getLogger("poltergeist_hub.test").debug("loading plugins")
+        logging.getLogger("felix_hub.test").debug("loading plugins")
         return [letters()]
 
     monkeypatch.setattr(bootstrap, "load_plugins", loading)
@@ -75,35 +75,35 @@ def test_verbose_logs_debug_too(
 
 
 @pytest.mark.usefixtures("home")
-def test_polter_says_why_it_cant_start(
+def test_felix_says_why_it_cant_start(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
     installed(monkeypatch, Plugin("clock"))
     assert bootstrap.main(["chat"]) == 1
     assert capsys.readouterr().err == (
-        "polter: no embedder installed: install poltergeist-embedding-fastembed\n"
+        "felix: no embedder installed: install felix-embedding-fastembed\n"
     )
 
 
-def test_polter_names_the_embedder_turned_off(
+def test_felix_names_the_embedder_turned_off(
     home: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
     installed(monkeypatch, letters())
     (home / "hub.toml").write_text("[plugins.letters]\nenabled = false\n", encoding="utf-8")
     assert bootstrap.main(["--config", str(home / "hub.toml"), "chat"]) == 1
-    assert capsys.readouterr().err == "polter: no embedder enabled: enable letters\n"
+    assert capsys.readouterr().err == "felix: no embedder enabled: enable letters\n"
 
 
 def test_config_check_names_the_file_and_each_problem(
     home: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
     installed(monkeypatch, letters())
-    path = home / "poltergeist" / "hub.toml"
+    path = home / "felix" / "hub.toml"
     path.parent.mkdir()
     path.write_text('version = 2\n[hub]\nlanguage = "xx"\n', encoding="utf-8")
     assert bootstrap.main(["config", "check"]) == 1
     assert capsys.readouterr().err == (
-        f"polter: {path}: version: this hub reads version 1, not 2\n"
+        f"felix: {path}: version: this hub reads version 1, not 2\n"
         f"{path}: hub.language: no language pack for 'xx'; there are en, ru\n"
     )
 
@@ -122,7 +122,7 @@ class WeatherConfig(BaseModel):
 
 
 @pytest.mark.usefixtures("home")
-def test_polter_runs_without_a_plugin_whose_key_is_missing(
+def test_felix_runs_without_a_plugin_whose_key_is_missing(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
     monkeypatch.delenv("WEATHER_API_KEY", raising=False)
@@ -130,7 +130,7 @@ def test_polter_runs_without_a_plugin_whose_key_is_missing(
     assert bootstrap.main(["config", "check"]) == 0
     assert capsys.readouterr() == (
         "config: ok\n",
-        "polter: warning: weather is off: set WEATHER_API_KEY in the environment or .env\n",
+        "felix: warning: weather is off: set WEATHER_API_KEY in the environment or .env\n",
     )
 
 
@@ -141,13 +141,13 @@ def test_the_hub_needs_speech_providers(
     installed(monkeypatch, letters())
     assert bootstrap.main(["hub"]) == 1
     assert capsys.readouterr().err == (
-        "polter: no speech to text installed: install poltergeist-stt-gladia\n"
+        "felix: no speech to text installed: install felix-stt-gladia\n"
     )
 
 
 def test_a_named_file_must_exist(home: Path, capsys: pytest.CaptureFixture[str]) -> None:
     assert bootstrap.main(["--config", str(home / "nope.toml"), "config", "check"]) == 1
-    assert capsys.readouterr().err == f"polter: {home / 'nope.toml'}: no such file\n"
+    assert capsys.readouterr().err == f"felix: {home / 'nope.toml'}: no such file\n"
 
 
 @pytest.mark.usefixtures("home")
@@ -230,7 +230,7 @@ def test_prepare_starts_what_the_hub_starts_and_needs_no_keys(
     installed(monkeypatch, *started_by(got))
     assert bootstrap.main(["prepare"]) == 0
     assert got == started
-    assert capsys.readouterr() == ("polter: ready\n", "")
+    assert capsys.readouterr() == ("felix: ready\n", "")
 
 
 class Ears:
@@ -257,7 +257,7 @@ def test_the_hub_leaves_the_nodes_plugins_to_the_node(
     (home / "hub.toml").write_text("[plugins.silero]\n", encoding="utf-8")
     assert bootstrap.main(["--config", str(home / "hub.toml"), "config", "check"]) == 1
     assert capsys.readouterr().err == (
-        f"polter: {home / 'hub.toml'}: plugins.silero: the hub doesn't run it\n"
+        f"felix: {home / 'hub.toml'}: plugins.silero: the hub doesn't run it\n"
     )
 
 
@@ -292,14 +292,14 @@ class NodeServer:
 def test_the_hub_listens_where_the_file_says(
     home: Path, state: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    (home / "poltergeist").mkdir()
-    (home / "poltergeist" / "hub.toml").write_text('[hub]\nlisten = "[::1]:9000"\n', "utf-8")
+    (home / "felix").mkdir()
+    (home / "felix" / "hub.toml").write_text('[hub]\nlisten = "[::1]:9000"\n', "utf-8")
     server = NodeServer(state)
     monkeypatch.setattr(bootstrap, "NodeServer", server)
     installed(monkeypatch, letters(), speech())
     assert bootstrap.main(["hub"]) == 130
     assert server.where == ("::1", 9000)
-    assert capsys.readouterr() == ("polter: nodes connect to ws://[::1]:9000\n", "")
+    assert capsys.readouterr() == ("felix: nodes connect to ws://[::1]:9000\n", "")
 
 
 @pytest.mark.parametrize(
@@ -313,8 +313,8 @@ def test_the_hub_listens_where_the_file_says(
 def test_while_it_runs_nodes_on_its_machine_find_the_hub_and_its_token(
     home: Path, state: Path, monkeypatch: pytest.MonkeyPatch, listen: str, url: str
 ) -> None:
-    (home / "poltergeist").mkdir()
-    (home / "poltergeist" / "hub.toml").write_text(f'[hub]\nlisten = "{listen}"\n', "utf-8")
+    (home / "felix").mkdir()
+    (home / "felix" / "hub.toml").write_text(f'[hub]\nlisten = "{listen}"\n', "utf-8")
     server = NodeServer(state)
     monkeypatch.setattr(bootstrap, "NodeServer", server)
     installed(monkeypatch, letters(), speech())
@@ -335,7 +335,7 @@ def test_the_hub_says_why_it_cant_listen_and_leaves_the_running_hubs_file(
     installed(monkeypatch, letters(), speech())
     assert bootstrap.main(["hub"]) == 1
     assert capsys.readouterr().err == (
-        "polter: can't listen on 127.0.0.1:8765: Address already in use\n"
+        "felix: can't listen on 127.0.0.1:8765: Address already in use\n"
     )
     assert read_key(state / "local-hub.json") == running
 
@@ -343,16 +343,14 @@ def test_the_hub_says_why_it_cant_listen_and_leaves_the_running_hubs_file(
 def test_an_invite_names_where_nodes_reach_the_hub_and_a_fresh_code(
     home: Path, state: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    (home / "poltergeist").mkdir()
-    (home / "poltergeist" / "hub.toml").write_text(
-        '[hub]\nurl = "wss://polter.example.com"\n', "utf-8"
-    )
+    (home / "felix").mkdir()
+    (home / "felix" / "hub.toml").write_text('[hub]\nurl = "wss://felix.example.com"\n', "utf-8")
     installed(monkeypatch, letters())
     assert bootstrap.main(["invite"]) == 0
     out, err = capsys.readouterr()
     [first, join] = out.splitlines()
     assert first == "On the node, within 10 minutes:"
-    assert re.fullmatch(r"  polter-node join wss://polter\.example\.com \w{4}-\w{4}", join)
+    assert re.fullmatch(r"  felix-node join wss://felix\.example\.com \w{4}-\w{4}", join)
     code = join.rpartition(" ")[2]
     assert isinstance(Access(StateFiles(state)).admit(code), Invited)
     assert err == ""
@@ -366,17 +364,17 @@ def test_an_invite_says_why_it_cant_keep_the_code(
     state.touch()
     installed(monkeypatch, letters())
     assert bootstrap.main(["invite"]) == 1
-    assert capsys.readouterr().err == f"polter: {state}: File exists\n"
+    assert capsys.readouterr().err == f"felix: {state}: File exists\n"
 
 
 def test_nodes_lists_the_joined_ones_in_the_homes_time(
     home: Path, state: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    (home / "poltergeist").mkdir()
-    (home / "poltergeist" / "hub.toml").write_text('[hub]\ntimezone = "Asia/Tokyo"\n', "utf-8")
+    (home / "felix").mkdir()
+    (home / "felix" / "hub.toml").write_text('[hub]\ntimezone = "Asia/Tokyo"\n', "utf-8")
     installed(monkeypatch, letters())
     assert bootstrap.main(["nodes"]) == 0
-    assert capsys.readouterr().out == "No node joined yet; polter invite adds one.\n"
+    assert capsys.readouterr().out == "No node joined yet; felix invite adds one.\n"
     noon = datetime(2026, 12, 14, 12, 0, tzinfo=UTC)
     for name in ("kitchen", "hall"):
         access = Access(StateFiles(state), now=lambda: noon)
@@ -403,5 +401,5 @@ def test_nodes_remove_revokes_a_joined_node(
     assert bootstrap.main(["nodes", "remove", "kitchen"]) == 1
     assert capsys.readouterr() == (
         "Removed kitchen: the hub drops it within 10 s.\n",
-        "polter: no node joined as kitchen\n",
+        "felix: no node joined as kitchen\n",
     )

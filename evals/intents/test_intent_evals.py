@@ -7,11 +7,11 @@ from pathlib import Path
 
 import pytest
 
-from poltergeist_hub.adapters.plugins import start_embedder
-from poltergeist_hub.application.config import load
-from poltergeist_hub.application.intents import SemanticMatcher
-from poltergeist_runtime.plugins import ENTRY_POINT_GROUP, load_plugins
-from poltergeist_sdk import Embedder
+from felix_hub.adapters.plugins import start_embedder
+from felix_hub.application.config import load
+from felix_hub.application.intents import SemanticMatcher
+from felix_runtime.plugins import ENTRY_POINT_GROUP, load_plugins
+from felix_sdk import Embedder
 
 NONE = "none"
 HERE = Path(__file__).parent

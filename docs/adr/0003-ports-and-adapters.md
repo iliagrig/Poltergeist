@@ -25,7 +25,7 @@ flowchart LR
 | adapters | WebSocket, SQLite, HTTP, provider clients | Business rules |
 | bootstrap | Composition root: config → plugins → object graph | Logic |
 
-- Ports that plugins implement, like STT or storage, live in `poltergeist-sdk`. Ports only one app uses live in its `application` layer.
+- Ports that plugins implement, like STT or storage, live in `felix-sdk`. Ports only one app uses live in its `application` layer.
 - import-linter enforces the layers, see [Enforcement](../architecture/repository.md#enforcement).
 
 ## Consequences

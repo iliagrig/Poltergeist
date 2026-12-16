@@ -4,4 +4,4 @@ version = 1
 [hub]
 timezone = "Europe/Vienna"        # the home's; servers run in UTC
 listen = "0.0.0.0:8765"           # in the container's network; compose publishes it on loopback
-url = "wss://polter.example.com"  # the proxy's site: polter invite tells nodes to join it
+url = "wss://felix.example.com"  # the proxy's site: felix invite tells nodes to join it

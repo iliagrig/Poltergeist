@@ -1,8 +1,8 @@
 import asyncio
 from datetime import UTC, datetime, timedelta
 
-from poltergeist_sdk.testing import FakeContext
-from poltergeist_skill_clock import now, plugin
+from felix_sdk.testing import FakeContext
+from felix_skill_clock import now, plugin
 
 
 def test_now_is_the_current_instant() -> None:

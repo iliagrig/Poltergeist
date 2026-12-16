@@ -2,21 +2,21 @@ from pathlib import Path
 
 import pytest
 
-from poltergeist_runtime import state
-from poltergeist_runtime.state import HubKey, StateError, read_key, write_key
+from felix_runtime import state
+from felix_runtime.state import HubKey, StateError, read_key, write_key
 
 KEY = HubKey(url="ws://127.0.0.1:8765", token="secret")
 
 
 def test_state_lives_where_xdg_says(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("XDG_STATE_HOME", str(tmp_path))
-    assert state.directory() == tmp_path / "poltergeist"
+    assert state.directory() == tmp_path / "felix"
     monkeypatch.delenv("XDG_STATE_HOME")
-    assert state.directory() == Path.home() / ".local" / "state" / "poltergeist"
+    assert state.directory() == Path.home() / ".local" / "state" / "felix"
 
 
 def test_a_key_is_read_back_as_written_by_its_user_only(tmp_path: Path) -> None:
-    path = tmp_path / "poltergeist" / "local-hub.json"
+    path = tmp_path / "felix" / "local-hub.json"
     write_key(path, KEY)
     assert read_key(path) == KEY
     assert path.stat().st_mode & 0o777 == 0o600

@@ -9,18 +9,18 @@ from pathlib import Path
 
 import pytest
 
-from poltergeist_hub.adapters.node_server import NodeServer
-from poltergeist_hub.adapters.state_files import StateFiles
-from poltergeist_hub.application.access import Access
-from poltergeist_hub.application.voice import Voice
-from poltergeist_hub.bootstrap import build_assistant, read_config
-from poltergeist_node.adapters.console import talk
-from poltergeist_node.adapters.hub_link import HubLink, join
-from poltergeist_node.application.listening import Listener
-from poltergeist_protocol import Capability, Hello
-from poltergeist_runtime.plugins import ENTRY_POINT_GROUP, load_plugins
-from poltergeist_runtime.state import HubKey, directory
-from poltergeist_sdk import Transcript
+from felix_hub.adapters.node_server import NodeServer
+from felix_hub.adapters.state_files import StateFiles
+from felix_hub.application.access import Access
+from felix_hub.application.voice import Voice
+from felix_hub.bootstrap import build_assistant, read_config
+from felix_node.adapters.console import talk
+from felix_node.adapters.hub_link import HubLink, join
+from felix_node.application.listening import Listener
+from felix_protocol import Capability, Hello
+from felix_runtime.plugins import ENTRY_POINT_GROUP, load_plugins
+from felix_runtime.state import HubKey, directory
+from felix_sdk import Transcript
 
 SAID = b"\x01\x00" * 1600
 

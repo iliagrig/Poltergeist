@@ -13,10 +13,10 @@ from websockets.frames import CloseCode
 from websockets.http11 import Request, Response
 from websockets.typing import Subprotocol
 
-from poltergeist_node.adapters import hub_link
-from poltergeist_node.adapters.hub_link import HubLink, HubRefusedError, JoinError, join
-from poltergeist_node.application.talk import HubUnreachableError, Outcome, TurnError
-from poltergeist_protocol import (
+from felix_node.adapters import hub_link
+from felix_node.adapters.hub_link import HubLink, HubRefusedError, JoinError, join
+from felix_node.application.talk import HubUnreachableError, Outcome, TurnError
+from felix_protocol import (
     SUBPROTOCOL,
     Capability,
     Hello,
@@ -27,7 +27,7 @@ from poltergeist_protocol import (
     TurnEnd,
     Welcome,
 )
-from poltergeist_runtime.state import HubKey
+from felix_runtime.state import HubKey
 
 AUDIO = b"\x01\x00" * 1600
 TOKEN = "the node's token"
@@ -194,7 +194,7 @@ def test_a_phrase_goes_to_the_hub_and_its_answer_plays(capsys: pytest.CaptureFix
     assert hub.hellos == [Hello(node="mac", capabilities=frozenset(Capability))]
     assert hub.got == [PhraseStart(turn=1), AUDIO, AUDIO, PhraseEnd(turn=1)]
     assert speaker.played == [(b"answer", 24_000)]
-    assert capsys.readouterr().out.startswith("polter-node: connected to ws://127.0.0.1:")
+    assert capsys.readouterr().out.startswith("felix-node: connected to ws://127.0.0.1:")
 
 
 def test_a_turn_logs_how_long_the_answer_took_to_start(caplog: pytest.LogCaptureFixture) -> None:
@@ -268,7 +268,7 @@ def test_the_node_retries_until_the_hub_is_up(capsys: pytest.CaptureFixture[str]
     [unreachable, *_] = err.splitlines()
     assert unreachable.endswith(": connection refused; retrying")
     assert err.count("hub unreachable") == 1, "said once, not per attempt"
-    assert "polter-node: connected to" in out
+    assert "felix-node: connected to" in out
 
 
 def test_without_a_hub_on_this_machine_the_node_waits_for_one(
@@ -291,10 +291,10 @@ def test_without_a_hub_on_this_machine_the_node_waits_for_one(
     run(wait_for_hub)
     out, err = capsys.readouterr()
     assert err == (
-        "polter-node: hub unreachable: no hub runs on this machine, and this node joined none;"
+        "felix-node: hub unreachable: no hub runs on this machine, and this node joined none;"
         " retrying\n"
     )
-    assert "polter-node: connected to" in out
+    assert "felix-node: connected to" in out
 
 
 def test_a_refused_token_is_retried_as_a_restarted_hub_writes_its_new_one(
@@ -316,21 +316,21 @@ def test_a_refused_token_is_retried_as_a_restarted_hub_writes_its_new_one(
     run(wait_for_token)
     [unreachable] = capsys.readouterr().err.splitlines()
     assert re.fullmatch(
-        r"polter-node: hub unreachable at ws://127\.0\.0\.1:\d+: "
+        r"felix-node: hub unreachable at ws://127\.0\.0\.1:\d+: "
         r"refused the token: unknown token; retrying",
         unreachable,
     )
 
 
 def test_a_hub_of_another_protocol_version_stops_the_node() -> None:
-    hub = Hub(subprotocol="poltergeist.v2")
+    hub = Hub(subprotocol="felix.v2")
 
     async def connect() -> None:
         async with hub.serving() as port:
             link = HubLink(at(port), Hello(node="mac", capabilities=frozenset()))
             await link.run()
 
-    with pytest.raises(HubRefusedError, match=r"doesn't speak poltergeist.v1"):
+    with pytest.raises(HubRefusedError, match=r"doesn't speak felix.v1"):
         run(connect)
 
 
@@ -415,7 +415,7 @@ def test_an_idle_link_that_dies_is_noticed_by_its_pings(
                 await until(lambda: link.online)
 
     run(idle)
-    assert "polter-node: lost the hub: keepalive ping timeout; reconnecting\n" in (
+    assert "felix-node: lost the hub: keepalive ping timeout; reconnecting\n" in (
         capsys.readouterr().err
     )
 
@@ -506,7 +506,7 @@ def test_joining_trades_the_invite_for_the_nodes_token() -> None:
 @pytest.mark.parametrize(
     ("greet", "code", "why"),
     [
-        (welcomes, "WRONG-ONE", r"refused the code: mistyped, used or expired; run polter invite"),
+        (welcomes, "WRONG-ONE", r"refused the code: mistyped, used or expired; run felix invite"),
         (spent, CODE, r"refused: the invite was used or expired$"),
         (silent, CODE, r"sent no welcome within 0\.2 s$"),
     ],
@@ -541,6 +541,6 @@ def test_a_joined_hub_that_refuses_the_token_stops_the_node() -> None:
     with pytest.raises(
         HubRefusedError,
         match=r"^the hub at ws://127\.0\.0\.1:\d+ refused this node: unknown token;"
-        r" to join it again, run polter invite on the hub$",
+        r" to join it again, run felix invite on the hub$",
     ):
         run(removed)

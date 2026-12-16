@@ -1,21 +1,21 @@
 [project]
-name = "poltergeist-langid-lingua"
+name = "felix-langid-lingua"
 version = "0.1.0"
-description = "Poltergeist language detection with lingua, accurate on short phrases"
+description = "Felix Home language detection with lingua, accurate on short phrases"
 authors = [{ name = "Ilia Grigorev" }]
 license = "AGPL-3.0-only"
 requires-python = ">=3.14"
 dependencies = [
     "lingua-language-detector>=2.2.0",
-    "poltergeist-sdk",
+    "felix-sdk",
 ]
 
-[project.entry-points."poltergeist.plugins"]
-lingua = "poltergeist_langid_lingua:plugin"
+[project.entry-points."felix.plugins"]
+lingua = "felix_langid_lingua:plugin"
 
 [build-system]
 requires = ["uv_build>=0.13.13,<0.14.0"]
 build-backend = "uv_build"
 
 [tool.uv.sources]
-poltergeist-sdk = { workspace = true }
+felix-sdk = { workspace = true }

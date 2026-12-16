@@ -3,10 +3,10 @@ from pathlib import Path
 
 import pytest
 
-from poltergeist_runtime.config import ConfigError
-from poltergeist_runtime.files import read_env, read_file
-from poltergeist_runtime.plugins import load_plugins
-from poltergeist_sdk import Plugin
+from felix_runtime.config import ConfigError
+from felix_runtime.files import read_env, read_file
+from felix_runtime.plugins import load_plugins
+from felix_sdk import Plugin
 
 
 @dataclass(frozen=True)
@@ -42,8 +42,8 @@ def test_no_file_at_the_default_path_means_defaults(
 
 def test_the_default_path_follows_xdg(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path))
-    (tmp_path / "poltergeist").mkdir()
-    (tmp_path / "poltergeist" / "role.toml").write_text("[room]\nname = 'hall'\n")
+    (tmp_path / "felix").mkdir()
+    (tmp_path / "felix" / "role.toml").write_text("[room]\nname = 'hall'\n")
     assert read_file(None, default="role.toml") == {"room": {"name": "hall"}}
 
 
@@ -55,7 +55,7 @@ def test_a_broken_file_is_named_with_the_reason(tmp_path: Path) -> None:
 
 
 def test_the_environment_wins_over_dotenv(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    (tmp_path / ".env").write_text("POLTERGEIST_TEST_A=from-file\nPOLTERGEIST_TEST_B=from-file\n")
-    monkeypatch.setenv("POLTERGEIST_TEST_B", "from-env")
+    (tmp_path / ".env").write_text("FELIX_TEST_A=from-file\nFELIX_TEST_B=from-file\n")
+    monkeypatch.setenv("FELIX_TEST_B", "from-env")
     env = read_env(tmp_path)
-    assert (env["POLTERGEIST_TEST_A"], env["POLTERGEIST_TEST_B"]) == ("from-file", "from-env")
+    assert (env["FELIX_TEST_A"], env["FELIX_TEST_B"]) == ("from-file", "from-env")

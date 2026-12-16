@@ -2,7 +2,7 @@ from collections.abc import AsyncIterable, AsyncIterator, Callable, Collection, 
 
 import pytest
 
-from poltergeist_sdk import (
+from felix_sdk import (
     Embedder,
     LanguageDetector,
     Plugin,

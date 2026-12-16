@@ -4,8 +4,8 @@ from typing import Any
 import pytest
 from pydantic import BaseModel, Field, SecretStr, ValidationInfo, field_validator
 
-from poltergeist_runtime.config import Config, ConfigError, json_schema, load, port_key
-from poltergeist_sdk import Embedder, Plugin, secret
+from felix_runtime.config import Config, ConfigError, json_schema, load, port_key
+from felix_sdk import Embedder, Plugin, secret
 
 ENV = {"LETTERS_API_KEY": "sk-test-123"}
 

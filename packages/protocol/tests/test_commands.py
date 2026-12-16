@@ -1,7 +1,7 @@
 import pytest
 from pydantic import TypeAdapter, ValidationError
 
-from poltergeist_protocol import Actor, CommandSpec, Failed, Outcome, Succeeded
+from felix_protocol import Actor, CommandSpec, Failed, Outcome, Succeeded
 
 outcome = TypeAdapter[Outcome](Outcome)
 

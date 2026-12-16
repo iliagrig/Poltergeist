@@ -10,7 +10,7 @@
 
 ## Decision
 
-Each capability is a port in `poltergeist-sdk`, and each implementation is a provider plugin. Config lists providers in order of preference:
+Each capability is a port in `felix-sdk`, and each implementation is a provider plugin. Config lists providers in order of preference:
 
 ```yaml
 stt: [openai, faster-whisper]
@@ -26,7 +26,7 @@ tts: [piper]
 ## Consequences
 
 - **Gain:** going offline or switching vendors is a config change.
-- **Gain:** a cloud outage degrades Polter instead of silencing it.
+- **Gain:** a cloud outage degrades Felix instead of silencing it.
 - **Cost:** a fallback mid-stream restarts that stage of the turn.
 - **Cost:** answers differ between providers, so evals run per provider.
 
@@ -34,5 +34,5 @@ tts: [piper]
 
 | Option | Why not |
 |---|---|
-| One provider per capability | A cloud outage silences Polter |
+| One provider per capability | A cloud outage silences Felix |
 | An LLM gateway such as LiteLLM | Covers only LLMs; a provider can still use one inside |

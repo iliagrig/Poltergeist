@@ -8,7 +8,7 @@ import pytest
 
 ROOT = Path(__file__).parents[2]
 WORKSPACE = tomllib.loads((ROOT / "pyproject.toml").read_text())["tool"]["uv"]["workspace"]
-CONTRACTS = {"poltergeist-sdk", "poltergeist-protocol"}
+CONTRACTS = {"felix-sdk", "felix-protocol"}
 MEMBERS = sorted(path for glob in WORKSPACE["members"] for path in ROOT.glob(glob) if path.is_dir())
 
 each_member = pytest.mark.parametrize(
@@ -17,7 +17,7 @@ each_member = pytest.mark.parametrize(
 
 
 def distribution_name(member: Path) -> str:
-    return "-".join(["poltergeist", *member.relative_to(ROOT).parts[1:]])
+    return "-".join(["felix", *member.relative_to(ROOT).parts[1:]])
 
 
 def project(member: Path) -> dict[str, Any]:

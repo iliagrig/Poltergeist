@@ -7,10 +7,10 @@ from functools import partial
 
 import pytest
 
-from poltergeist_node.adapters import console
-from poltergeist_node.application.listening import Listener
-from poltergeist_node.application.talk import HubUnreachableError, Outcome, Speaker
-from poltergeist_protocol import SAMPLE_RATE
+from felix_node.adapters import console
+from felix_node.application.listening import Listener
+from felix_node.application.talk import HubUnreachableError, Outcome, Speaker
+from felix_protocol import SAMPLE_RATE
 
 SPEECH = b"\x7f\x00" * (SAMPLE_RATE // 10)
 HUSH = b"\x01\x00" * (SAMPLE_RATE // 10)
@@ -117,12 +117,12 @@ def test_enter_starts_and_ends_a_phrase_and_the_answer_plays(
         (
             Hub(Outcome.FAILED),
             "\n",
-            ("", "polter-node: the hub couldn't answer; its console says why\n"),
+            ("", "felix-node: the hub couldn't answer; its console says why\n"),
         ),
         (
             Hub(HubUnreachableError("no pong within 3 s")),
             "\n\n",
-            ("", "polter-node: hub unreachable: no pong within 3 s\n"),
+            ("", "felix-node: hub unreachable: no pong within 3 s\n"),
         ),
     ],
     ids=["nothing heard", "the hub failed", "the link was lost"],
@@ -147,7 +147,7 @@ def test_offline_enter_says_the_hub_is_unreachable_without_recording(
 
     monkeypatch.setattr(sys, "stdin", io.StringIO("\n"))
     asyncio.run(console.talk(Hub(online=False), Listener(None, pause=0.5), Speakers(), no_mic))
-    assert capsys.readouterr().err == "polter-node: hub unreachable\n"
+    assert capsys.readouterr().err == "felix-node: hub unreachable\n"
 
 
 def test_a_blocked_microphone_on_a_mac_says_where_to_allow_it(
@@ -156,7 +156,7 @@ def test_a_blocked_microphone_on_a_mac_says_where_to_allow_it(
     monkeypatch.setattr(sys, "platform", "darwin")
     _, err = talk(monkeypatch, capsys, Hub(Outcome.NOTHING_HEARD), "\n\n", [bytes(3200)])
     assert err == (
-        "polter-node: the microphone sent only silence: "
+        "felix-node: the microphone sent only silence: "
         "allow it in System Settings → Privacy & Security → Microphone\n"
     )
 
@@ -169,7 +169,7 @@ def test_a_microphone_that_cant_open_is_reported(
 
     monkeypatch.setattr(sys, "stdin", io.StringIO("\n"))
     asyncio.run(console.talk(Hub(), Listener(None, pause=0.5), Speakers(), no_mic))
-    assert capsys.readouterr().err == "polter-node: the microphone failed: no input device\n"
+    assert capsys.readouterr().err == "felix-node: the microphone failed: no input device\n"
 
 
 def test_a_failing_voice_activity_detector_is_reported(
@@ -178,7 +178,7 @@ def test_a_failing_voice_activity_detector_is_reported(
     vad = Loudness(fails=RuntimeError("no model"))
     # One Enter: the failure ends the turn, and a second Enter would start another.
     _, err = talk(monkeypatch, capsys, Hub(), "\n", [SPEECH], vad=vad)
-    assert err == "polter-node: voice activity detection failed: no model\n"
+    assert err == "felix-node: voice activity detection failed: no model\n"
 
 
 def test_ctrl_d_while_listening_ends_after_the_turn(
@@ -194,7 +194,7 @@ def test_a_turn_the_hub_ends_early_stops_the_recording(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
     _, err = talk(monkeypatch, capsys, Hub(Outcome.FAILED), "\n", [SPEECH])
-    assert err == "polter-node: the hub couldn't answer; its console says why\n"
+    assert err == "felix-node: the hub couldn't answer; its console says why\n"
 
 
 class Keyboard:

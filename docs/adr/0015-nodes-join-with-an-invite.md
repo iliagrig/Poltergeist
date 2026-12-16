@@ -15,7 +15,7 @@
 ## Decision
 
 - Every node proves who it is with its own random token, sent in the WebSocket handshake: `Authorization: Bearer <token>`. The hub checks it before the WebSocket opens.
-- A node gets its token by joining: `polter invite` on the hub prints `polter-node join <url> <code>`, and running that on the node trades the code for a token. A code is good once, for 10 minutes.
+- A node gets its token by joining: `felix invite` on the hub prints `felix-node join <url> <code>`, and running that on the node trades the code for a token. A code is good once, for 10 minutes.
 - The hub keeps each token's SHA-256 in its state directory and writes it itself: joining and removing need no file edits or restarts.
 - A node on the hub's machine takes a token from the hub's files, readable by the hub's user only: one Mac needs no setup.
 - TLS ends at a reverse proxy in front of the hub; the hub speaks plain WebSocket.

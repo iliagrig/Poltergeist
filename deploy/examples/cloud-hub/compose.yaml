@@ -2,13 +2,13 @@
 # Setup: docs/guides/cloud-hub.md
 services:
   hub:
-    image: ghcr.io/iliagrig/poltergeist-hub:main
+    image: ghcr.io/iliagrig/felix-hub:main
     # On the server's loopback only: nodes come through the proxy.
     ports: ["127.0.0.1:8765:8765"]
     env_file: .env
     volumes:
-      - ./hub.toml:/config/poltergeist/hub.toml:ro
-      - state:/var/lib/poltergeist  # the joined nodes
+      - ./hub.toml:/config/felix/hub.toml:ro
+      - state:/var/lib/felix  # the joined nodes
     read_only: true
     cap_drop: [ALL]
     security_opt: [no-new-privileges:true]

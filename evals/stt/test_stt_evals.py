@@ -21,16 +21,16 @@ from pathlib import Path
 
 import pytest
 
-from poltergeist_hub.adapters.fluent_packs import FluentPacks
-from poltergeist_hub.adapters.plugins import start_language_detector
-from poltergeist_hub.application.assistant import language_of
-from poltergeist_hub.application.config import Config, load
-from poltergeist_hub.bootstrap import PACKS
-from poltergeist_node.application.listening import until_pause
-from poltergeist_protocol import LONGEST_PHRASE
-from poltergeist_runtime.files import read_env
-from poltergeist_runtime.plugins import ENTRY_POINT_GROUP, load_plugins
-from poltergeist_sdk import (
+from felix_hub.adapters.fluent_packs import FluentPacks
+from felix_hub.adapters.plugins import start_language_detector
+from felix_hub.application.assistant import language_of
+from felix_hub.application.config import Config, load
+from felix_hub.bootstrap import PACKS
+from felix_node.application.listening import until_pause
+from felix_protocol import LONGEST_PHRASE
+from felix_runtime.files import read_env
+from felix_runtime.plugins import ENTRY_POINT_GROUP, load_plugins
+from felix_sdk import (
     SAMPLE_RATE,
     LanguageDetector,
     Plugin,
@@ -78,7 +78,7 @@ def clips(language: str) -> list[Clip]:
 
 
 def _cache() -> Path:
-    return Path(os.environ.get("XDG_CACHE_HOME") or Path.home() / ".cache") / "poltergeist"
+    return Path(os.environ.get("XDG_CACHE_HOME") or Path.home() / ".cache") / "felix"
 
 
 def _download(config: str, folder: Path) -> None:
@@ -220,7 +220,7 @@ def test_speech_to_text(language: str, eval_report: list[str]) -> None:
 
 
 async def _language(transcript: Transcript, detector: LanguageDetector | None) -> str | None:
-    """The turn's, as Polter picks it."""
+    """The turn's, as Felix picks it."""
     return await language_of(
         transcript.text,
         heard_in=transcript.language,

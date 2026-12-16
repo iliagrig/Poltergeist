@@ -7,13 +7,13 @@ from zoneinfo import ZoneInfo
 import pytest
 from pydantic import BaseModel
 
-from poltergeist_hub.application.assistant import Answer, Assistant
-from poltergeist_hub.application.commands import CommandRegistry
-from poltergeist_hub.application.intents import Intent
-from poltergeist_hub.application.replies import Arg, Replies
-from poltergeist_protocol import Actor, CurrentTime, ErrorCode, Failed
-from poltergeist_sdk import CommandError, Plugin
-from poltergeist_sdk.testing import FakeContext
+from felix_hub.application.assistant import Answer, Assistant
+from felix_hub.application.commands import CommandRegistry
+from felix_hub.application.intents import Intent
+from felix_hub.application.replies import Arg, Replies
+from felix_protocol import Actor, CurrentTime, ErrorCode, Failed
+from felix_sdk import CommandError, Plugin
+from felix_sdk.testing import FakeContext
 
 VIENNA = ZoneInfo("Europe/Vienna")
 ANN = Actor(node="test", user="ann")

@@ -33,7 +33,7 @@ flowchart LR
 
 - **Gain:** any wording works; frequent ones in tens of milliseconds and offline.
 - **Gain:** a plugin author writes a few English examples, not a grammar per language.
-- **Gain:** Polter learns how its users talk.
+- **Gain:** Felix learns how its users talk.
 - **Cost:** the hub loads an embedding model of about 100M parameters.
 - **Cost:** matching across languages is weaker than within one; evals show where to add examples.
 - **Cost:** without an LLM, phrases the fast path misses get no answer.

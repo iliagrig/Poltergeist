@@ -6,7 +6,7 @@ from datetime import UTC, datetime, timedelta
 
 import pytest
 
-from poltergeist_hub.application.access import (
+from felix_hub.application.access import (
     INVITE_FOR,
     Access,
     AsNode,

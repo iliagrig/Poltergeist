@@ -2,8 +2,8 @@ import asyncio
 
 import pytest
 
-from poltergeist_langid_lingua import LinguaDetector, detector
-from poltergeist_sdk import LanguageDetector
+from felix_langid_lingua import LinguaDetector, detector
+from felix_sdk import LanguageDetector
 
 
 def detect(text: str, among: tuple[str, ...] = ("en", "ru")) -> str | None:
