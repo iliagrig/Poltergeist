@@ -20,10 +20,12 @@ felix-home/
 │   ├── llm/                  # anthropic, ollama
 │   ├── embedding/            # fastembed
 │   ├── langid/               # lingua
-│   ├── wakeword/             # openwakeword
+│   ├── wakeword/             # livekit: runs a baked wake word model
 │   ├── device/               # tuya
 │   ├── notify/               # phone push, messengers
 │   └── media/                # mpv
+├── training/                 # tools that make our models, Apache-2.0, each its own uv project
+│   └── wakeword/             # wake words: rate, bake, calibrate; training later
 ├── deploy/
 │   ├── docker/               # hub and node images, amd64 + arm64
 │   └── examples/             # cloud-hub, home-server, all-in-one
@@ -35,7 +37,8 @@ felix-home/
 ├── evals/
 │   ├── intents/              # phrase → expected command, per language
 │   ├── langid/               # phrase → its language
-│   └── stt/                  # FLEURS clips → WER, language, latency, VAD cut-offs
+│   ├── stt/                  # FLEURS clips → WER, language, latency, VAD cut-offs
+│   └── wakeword/             # held-out clips → misses, false alarms an hour, thresholds
 ├── tests/                    # cross-package: repo conventions, end-to-end
 ├── .github/                  # CI
 └── .claude/                  # Claude Code skills and hooks

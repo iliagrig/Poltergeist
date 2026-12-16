@@ -270,7 +270,7 @@ Enter: talk, Enter again: done, Ctrl-D: quit
 ## Out of scope
 
 - TTS evals: with a second TTS provider to compare.
-- Wake word: the next stage.
+- Wake word: [its own doc](wakeword.md).
 - Answering before the pause ends, on a turn-end model or the STT's finals: after `evals/stt` counts cut-off phrases.
 - Checking a phrase's speaking rate against made-up text: once an STT makes text up again. The made-up "Продолжение следует" ran at 99–687 characters a second, speech at 15–24, but one real short utterance at 52; confidence and VAD didn't tell them apart. `evals/stt` shows a return in WER.
 - Barge-in, filler phrases, acting on partials: need echo cancellation.
