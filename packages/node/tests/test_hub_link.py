@@ -259,8 +259,7 @@ def test_an_announcement_plays_and_enter_waits_for_its_end() -> None:
             await asyncio.sleep(0.05)
             waited = not quieting.done()
             await hub.connections[0].send(AnnounceEnd().model_dump_json())
-            await quieting
-            return waited
+            return waited and await quieting and not await link.quiet()
 
     assert run(announced) is True
     assert speaker.played == [(b"timer", 16_000)]

@@ -203,10 +203,12 @@ class HubLink:
             self._unreachable(_why(error), key.url)
         return None
 
-    async def quiet(self) -> None:
-        """Returns once no announcement plays."""
-        if self._announcing:
+    async def quiet(self) -> bool:
+        """Returns once no announcement plays; whether one did."""
+        if self._announcing and not self._announcing.done():
             await asyncio.wait([self._announcing])
+            return True
+        return False
 
     async def turn(
         self, phrase: AsyncIterable[bytes], speaker: Speaker, *, wake: Wake | None = None

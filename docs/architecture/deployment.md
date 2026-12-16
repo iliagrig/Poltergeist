@@ -24,7 +24,7 @@ mac$ uv run felix-node join wss://felix.srv.iliagrig.com 7KQ2-M9XD
 felix-node: joined wss://felix.srv.iliagrig.com as mac
 mac$ uv run felix-node
 felix-node: connected to wss://felix.srv.iliagrig.com as mac
-Enter: talk, a pause: done, Ctrl-D: quit
+Say "Феликс" or press Enter: talk, a pause: done, Ctrl-D: quit
 listening…
 turn 1: first audio in 0.58 s
 ```

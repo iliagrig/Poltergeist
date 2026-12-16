@@ -81,3 +81,15 @@ def test_only_zeros_mean_a_blocked_microphone(recorded: list[bytes], silent: boo
     phrase = listener().phrase(chunks(*recorded))
     collected(phrase)
     assert phrase.silent == silent
+
+
+def test_audio_heard_before_goes_first_and_the_pause_counts_after_it() -> None:
+    before = [SPEECH, HUSH, HUSH]
+    phrase = listener(Loudness()).phrase(chunks(*[HUSH] * 3, SPEECH, *[HUSH] * 8), before=before)
+    assert collected(phrase) == [*before, *[HUSH] * 3, SPEECH, *[HUSH] * 5]
+
+
+def test_audio_heard_before_counts_towards_the_longest() -> None:
+    before = [SPEECH] * 10
+    sent = collected(listener(Loudness()).phrase(chunks(*[SPEECH] * 200), before=before))
+    assert len(sent) == round(LONGEST_PHRASE * 10)

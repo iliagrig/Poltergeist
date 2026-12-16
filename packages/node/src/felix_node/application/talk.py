@@ -35,8 +35,8 @@ class Hub(Protocol):
     @property
     def online(self) -> bool: ...
 
-    async def quiet(self) -> None:
-        """Returns once no announcement plays: a phrase mustn't record one."""
+    async def quiet(self) -> bool:
+        """Returns once no announcement plays, as a phrase mustn't record one; whether one did."""
         ...
 
     async def turn(

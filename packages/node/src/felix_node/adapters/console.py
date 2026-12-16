@@ -1,9 +1,13 @@
-"""Enter starts a phrase; a pause or Enter ends it. See docs/architecture/node.md#goal."""
+"""Enter or the wake word starts a phrase; a pause or Enter ends it.
+
+See docs/architecture/node.md#goal and docs/architecture/wakeword.md#goal.
+"""
 
 import asyncio
 import sys
 import threading
 from collections.abc import AsyncIterator, Callable
+from dataclasses import replace
 from typing import Any, Protocol
 
 from felix_node.application.listening import DetectionError, Listener
@@ -14,6 +18,7 @@ from felix_node.application.talk import (
     Speaker,
     TurnError,
 )
+from felix_node.application.waking import WakeError, Waker, Woken
 
 MIC_SETTINGS = "System Settings → Privacy & Security → Microphone"
 
@@ -25,35 +30,96 @@ class Recording(Protocol):
 
 
 async def talk(
-    hub: Hub, listener: Listener, speaker: Speaker, record: Callable[[], Recording]
+    hub: Hub,
+    listener: Listener,
+    speaker: Speaker,
+    record: Callable[[], Recording],
+    waker: Waker | None = None,
 ) -> None:
-    """Until Ctrl-D: each phrase goes to the hub, and its answer plays."""
-    done = "a pause" if listener.ends_on_pause else "Enter again"
-    _say(f"Enter: talk, {done}: done, Ctrl-D: quit")
-    keys = _lines()
-    key = _next(keys)
-    while await key is not None:
-        key = _next(keys)
-        if not hub.online:
-            _error("felix-node: hub unreachable")
-            continue
-        await hub.quiet()
-        try:
-            recording = record()
-        except Exception as error:
-            _error(f"felix-node: the microphone failed: {error}")
-            continue
-        _say("listening…")
-        phrase = listener.phrase(recording)
-        asking = asyncio.create_task(hub.turn(phrase, speaker))
+    """Until Ctrl-D: each phrase goes to the hub, and its answer plays.
+
+    With a `waker`, the mic stays open between turns: the word starts a phrase, as Enter does.
+    """
+    await _Console(hub, listener, speaker, record, waker).run()
+
+
+class _Console:
+    def __init__(
+        self,
+        hub: Hub,
+        listener: Listener,
+        speaker: Speaker,
+        record: Callable[[], Recording],
+        waker: Waker | None,
+    ) -> None:
+        self._hub = hub
+        self._listener = listener
+        self._speaker = speaker
+        self._record = record
+        self._waker = waker
+        self._keys = _lines()
+        self._key = _next(self._keys)
+
+    async def run(self) -> None:
+        _say(_prompt(self._listener, self._waker))
+        while True:
+            recording = _opened(self._record) if self._waker else None
+            try:
+                woken = await self._woken(recording)
+            except WakeError as error:
+                if recording:
+                    recording.stop()
+                _error(f"felix-node: {error}; Enter starts a phrase")
+                self._waker = None
+                continue
+            if self._key.done():
+                if self._key.result() is None:
+                    if recording:
+                        recording.stop()
+                    return
+                self._key = _next(self._keys)
+            if not self._hub.online:
+                if recording:
+                    recording.stop()
+                _error("felix-node: hub unreachable")
+                continue
+            if await self._hub.quiet() and recording:
+                recording.stop()  # it heard the announcement, and a phrase mustn't record one
+                recording = None
+                woken = replace(woken, before=()) if woken else None
+            if recording is None and (recording := _opened(self._record)) is None:
+                continue
+            if await self._turn(recording, woken):
+                return
+
+    async def _woken(self, recording: Recording | None) -> Woken | None:
+        """What woke the node; None once a key is pressed."""
+        if not (self._waker and recording):
+            await asyncio.wait([self._key])
+            return None
+        waking = asyncio.create_task(self._waker.wait(recording))
+        either: set[asyncio.Future[Any]] = {self._key, waking}
+        await asyncio.wait(either, return_when=asyncio.FIRST_COMPLETED)
+        if waking.done():
+            return waking.result()
+        waking.cancel()
+        await asyncio.wait([waking])
+        return None
+
+    async def _turn(self, recording: Recording, woken: Woken | None) -> bool:
+        """Whether the user quit during it."""
+        _say(f"woke: {woken.wake.score:.2f}" if woken else "listening…")
+        phrase = self._listener.phrase(recording, before=woken.before if woken else ())
+        wake = woken.wake if woken else None
+        asking = asyncio.create_task(self._hub.turn(phrase, self._speaker, wake=wake))
         ended = asyncio.create_task(phrase.ended.wait())
-        either: set[asyncio.Future[Any]] = {key, ended, asking}
+        either: set[asyncio.Future[Any]] = {self._key, ended, asking}
         await asyncio.wait(either, return_when=asyncio.FIRST_COMPLETED)
         recording.stop()
         ended.cancel()
-        quitting = key.done() and key.result() is None
-        if key.done() and not quitting:
-            key = _next(keys)  # that Enter ended the phrase; the next one starts another
+        quitting = self._key.done() and self._key.result() is None
+        if self._key.done() and not quitting:
+            self._key = _next(self._keys)  # that Enter ended the phrase; the next starts another
         try:
             outcome = await asking
         except HubUnreachableError as error:
@@ -62,8 +128,21 @@ async def talk(
             _error(f"felix-node: {error}")
         else:
             _report(outcome, silent=phrase.silent)
-        if quitting:
-            return
+        return quitting
+
+
+def _prompt(listener: Listener, waker: Waker | None) -> str:
+    start = f'Say "{waker.word}" or press Enter' if waker else "Enter"
+    done = "a pause" if listener.ends_on_pause else "Enter again"
+    return f"{start}: talk, {done}: done, Ctrl-D: quit"
+
+
+def _opened(record: Callable[[], Recording]) -> Recording | None:
+    try:
+        return record()
+    except Exception as error:
+        _error(f"felix-node: the microphone failed: {error}")
+        return None
 
 
 def _report(outcome: Outcome, *, silent: bool) -> None:
