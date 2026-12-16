@@ -23,7 +23,7 @@ from websockets.typing import Subprotocol
 
 from felix_hub.application.access import Access, Admission, AsNode, Invited, InviteGoneError
 from felix_hub.application.assistant import Answer
-from felix_hub.application.voice import Voice, VoiceError
+from felix_hub.application.voice import Voice, VoiceError, addressed
 from felix_protocol import (
     LARGEST_FRAME,
     LONGEST_PHRASE,
@@ -39,6 +39,7 @@ from felix_protocol import (
     PhraseStart,
     Speak,
     TurnEnd,
+    Wake,
     Welcome,
 )
 from felix_runtime.state import StateError
@@ -249,8 +250,9 @@ def _parse(frame: str | bytes) -> NodeMessage:
 class _Phrase:
     """A phrase's audio, from the node to speech to text, up to the longest phrase."""
 
-    def __init__(self, turn: int) -> None:
+    def __init__(self, turn: int, wake: Wake | None) -> None:
         self.turn = turn
+        self.wake = wake
         self._audio = asyncio.Queue[bytes | None]()
         self._room = int(LONGEST_PHRASE * SAMPLE_RATE) * 2
         self._ended: float | None = None
@@ -311,8 +313,8 @@ class _Session:
             self._phrase.add(frame)
             return
         match _parse(frame):
-            case PhraseStart(turn=turn):
-                self._start(turn)
+            case PhraseStart(turn=turn, wake=wake):
+                self._start(turn, wake)
             case PhraseEnd(turn=turn) if self._phrase and self._phrase.turn == turn:
                 self._phrase.end()
                 self._phrase = None
@@ -321,14 +323,14 @@ class _Session:
             case Hello():
                 raise ProtocolError("hello twice")
 
-    def _start(self, turn: int) -> None:
+    def _start(self, turn: int, wake: Wake | None) -> None:
         if Capability.AUDIO_IN not in self._capabilities:
             raise ProtocolError("phrase_start without audio_in")
         if self._phrase:
             raise ProtocolError(f"phrase_start {turn} before phrase_end")
         if self._turn and not self._turn.done():
             raise ProtocolError(f"phrase_start {turn} before turn_end")
-        self._phrase = _Phrase(turn)
+        self._phrase = _Phrase(turn, wake)
         self._turn = asyncio.create_task(self._answer(self._phrase))
 
     async def _answer(self, phrase: _Phrase) -> None:
@@ -349,9 +351,13 @@ class _Session:
             await self._connection.send(TurnEnd(turn=phrase.turn, failed=failed).model_dump_json())
 
     async def _answer_aloud(self, phrase: _Phrase) -> None:
-        transcript = await self._voice.hear(phrase)
+        heard = await self._voice.hear(phrase)
         timings = [f"text in {phrase.since_end:.2f} s"]
-        if transcript.text:
+        wake = phrase.wake
+        transcript = addressed(heard, wake) if wake and heard.text else heard
+        if wake and transcript is None:
+            self._drop(wake, heard.text)
+        elif transcript and transcript.text:
             _say(f"{self._name} > {transcript.text}")
             answer = await self._voice.answer(transcript, actor=Actor(node=self._name))
             if Capability.AUDIO_OUT in self._capabilities:
@@ -392,6 +398,12 @@ class _Session:
                 with suppress(ConnectionClosed):
                     await self._connection.send(AnnounceEnd().model_dump_json())
         return True
+
+    def _drop(self, wake: Wake, heard: str) -> None:
+        """A false alarm, most likely: its words stay out of the console."""
+        word = wake.spellings[0].capitalize()
+        log.info("%s: woke at %.2f, but nobody named %s: dropped", self._name, wake.score, word)
+        log.debug("%s: the dropped wake heard %r", self._name, heard)
 
     async def _speak(self, answer: Answer, phrase: _Phrase) -> tuple[float | None, float | None]:
         """Sends the answer's audio; returns when, after the phrase ended, its first sentence

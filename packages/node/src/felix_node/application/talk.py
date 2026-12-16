@@ -7,6 +7,8 @@ from collections.abc import AsyncIterable
 from enum import Enum, auto
 from typing import Protocol
 
+from felix_protocol import Wake
+
 
 class Outcome(Enum):
     ANSWERED = auto()
@@ -37,6 +39,11 @@ class Hub(Protocol):
         """Returns once no announcement plays: a phrase mustn't record one."""
         ...
 
-    async def turn(self, phrase: AsyncIterable[bytes], speaker: Speaker) -> Outcome:
-        """Streams the phrase as it's recorded and plays the answer as it arrives."""
+    async def turn(
+        self, phrase: AsyncIterable[bytes], speaker: Speaker, *, wake: Wake | None = None
+    ) -> Outcome:
+        """Streams the phrase as it's recorded and plays the answer as it arrives.
+
+        `wake`: the wake word started it.
+        """
         ...

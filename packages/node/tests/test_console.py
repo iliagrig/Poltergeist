@@ -10,7 +10,7 @@ import pytest
 from felix_node.adapters import console
 from felix_node.application.listening import Listener
 from felix_node.application.talk import HubUnreachableError, Outcome, Speaker
-from felix_protocol import SAMPLE_RATE
+from felix_protocol import SAMPLE_RATE, Wake
 
 SPEECH = b"\x7f\x00" * (SAMPLE_RATE // 10)
 HUSH = b"\x01\x00" * (SAMPLE_RATE // 10)
@@ -41,6 +41,7 @@ class Hub:
         self.announcing = False
         """An announcement plays until the first phrase would record it."""
         self.events: list[str] = []
+        self.wakes: list[Wake | None] = []
 
     async def quiet(self) -> None:
         if self.announcing:
@@ -48,7 +49,10 @@ class Hub:
             self.events.append("announcement heard")
             self.announcing = False
 
-    async def turn(self, phrase: AsyncIterable[bytes], speaker: Speaker) -> Outcome:
+    async def turn(
+        self, phrase: AsyncIterable[bytes], speaker: Speaker, *, wake: Wake | None = None
+    ) -> Outcome:
+        self.wakes.append(wake)
         if self.outcome is Outcome.FAILED:
             return Outcome.FAILED  # as the hub does when speech to text fails mid-phrase
         self.heard.append(b"".join([chunk async for chunk in phrase]))

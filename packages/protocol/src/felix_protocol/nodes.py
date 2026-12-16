@@ -37,11 +37,23 @@ class Hello(BaseModel, frozen=True):
     capabilities: frozenset[Capability]
 
 
+class Wake(BaseModel, frozen=True):
+    """The wake word started a phrase. See docs/architecture/wakeword.md#two-stages."""
+
+    score: float = Field(ge=0, le=1)
+    sure: bool
+    """Above any negative: the hub needn't find the word in the transcript."""
+    spellings: tuple[Annotated[str, Field(min_length=1)], ...] = Field(min_length=1)
+    """How speech to text writes the word, lowercased: the hub looks for one of these."""
+
+
 class PhraseStart(BaseModel, frozen=True):
     """The phrase's audio follows, until `PhraseEnd`."""
 
     type: Literal["phrase_start"] = "phrase_start"
     turn: Turn
+    wake: Wake | None = None
+    """None after Enter."""
 
 
 class PhraseEnd(BaseModel, frozen=True):

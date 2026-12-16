@@ -99,6 +99,7 @@ hub → node  {"type": "welcome", "token": "…"}   # only to a node that joins,
 
 - The node connects; the hub never dials a node. A hub on a VPS reaches a home node through NAT, with no ports open at home.
 - The node numbers turns, one at a time: the next `phrase_start` waits for `turn_end`.
+- `phrase_start` carries `wake` when the [wake word](wakeword.md#api) started the phrase.
 - Binary frames belong to the open phrase, `speak` or `announce`. Nothing heard: `turn_end` without `speak`.
 - The hub announces only between turns. Enter or the wake word during an announcement waits for its end.
 - `failed`: the hub couldn't answer aloud. The node says so its own way: a message on the Mac, a beep on a Pi.

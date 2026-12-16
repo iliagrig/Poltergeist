@@ -27,6 +27,7 @@ from felix_protocol import (
     PhraseStart,
     Speak,
     TurnEnd,
+    Wake,
     Welcome,
 )
 from felix_runtime.state import HubKey
@@ -56,6 +57,8 @@ class Hub:
         self.token = TOKEN
         self.hellos: list[Hello] = []
         self.got: list[NodeMessage | bytes] = []
+        self.text: list[str] = []
+        """The messages as sent."""
         self.connections: list[ServerConnection] = []
 
     async def handle(self, connection: ServerConnection) -> None:
@@ -65,6 +68,8 @@ class Hub:
             async for frame in connection:
                 message = frame if isinstance(frame, bytes) else from_node.validate_json(frame)
                 self.got.append(message)
+                if isinstance(frame, str):
+                    self.text.append(frame)
                 if not isinstance(message, bytes):
                     await self.script(connection, message)
 
@@ -200,6 +205,24 @@ def test_a_phrase_goes_to_the_hub_and_its_answer_plays(capsys: pytest.CaptureFix
     assert hub.got == [PhraseStart(turn=1), AUDIO, AUDIO, PhraseEnd(turn=1)]
     assert speaker.played == [(b"answer", 24_000)]
     assert capsys.readouterr().out.startswith("felix-node: connected to ws://127.0.0.1:")
+
+
+def test_a_woken_phrase_tells_the_hub_what_woke_it() -> None:
+    hub = Hub()
+    wake = Wake(score=0.64, sure=False, spellings=("феликс",))
+
+    async def talk() -> None:
+        async with hub.serving() as port, linked(port) as link:
+            await link.turn(phrase(AUDIO), Speaker(), wake=wake)
+            await link.turn(phrase(AUDIO), Speaker())
+
+    run(talk)
+    starts = [frame for frame in hub.text if '"phrase_start"' in frame]
+    assert [from_node.validate_json(frame) for frame in starts] == [
+        PhraseStart(turn=1, wake=wake),
+        PhraseStart(turn=2),
+    ]
+    assert "wake" not in starts[1], "after Enter, the field is absent"
 
 
 def test_a_turn_logs_how_long_the_answer_took_to_start(caplog: pytest.LogCaptureFixture) -> None:

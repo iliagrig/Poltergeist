@@ -8,8 +8,8 @@ from felix_hub.application.commands import CommandRegistry
 from felix_hub.application.intents import Intent
 from felix_hub.application.jobs import InMemory, Jobs
 from felix_hub.application.replies import Arg, Replies
-from felix_hub.application.voice import Voice, VoiceError, sentences, whole_samples
-from felix_protocol import Actor
+from felix_hub.application.voice import Voice, VoiceError, addressed, sentences, whole_samples
+from felix_protocol import Actor, Wake
 from felix_sdk import Plugin, Transcript
 
 ANN = Actor(node="test", user="ann")
@@ -167,3 +167,55 @@ def test_a_failing_stage_is_named() -> None:
     turn, _ = voice(mouth=Mouth(fails=True))
     with pytest.raises(VoiceError, match="text to speech failed: quota exceeded"):
         collected(turn.speak(Answer("en done", "en")))
+
+
+FELIX = ("феликс", "felix")
+
+
+@pytest.mark.parametrize(
+    ("heard", "rest"),
+    [
+        ("Феликс, который час?", "который час?"),
+        ("FELIX который час", "который час"),
+        ("Ну, Феликс... который час", "который час"),  # noqa: RUF001 - Cyrillic
+        ("эй ну феликс который час", "который час"),
+        ("Феликс", ""),
+        ("Включи свет на кухне, Феликс", None),
+        ("эй ну вот феликс который час", None),
+        ("Феникс, который час", None),
+        ("Феликсу привет", None),
+        ("", None),
+    ],
+    ids=[
+        "first",
+        "in latin, upper case",
+        "second, after punctuation",
+        "third",
+        "alone",
+        "last",
+        "fourth",
+        "a confusable",
+        "inflected",
+        "nothing heard",
+    ],
+)
+def test_a_doubtful_wake_counts_only_if_the_first_words_name_it(
+    heard: str, rest: str | None
+) -> None:
+    got = addressed(Transcript(heard, "ru"), Wake(score=0.6, sure=False, spellings=FELIX))
+    assert got == (None if rest is None else Transcript(rest, "ru"))
+
+
+def test_a_sure_wake_keeps_a_transcript_that_doesnt_name_it() -> None:
+    sure = Wake(score=0.9, sure=True, spellings=FELIX)
+    assert addressed(Transcript("Фелис, который час", "ru"), sure) == Transcript(
+        "Фелис, который час", "ru"
+    )
+    assert addressed(Transcript("Феликс, который час", "ru"), sure) == Transcript(
+        "который час", "ru"
+    )
+
+
+def test_a_spelling_may_be_several_words_and_yo_is_ye() -> None:
+    wake = Wake(score=0.6, sure=False, spellings=("окей, фёдор",))
+    assert addressed(Transcript("Окей Федор, свет", "ru"), wake) == Transcript("свет", "ru")
