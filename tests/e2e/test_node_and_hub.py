@@ -3,7 +3,8 @@
 import asyncio
 import io
 import sys
-from collections.abc import AsyncIterable, AsyncIterator, Collection
+import threading
+from collections.abc import AsyncIterable, AsyncIterator, Callable, Collection, Iterator
 from importlib.metadata import entry_points
 from pathlib import Path
 
@@ -17,10 +18,11 @@ from felix_hub.bootstrap import build_assistant, read_config
 from felix_node.adapters.console import talk
 from felix_node.adapters.hub_link import HubLink, join
 from felix_node.application.listening import Listener
+from felix_node.application.waking import Waker
 from felix_protocol import Capability, Hello
 from felix_runtime.plugins import ENTRY_POINT_GROUP, load_plugins
 from felix_runtime.state import HubKey, directory
-from felix_sdk import Transcript
+from felix_sdk import Transcript, WakeWord, Woke
 
 SAID = b"\x01\x00" * 1600
 
@@ -28,12 +30,13 @@ SAID = b"\x01\x00" * 1600
 class Ears:
     """Hears the time asked for in any audio, and remembers it."""
 
-    def __init__(self) -> None:
+    def __init__(self, heard: str = "what's the time now") -> None:
+        self.heard = heard
         self.audio = b""
 
     async def transcribe(self, audio: AsyncIterable[bytes], among: Collection[str]) -> Transcript:  # noqa: ARG002 - the port's signature
         self.audio = b"".join([chunk async for chunk in audio])
-        return Transcript("what's the time now", "en")
+        return Transcript(self.heard, "en")
 
 
 class Mouth:
@@ -48,9 +51,11 @@ class Mouth:
 class Speaker:
     def __init__(self) -> None:
         self.played: list[tuple[bytes, int]] = []
+        self.heard = threading.Event()
 
     async def play(self, audio: AsyncIterable[bytes], sample_rate: int) -> None:
         self.played.append((b"".join([chunk async for chunk in audio]), sample_rate))
+        self.heard.set()
 
 
 class Recording:
@@ -97,5 +102,89 @@ def test_a_node_joins_by_invite_and_its_phrase_is_answered_aloud(
     out = capsys.readouterr().out
     assert out.startswith("kitchen joined\n")
     assert "kitchen connected\n" in out
+    assert "kitchen > what's the time now\n" in out
+    assert f"kitchen < {answer.decode()}" in out
+
+
+KNOCK = b"\x55\x00" * 1600
+"""0.1 s that completes the word."""
+LOUD = b"\x7f\x00" * 1600
+HUSH = b"\x01\x00" * 1600
+
+
+class Knocks:
+    word = WakeWord(spellings=("felix",), pre_roll=0.1)
+
+    def listen(self) -> Callable[[bytes], Woke | None]:
+        return lambda chunk: Woke(0.6, sure=False) if 0x55 in chunk else None
+
+
+class Loudness:
+    def listen(self) -> Callable[[bytes], bool]:
+        return lambda chunk: max(chunk, default=0) >= 0x60
+
+
+class OpenMic:
+    """The first knocks, then speaks; every mic hushes until it's stopped.
+
+    A reader takes up where the last left off, as from the real mic's queue.
+    """
+
+    opened = 0
+
+    def __init__(self) -> None:
+        OpenMic.opened += 1
+        self.said = [KNOCK, LOUD] if OpenMic.opened == 1 else []
+        self.stopped = False
+
+    def stop(self) -> None:
+        self.stopped = True
+
+    async def __aiter__(self) -> AsyncIterator[bytes]:
+        while self.said:
+            yield self.said.pop(0)
+        while not self.stopped:
+            yield HUSH
+            await asyncio.sleep(0.01)
+
+
+class NoKeys:
+    """Nobody touches the keyboard: Ctrl-D once the answer has played."""
+
+    def __init__(self, speaker: Speaker) -> None:
+        self.speaker = speaker
+
+    def __iter__(self) -> Iterator[str]:
+        self.speaker.heard.wait(timeout=30)
+        return iter(())
+
+
+def test_the_wake_word_starts_a_turn_and_the_name_doesnt_reach_the_assistant(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path))
+    monkeypatch.chdir(tmp_path)
+    plugins = load_plugins(entry_points(group=ENTRY_POINT_GROUP))
+    ears, speaker = Ears("Felix, what's the time now"), Speaker()
+    monkeypatch.setattr(sys, "stdin", NoKeys(speaker))
+
+    async def hub_and_node() -> None:
+        assistant, _ = await build_assistant(plugins, read_config(plugins, None))
+        access = Access(StateFiles(directory()))
+        voice = Voice(assistant, ears, Mouth())
+        async with NodeServer(voice, access).serving("127.0.0.1", 0) as url:
+            hello = Hello(node="kitchen", capabilities=frozenset(Capability))
+            link = HubLink(lambda: HubKey(url=url, token=access.local_token), hello)
+            linking = asyncio.create_task(link.run())
+            await link.tried.wait()
+            listener = Listener(Loudness(), pause=0.5)
+            await talk(link, listener, speaker, OpenMic, Waker(Knocks()))
+            linking.cancel()
+
+    asyncio.run(asyncio.wait_for(hub_and_node(), timeout=60))
+    assert ears.audio == KNOCK + LOUD + HUSH * 5
+    [(answer, _)] = speaker.played
+    out = capsys.readouterr().out
+    assert "woke: 0.60\n" in out
     assert "kitchen > what's the time now\n" in out
     assert f"kitchen < {answer.decode()}" in out

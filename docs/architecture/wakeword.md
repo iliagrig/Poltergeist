@@ -77,7 +77,7 @@ stateDiagram-v2
 - **Listening:** the mic stays open. The last 2 s of audio stay in memory; nothing is written or sent.
 - **On the word:** the node sends from `pre_roll` before the detection, then live audio until the pause. `pre_roll` reaches 0.3 s before the word's start: the 95th percentile of start-to-detection in the rating's clips, plus 0.3 s, about 1 s.
 - **The pause** counts from speech after the detection. «Феликс… который час» with a breath works; 5 s of silence ends the phrase, as after Enter.
-- **During a turn** the detector is off: without echo cancellation, Felix would hear itself.
+- **During a turn** the detector is off, and the mic closes once the phrase ends: without echo cancellation, Felix would hear itself.
 - **No sound on a wake** in this version: without echo cancellation, a beep lands in the command. The Mac prints `woke`; a Pi lights an LED, with the Pi node.
 
 ## Rating and baking a word
@@ -328,7 +328,7 @@ model = "felix"        # or the path to a model felix-wakeword baked
 |---|---|
 | Languages: what the user says and hears | «Феликс» in any language. STT may write it in Cyrillic or Latin: both match. Rating needs a word Silero's Russian voices can say |
 | Time: zones, daylight saving | Doesn't apply |
-| Errors: what the user hears, what the logs get | A missing or broken model: the node warns and keeps Enter, as without VAD. The detector fails: the node names it and keeps Enter. A dropped wake: one INFO line on the hub, without words |
+| Errors: what the user hears, what the logs get | No plugin, or a missing or broken model: the node warns and keeps Enter, as without VAD. The detector fails: the node names it and keeps Enter. A dropped wake: one INFO line on the hub, without words |
 | Offline: what works without internet | Detection: it runs on the node. The turn needs the hub, as before |
 | Users: who asked, what they may do | Anyone in the room. Telling voices apart comes with users |
 | Security: untrusted input, secrets | The mic is always open; the last 2 s stay in memory. Audio leaves only after a detection, from the word's start. At one false alarm an hour, ~25 snippets of a few seconds a day reach the cloud STT. Recordings: consent, outside the repo |

@@ -1,5 +1,6 @@
 import asyncio
 import io
+import queue
 import sys
 import threading
 from collections.abc import AsyncIterable, AsyncIterator, Callable, Iterable, Iterator
@@ -10,7 +11,9 @@ import pytest
 from felix_node.adapters import console
 from felix_node.application.listening import Listener
 from felix_node.application.talk import HubUnreachableError, Outcome, Speaker
+from felix_node.application.waking import Waker
 from felix_protocol import SAMPLE_RATE, Wake
+from felix_sdk import WakeWord, Woke
 
 SPEECH = b"\x7f\x00" * (SAMPLE_RATE // 10)
 HUSH = b"\x01\x00" * (SAMPLE_RATE // 10)
@@ -33,26 +36,37 @@ class Hub:
     """Hears each phrase whole, then ends the turn with `outcome`."""
 
     def __init__(
-        self, outcome: Outcome | Exception = Outcome.ANSWERED, *, online: bool = True
+        self,
+        outcome: Outcome | Exception = Outcome.ANSWERED,
+        *,
+        online: bool = True,
+        first: Callable[[], object] = list,
+        then: Callable[[], object] = list,
     ) -> None:
+        """`first` runs as a turn starts, `then` once it's over."""
         self.outcome = outcome
         self.online = online
+        self.first = first
+        self.then = then
         self.heard: list[bytes] = []
         self.announcing = False
         """An announcement plays until the first phrase would record it."""
         self.events: list[str] = []
         self.wakes: list[Wake | None] = []
 
-    async def quiet(self) -> None:
-        if self.announcing:
-            await asyncio.sleep(0.05)
-            self.events.append("announcement heard")
-            self.announcing = False
+    async def quiet(self) -> bool:
+        if not self.announcing:
+            return False
+        await asyncio.sleep(0.05)
+        self.events.append("announcement heard")
+        self.announcing = False
+        return True
 
     async def turn(
         self, phrase: AsyncIterable[bytes], speaker: Speaker, *, wake: Wake | None = None
     ) -> Outcome:
         self.wakes.append(wake)
+        self.first()
         if self.outcome is Outcome.FAILED:
             return Outcome.FAILED  # as the hub does when speech to text fails mid-phrase
         self.heard.append(b"".join([chunk async for chunk in phrase]))
@@ -60,6 +74,7 @@ class Hub:
             raise self.outcome
         if self.outcome is Outcome.ANSWERED:
             await speaker.play(chunks(b"answer"), 24_000)
+        self.then()
         return self.outcome
 
 
@@ -263,3 +278,156 @@ def test_enter_ends_a_phrase_before_the_pause(
     hub = Hub()
     talk(monkeypatch, capsys, hub, "\n\n", [SPEECH], vad=Loudness())
     assert hub.heard == [SPEECH]
+
+
+KNOCK = b"\x55\x00" * (SAMPLE_RATE // 10)
+"""0.1 s that completes the word."""
+
+
+class Knocks:
+    """Wakes on a knock, unsure."""
+
+    word = WakeWord(spellings=("knock",), pre_roll=0.15)
+
+    def __init__(self, fails: Exception | None = None) -> None:
+        self.fails = fails
+
+    def listen(self) -> Callable[[bytes], Woke | None]:
+        if self.fails:
+            raise self.fails
+        return lambda chunk: Woke(0.6, sure=False) if 0x55 in chunk else None
+
+
+class Mic:
+    """An open mic: what the test puts in comes out, until `stop`."""
+
+    def __init__(self, *recorded: bytes, on_stop: Callable[[], object] = list) -> None:
+        self.chunks = asyncio.Queue[bytes | None]()
+        self.put(*recorded)
+        self.on_stop = on_stop
+        self.stopped = False
+
+    def put(self, *recorded: bytes) -> None:
+        for chunk in recorded:
+            self.chunks.put_nowait(chunk)
+
+    def stop(self) -> None:
+        self.stopped = True
+        self.chunks.put_nowait(None)
+        self.on_stop()
+
+    async def __aiter__(self) -> AsyncIterator[bytes]:
+        while (chunk := await self.chunks.get()) is not None:
+            yield chunk
+
+
+class Typing:
+    """A keyboard the test types on: `quit` is Ctrl-D."""
+
+    def __init__(self) -> None:
+        self.lines = queue.Queue[str | None]()
+
+    def __iter__(self) -> Iterator[str]:
+        while (line := self.lines.get(timeout=5)) is not None:
+            yield line
+
+    def enter(self) -> None:
+        self.lines.put("\n")
+
+    def quit(self) -> None:
+        self.lines.put(None)
+
+
+def awake(  # noqa: PLR0913 - what each test varies
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    hub: Hub,
+    typing: Typing,
+    *,
+    mics: list[Mic],
+    detector: Knocks | None = None,
+) -> tuple[str, str]:
+    """Talks with the wake word on; each phrase opens the next of `mics`, then empty ones."""
+    monkeypatch.setattr(sys, "stdin", typing)
+    opened = iter(mics)
+
+    async def main() -> None:
+        listener, waker = Listener(Loudness(), pause=0.5), Waker(detector or Knocks())
+        record = lambda: next(opened, None) or Mic()  # noqa: E731 - a factory in one line
+        await asyncio.wait_for(console.talk(hub, listener, Speakers(), record, waker), 5)
+
+    asyncio.run(main())
+    return capsys.readouterr()
+
+
+PROMPT = 'Say "Knock" or press Enter: talk, a pause: done, Ctrl-D: quit\n'
+
+
+def test_the_word_starts_a_phrase_from_just_before_it(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    typing = Typing()
+    hub = Hub(then=typing.quit)
+    mic = Mic(HUSH, KNOCK, SPEECH, *[HUSH] * 8)
+    out, err = awake(monkeypatch, capsys, hub, typing, mics=[mic])
+    assert out == PROMPT + "woke: 0.60\n"
+    assert err == ""
+    assert hub.wakes == [Wake(score=0.6, sure=False, spellings=("knock",))]
+    assert hub.heard == [HUSH[len(HUSH) // 2 :] + KNOCK + SPEECH + HUSH * 5]
+    assert mic.stopped, "Felix doesn't hear itself"
+
+
+def test_the_word_during_an_announcement_records_once_its_heard(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    typing = Typing()
+    hub = Hub(then=typing.quit)
+    hub.announcing = True
+    heard, after = Mic(HUSH, KNOCK), Mic(SPEECH, *[HUSH] * 8)
+    awake(monkeypatch, capsys, hub, typing, mics=[heard, after])
+    assert heard.stopped
+    assert hub.wakes == [Wake(score=0.6, sure=False, spellings=("knock",))]
+    assert hub.heard == [SPEECH + HUSH * 5]
+
+
+def test_enter_still_starts_a_phrase(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    typing, mic = Typing(), Mic()
+    # The user speaks once Enter has started the phrase.
+    hub = Hub(first=lambda: mic.put(SPEECH, *[HUSH] * 5), then=typing.quit)
+    typing.enter()
+    out, _ = awake(monkeypatch, capsys, hub, typing, mics=[mic])
+    assert out == PROMPT + "listening…\n"
+    assert hub.wakes == [None]
+    assert hub.heard == [SPEECH + HUSH * 5]
+
+
+def test_ctrl_d_while_waiting_for_the_word_closes_the_mic(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    typing, mic = Typing(), Mic(HUSH)
+    typing.quit()
+    out, _ = awake(monkeypatch, capsys, Hub(), typing, mics=[mic])
+    assert out == PROMPT
+    assert mic.stopped
+
+
+def test_the_word_with_the_hub_offline_says_so_and_listens_on(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    typing = Typing()
+    hub = Hub(online=False)
+    _, err = awake(monkeypatch, capsys, hub, typing, mics=[Mic(KNOCK, on_stop=typing.quit)])
+    assert err == "felix-node: hub unreachable\n"
+    assert hub.heard == []
+
+
+def test_a_failing_detector_leaves_enter(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    typing = Typing()
+    detector = Knocks(fails=RuntimeError("bad model"))
+    mics = [Mic(on_stop=typing.quit)]
+    _, err = awake(monkeypatch, capsys, Hub(), typing, mics=mics, detector=detector)
+    assert err == "felix-node: wake word detection failed: bad model; Enter starts a phrase\n"

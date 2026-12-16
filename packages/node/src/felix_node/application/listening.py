@@ -4,7 +4,7 @@ See docs/architecture/voice.md.
 """
 
 import asyncio
-from collections.abc import AsyncIterable, AsyncIterator, Iterator
+from collections.abc import AsyncIterable, AsyncIterator, Iterator, Sequence
 from contextlib import contextmanager
 from typing import Final
 
@@ -29,19 +29,25 @@ class Listener:
         """Else a phrase lasts as long as its recording."""
         return self._vad is not None
 
-    def phrase(self, recording: AsyncIterable[bytes]) -> Phrase:
-        return Phrase(recording, self._vad, self._pause)
+    def phrase(self, recording: AsyncIterable[bytes], *, before: Sequence[bytes] = ()) -> Phrase:
+        """`before`: audio already recorded, such as the wake word; the pause counts after it."""
+        return Phrase(recording, self._vad, self._pause, before)
 
 
 class Phrase:
     """A recording up to the pause that ends it."""
 
     def __init__(
-        self, recording: AsyncIterable[bytes], vad: VoiceActivityDetector | None, pause: float
+        self,
+        recording: AsyncIterable[bytes],
+        vad: VoiceActivityDetector | None,
+        pause: float,
+        before: Sequence[bytes] = (),
     ) -> None:
         self._recording = recording
         self._vad = vad
         self._pause = pause
+        self._before = before
         self._recorded = False
         self._sounded = False
         self.ended = asyncio.Event()
@@ -52,22 +58,30 @@ class Phrase:
         return self._recorded and not self._sounded
 
     async def __aiter__(self) -> AsyncIterator[bytes]:
-        audio = self._noted()
-        async for chunk in until_pause(audio, self._vad, self._pause) if self._vad else audio:
+        for chunk in self._before:
+            yield self._noted(chunk)
+        audio: AsyncIterator[bytes] = (self._noted(chunk) async for chunk in self._recording)
+        if self._vad:
+            longest = LONGEST_PHRASE - sum(map(len, self._before)) / 2 / SAMPLE_RATE
+            audio = until_pause(audio, self._vad, self._pause, longest=longest)
+        async for chunk in audio:
             yield chunk
         self.ended.set()
 
-    async def _noted(self) -> AsyncIterator[bytes]:
-        async for chunk in self._recording:
-            self._recorded = True
-            self._sounded = self._sounded or bool(chunk.strip(b"\0"))
-            yield chunk
+    def _noted(self, chunk: bytes) -> bytes:
+        self._recorded = True
+        self._sounded = self._sounded or bool(chunk.strip(b"\0"))
+        return chunk
 
 
 async def until_pause(
-    audio: AsyncIterable[bytes], vad: VoiceActivityDetector, pause: float
+    audio: AsyncIterable[bytes],
+    vad: VoiceActivityDetector,
+    pause: float,
+    *,
+    longest: float = LONGEST_PHRASE,
 ) -> AsyncIterator[bytes]:
-    """`audio` up to `pause` without speech after speech, `WAIT` without any, or the longest."""
+    """`audio` up to `pause` without speech after speech, `WAIT` without any, or `longest`."""
     with _detecting():
         speech = vad.listen()
     heard = False
@@ -82,7 +96,7 @@ async def until_pause(
         total += samples
         if heard and quiet >= pause * SAMPLE_RATE:
             return
-        if total >= (LONGEST_PHRASE if heard else WAIT) * SAMPLE_RATE:
+        if total >= (longest if heard else WAIT) * SAMPLE_RATE:
             return
 
 

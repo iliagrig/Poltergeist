@@ -8,7 +8,7 @@ A [node](node.md#goal) hears and speaks; the hub understands:
 
 ```
 $ uv run felix-node
-Enter: talk, a pause: done, Ctrl-D: quit
+Say "Феликс" or press Enter: talk, a pause: done, Ctrl-D: quit
 listening…        # Enter, "который час", a pause; "Сейчас 14:05." plays
 ```
 
@@ -222,7 +222,7 @@ Without a voice activity detector, Enter ends the phrase:
 $ uv run felix-node
 felix-node: warning: no voice activity detector installed: install felix-vad-silero; Enter ends a phrase
 felix-node: connected to ws://127.0.0.1:8765 as mac
-Enter: talk, Enter again: done, Ctrl-D: quit
+Say "Феликс" or press Enter: talk, Enter again: done, Ctrl-D: quit
 ```
 
 ## Decisions

@@ -14,9 +14,18 @@ from felix_node import bootstrap
 from felix_node.adapters.hub_link import HubRefusedError, JoinError
 from felix_node.application.listening import Listener
 from felix_node.application.talk import Outcome, Speaker
+from felix_node.application.waking import Waker
 from felix_protocol import Capability, Hello
 from felix_runtime.state import HubKey, read_key, write_key
-from felix_sdk import Plugin, SpeechToText, Transcript, VoiceActivityDetector
+from felix_sdk import (
+    Plugin,
+    SpeechToText,
+    Transcript,
+    VoiceActivityDetector,
+    WakeWord,
+    WakeWordDetector,
+    Woke,
+)
 
 
 class Ears:
@@ -34,6 +43,25 @@ def silero() -> Plugin:
     @plugin.provider
     def ears(config: EarsConfig) -> VoiceActivityDetector:  # noqa: ARG001 - settings it takes
         return Ears()
+
+    return plugin
+
+
+class Knock:
+    word = WakeWord(spellings=("knock",), pre_roll=0.5)
+
+    def listen(self) -> Callable[[bytes], Woke | None]:
+        return lambda _: None
+
+
+def livekit(fails: Exception | None = None) -> Plugin:
+    plugin = Plugin("livekit")
+
+    @plugin.provider
+    def wakes() -> WakeWordDetector:
+        if fails:
+            raise fails
+        return Knock()
 
     return plugin
 
@@ -77,8 +105,8 @@ class Link:
 
     online = True
 
-    async def quiet(self) -> None:
-        pass
+    async def quiet(self) -> bool:
+        return False
 
     async def run(self) -> NoReturn:
         if self.refused:
@@ -108,14 +136,17 @@ def started(
     *plugins: Plugin,
     link: Link | None = None,
     flags: Sequence[str] = (),
+    wakers: list[Waker | None] | None = None,
 ) -> tuple[int, Link, list[Listener]]:
     """Runs `felix-node` until the user presses Ctrl-D, at once."""
     link = link or Link()
     listeners: list[Listener] = []
 
-    async def talk(_: object, listener: Listener, *__: object) -> None:
+    async def talk(_: object, listener: Listener, *__: object, waker: Waker | None) -> None:
         logging.getLogger("felix_node.test").debug("talking")
         listeners.append(listener)
+        if wakers is not None:
+            wakers.append(waker)
 
     monkeypatch.setattr(bootstrap, "load_plugins", lambda _: list(plugins))
     monkeypatch.setattr(bootstrap, "HubLink", link)
@@ -143,7 +174,7 @@ def test_the_node_says_hello_as_its_file_names_it_to_the_hub_on_its_machine(
         '[node]\nname = "kitchen"\n[voice]\npause = 0.8\n[plugins.silero]\nthreshold = 0.7\n',
         "utf-8",
     )
-    code, link, [listener] = started(monkeypatch, silero(), gladia())
+    code, link, [listener] = started(monkeypatch, silero(), gladia(), livekit())
     assert code == 0
     assert link.find() is None, "no hub runs on this machine yet"
     local = HubKey(url="ws://127.0.0.1:8765", token="local")
@@ -159,13 +190,57 @@ def test_the_node_says_hello_as_its_file_names_it_to_the_hub_on_its_machine(
 def test_without_a_voice_activity_detector_enter_ends_a_phrase(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    code, _, [listener] = started(monkeypatch, gladia())
+    code, _, [listener] = started(monkeypatch, gladia(), livekit())
     assert code == 0
     assert not listener.ends_on_pause
     assert capsys.readouterr().err == (
         "felix-node: warning: no voice activity detector installed: "
         "install felix-vad-silero; Enter ends a phrase\n"
     )
+
+
+@pytest.mark.usefixtures("home")
+def test_the_wake_word_starts_a_phrase_if_installed(monkeypatch: pytest.MonkeyPatch) -> None:
+    wakers: list[Waker | None] = []
+    started(monkeypatch, silero(), livekit(), wakers=wakers)
+    [waker] = wakers
+    assert waker is not None
+    assert waker.word == "Knock"
+
+
+def test_a_wake_word_turned_off_leaves_enter_without_a_warning(
+    home: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    (home / "felix").mkdir()
+    (home / "felix" / "node.toml").write_text("[plugins.livekit]\nenabled = false\n", "utf-8")
+    wakers: list[Waker | None] = []
+    started(monkeypatch, silero(), livekit(), wakers=wakers)
+    assert wakers == [None]
+    assert capsys.readouterr().err == ""
+
+
+@pytest.mark.usefixtures("home")
+@pytest.mark.parametrize(
+    ("plugins", "why"),
+    [
+        ([], "no wake word detector installed: install felix-wakeword-livekit"),
+        (
+            [livekit(FileNotFoundError("no model 'felx'"))],
+            "wake word detector livekit failed to start: no model 'felx'",
+        ),
+    ],
+    ids=["not installed", "failing"],
+)
+def test_without_a_wake_word_enter_starts_a_phrase(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    plugins: list[Plugin],
+    why: str,
+) -> None:
+    wakers: list[Waker | None] = []
+    assert started(monkeypatch, silero(), *plugins, wakers=wakers)[0] == 0
+    assert wakers == [None]
+    assert capsys.readouterr().err == f"felix-node: warning: {why}; Enter starts a phrase\n"
 
 
 def test_the_node_checks_its_file_and_names_the_hubs_plugins(
@@ -187,7 +262,7 @@ def test_the_node_checks_its_file_and_names_the_hubs_plugins(
 def test_a_hub_that_refuses_the_node_stops_it(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    code, _, listeners = started(monkeypatch, silero(), link=Link(refused="name taken"))
+    code, _, listeners = started(monkeypatch, silero(), livekit(), link=Link(refused="name taken"))
     assert code == 1
     assert listeners == [], "the console never started"
     assert capsys.readouterr().err == "felix-node: name taken\n"

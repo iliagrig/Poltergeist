@@ -4,10 +4,10 @@ from collections.abc import Sequence
 from typing import Final
 
 from felix_runtime.config import Config
-from felix_runtime.plugins import StartupError, create, require_provider
-from felix_sdk import Plugin, VoiceActivityDetector
+from felix_runtime.plugins import StartupError, choose_provider, create, require_provider
+from felix_sdk import Plugin, VoiceActivityDetector, WakeWordDetector
 
-PORTS: Final = frozenset({VoiceActivityDetector})
+PORTS: Final = frozenset({VoiceActivityDetector, WakeWordDetector})
 """The node runs only plugins that provide one of these; the hub runs the rest."""
 
 
@@ -21,3 +21,14 @@ def start_voice_activity_detector(
     raise StartupError(
         f"voice activity detector {chosen[0]} doesn't implement VoiceActivityDetector"
     )
+
+
+def start_wake_word_detector(plugins: Sequence[Plugin], config: Config) -> WakeWordDetector | None:
+    """None if the user turned it off. Without one, Enter starts a phrase: the caller warns why."""
+    if not any(WakeWordDetector in plugin.providers for plugin in plugins):
+        raise StartupError("no wake word detector installed: install felix-wakeword-livekit")
+    if (chosen := choose_provider(plugins, config, WakeWordDetector)) is None:
+        return None
+    if isinstance(detector := create(chosen, config), WakeWordDetector):
+        return detector
+    raise StartupError(f"wake word detector {chosen[0]} doesn't implement WakeWordDetector")

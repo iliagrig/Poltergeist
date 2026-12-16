@@ -10,9 +10,14 @@ from typing import Final
 
 from felix_node.adapters.console import talk
 from felix_node.adapters.hub_link import HubLink, HubRefusedError, JoinError, join
-from felix_node.adapters.plugins import PORTS, start_voice_activity_detector
+from felix_node.adapters.plugins import (
+    PORTS,
+    start_voice_activity_detector,
+    start_wake_word_detector,
+)
 from felix_node.application.config import Config, load
 from felix_node.application.listening import Listener
+from felix_node.application.waking import Waker
 from felix_protocol import Capability, Hello
 from felix_runtime.config import ConfigError
 from felix_runtime.files import default_path, read_env, read_file, shown
@@ -93,6 +98,11 @@ async def _run(plugins: Sequence[Plugin], config: Config) -> None:
         vad, without = start_voice_activity_detector(plugins, config), []
     except StartupError as error:
         vad, without = None, [f"{error}; Enter ends a phrase"]
+    try:
+        detector = start_wake_word_detector(plugins, config)
+    except StartupError as error:
+        detector = None
+        without.append(f"{error}; Enter starts a phrase")
     from felix_node.adapters import audio  # noqa: PLC0415 - PortAudio loads only to run
 
     _warn(config, *without)
@@ -103,13 +113,16 @@ async def _run(plugins: Sequence[Plugin], config: Config) -> None:
     else:
         link = HubLink(lambda: read_key(directory() / LOCAL_HUB), hello, speaker=speaker)
     listener = Listener(vad, pause=config.voice.pause)
+    waker = Waker(detector) if detector else None
     linking = asyncio.create_task(link.run())
     tried = asyncio.create_task(link.tried.wait())
     try:
         # "connected" comes before the prompt, and a node the hub refuses doesn't prompt.
         await asyncio.wait([linking, tried], return_when=asyncio.FIRST_COMPLETED)
         if not linking.done():
-            talking = asyncio.create_task(talk(link, listener, speaker, audio.Recording))
+            talking = asyncio.create_task(
+                talk(link, listener, speaker, audio.Recording, waker=waker)
+            )
             done, _ = await asyncio.wait([linking, talking], return_when=asyncio.FIRST_COMPLETED)
             talking.cancel()
             if talking in done:

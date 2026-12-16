@@ -17,7 +17,7 @@ mac < Сейчас 14:05.
 ```
 $ uv run felix-node
 felix-node: connected to ws://127.0.0.1:8765 as mac
-Enter: talk, a pause: done, Ctrl-D: quit
+Say "Феликс" or press Enter: talk, a pause: done, Ctrl-D: quit
 listening…        # Enter, "который час", a pause; the answer plays
 turn 1: first audio in 0.21 s
 ```
@@ -101,7 +101,7 @@ hub → node  {"type": "welcome", "token": "…"}   # only to a node that joins,
 - The node numbers turns, one at a time: the next `phrase_start` waits for `turn_end`.
 - `phrase_start` carries `wake` when the [wake word](wakeword.md#api) started the phrase.
 - Binary frames belong to the open phrase, `speak` or `announce`. Nothing heard: `turn_end` without `speak`.
-- The hub announces only between turns. Enter or the wake word during an announcement waits for its end.
+- The hub announces only between turns. Enter or the wake word during an announcement waits for its end, and the phrase starts there: without the audio from before the word.
 - `failed`: the hub couldn't answer aloud. The node says so its own way: a message on the Mac, a beep on a Pi.
 - Anything else is a protocol error: the hub closes the connection with a reason the node prints.
 - The handshake carries the node's token: [joining](#joining).
@@ -272,9 +272,9 @@ url = "wss://felix.example.com"  # what felix invite tells nodes; default: from 
 | Users: who asked, what they may do | The node is the actor: `Actor(node="kitchen")`, proven by its token. Per-user voices come with users |
 | Security: untrusted input, secrets | A token for every node, checked before the WebSocket opens; TLS at a proxy, [above](#joining). The hub keeps tokens and codes as SHA-256; a node keeps its token readable by its user only. Every message is checked against its model; frames over 64 KiB and phrases over 15 s are cut off. Nodes are trusted once connected |
 | Latency: how long, against which budget | One round trip to the hub, [above](#latency): ~0 on one machine |
-| Config: what is configurable | `node.toml`: `[node] name`, `[voice] pause`, the VAD plugin's settings. `hub.toml`: `[hub] listen, url`. Joined nodes are the hub's state, not config |
+| Config: what is configurable | `node.toml`: `[node] name`, `[voice] pause`, the VAD and [wake word](wakeword.md#api) plugins' settings. `hub.toml`: `[hub] listen, url`. Joined nodes are the hub's state, not config |
 | Tests: how we check it, evals included | The messages' models. Hub and node, each against a fake peer over a real WebSocket on localhost. End to end: a hub and a node in one test with fake mic, speaker, STT and TTS. Lost links: a proxy in the test cuts or freezes the link, idle and mid-turn, with short timeouts. Joining: a fresh, used and expired code, a name joined again. Tokens: none, unknown, another node's, the local one, a node removed while connected. By hand: two terminals on a Mac; a bad network from macOS's Network Link Conditioner |
-| Plugin authors: what they have to write | Nothing new: VAD plugins run on the node unchanged |
+| Plugin authors: what they have to write | Nothing new: VAD and wake word plugins run on the node |
 
 ## Out of scope
 
