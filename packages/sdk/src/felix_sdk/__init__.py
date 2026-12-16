@@ -41,6 +41,9 @@ from felix_sdk.providers import (
     ToolResult,
     Transcript,
     VoiceActivityDetector,
+    WakeWord,
+    WakeWordDetector,
+    Woke,
 )
 from felix_sdk.settings import secret
 
@@ -81,9 +84,12 @@ __all__ = [
     "ToolResult",
     "Transcript",
     "VoiceActivityDetector",
+    "WakeWord",
+    "WakeWordDetector",
     "WeatherNow",
     "WeatherOn",
     "WeekdayOf",
     "WhichTimer",
+    "Woke",
     "secret",
 ]

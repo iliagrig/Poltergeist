@@ -10,6 +10,9 @@ from felix_sdk import (
     TextToSpeech,
     Transcript,
     VoiceActivityDetector,
+    WakeWord,
+    WakeWordDetector,
+    Woke,
 )
 
 
@@ -73,6 +76,19 @@ class Loud:
         return lambda chunk: bool(chunk.strip(b"\0"))
 
 
+class Knock:
+    """Wakes on any loud sample: sure when it's the loudest."""
+
+    word = WakeWord(spellings=("knock",), pre_roll=0.5)
+
+    def listen(self) -> Callable[[bytes], Woke | None]:
+        def heard(chunk: bytes) -> Woke | None:
+            loudest = max(chunk, default=0)
+            return Woke(loudest / 255, sure=loudest == 255) if loudest >= 0x80 else None
+
+        return heard
+
+
 def test_the_hub_can_check_a_provider_against_its_port() -> None:
     assert isinstance(Letters(), Embedder)
     assert isinstance(Scripts(), LanguageDetector)
@@ -82,6 +98,8 @@ def test_the_hub_can_check_a_provider_against_its_port() -> None:
     assert not isinstance(Letters(), TextToSpeech)
     assert isinstance(Loud(), VoiceActivityDetector)
     assert not isinstance(Echo(), VoiceActivityDetector)
+    assert isinstance(Knock(), WakeWordDetector)
+    assert not isinstance(Loud(), WakeWordDetector)
 
 
 def test_speech_ports_are_registered_like_any_port() -> None:
@@ -104,6 +122,19 @@ def test_speech_ports_are_registered_like_any_port() -> None:
     assert isinstance(speech, VoiceActivityDetector)
     heard = speech.listen()
     assert (heard(bytes(4)), heard(b"\0\1")) == (False, True)
+
+
+def test_a_wake_word_detector_is_registered_like_any_port() -> None:
+    plugin = Plugin("knock")
+
+    @plugin.provider
+    def wakes() -> WakeWordDetector:
+        return Knock()
+
+    detector = plugin.providers[WakeWordDetector].create(None)
+    assert isinstance(detector, WakeWordDetector)
+    heard = detector.listen()
+    assert [heard(b"\x01"), heard(b"\xff")] == [None, Woke(1.0, sure=True)]
 
 
 def no_annotation():  # type: ignore[no-untyped-def]

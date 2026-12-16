@@ -79,6 +79,36 @@ class VoiceActivityDetector(Protocol):
 
 
 @dataclass(frozen=True)
+class WakeWord:
+    spellings: tuple[str, ...]
+    """How speech to text writes it, lowercased: the hub looks for one of these."""
+    pre_roll: float
+    """Seconds before a detection that reach back to 0.3 s before the word's start."""
+
+
+@dataclass(frozen=True)
+class Woke:
+    score: float
+    sure: bool
+    """Above any negative: the hub needn't find the word in the transcript."""
+
+
+@runtime_checkable
+class WakeWordDetector(Protocol):
+    """Hears the word that starts a phrase. See docs/architecture/wakeword.md."""
+
+    @property
+    def word(self) -> WakeWord: ...
+
+    def listen(self) -> Callable[[bytes], Woke | None]:
+        """A check for one audio stream: whether its next chunk completes the word.
+
+        Chunks: audio at `SAMPLE_RATE`, any length. Runs in the event loop: keep it fast.
+        """
+        ...
+
+
+@dataclass(frozen=True)
 class Tool:
     """A command as an LLM sees it. See docs/architecture/agent.md#api."""
 
@@ -144,6 +174,7 @@ PORTS: tuple[type, ...] = (
     SpeechToText,
     TextToSpeech,
     VoiceActivityDetector,
+    WakeWordDetector,
 )
 
 type Factory = Callable[..., object]
