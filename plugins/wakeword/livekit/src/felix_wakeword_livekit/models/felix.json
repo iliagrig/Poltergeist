@@ -1,0 +1,13 @@
+{
+  "word": "Феликс",
+  "baked": "feliks",
+  "rating": 0.88,
+  "threshold": 0.5,
+  "sure": 0.59,
+  "pre_roll": 1.18,
+  "spellings": [
+    "феликс",
+    "feliks",
+    "felix"
+  ]
+}

@@ -83,6 +83,10 @@ ignore_missing_imports = true
 module = ["dateparser.*", "number_parser"]  # no types; only the hub's parsers use them
 ignore_missing_imports = true
 
+[[tool.mypy.overrides]]
+module = ["onnxruntime"]  # no types; only the wake word plugin uses it
+ignore_missing_imports = true
+
 [tool.pytest]
 strict = true
 addopts = ["--import-mode=importlib", "-m", "not live", "--ignore=training"]
@@ -106,6 +110,7 @@ root_packages = [
     "felix_stt_gladia",
     "felix_tts_elevenlabs",
     "felix_vad_silero",
+    "felix_wakeword_livekit",
 ]
 
 [[tool.importlinter.contracts]]
@@ -156,6 +161,7 @@ source_modules = [
     "felix_stt_gladia",
     "felix_tts_elevenlabs",
     "felix_vad_silero",
+    "felix_wakeword_livekit",
 ]
 forbidden_modules = [
     "felix_hub",

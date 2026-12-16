@@ -1,0 +1,23 @@
+[project]
+name = "felix-wakeword-livekit"
+version = "0.1.0"
+description = "Felix Home wake word detection with livekit-wakeword's baked models"
+authors = [{ name = "Ilia Grigorev" }]
+license = "AGPL-3.0-only"  # the models it ships: Apache-2.0, as their LICENSE says (docs/adr/0011)
+requires-python = ">=3.14"
+dependencies = [
+    "felix-sdk",
+    "livekit-wakeword==2.2.0",
+    "numpy>=2.3",
+    "onnxruntime>=1.32",
+]
+
+[project.entry-points."felix.plugins"]
+livekit = "felix_wakeword_livekit:plugin"
+
+[build-system]
+requires = ["uv_build>=0.13.13,<0.14.0"]
+build-backend = "uv_build"
+
+[tool.uv.sources]
+felix-sdk = { workspace = true }
