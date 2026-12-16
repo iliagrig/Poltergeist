@@ -1,0 +1,97 @@
+"""Where a detector's logit crosses one false alarm an hour.
+
+livekit-wakeword's `calibration_logit`, on our pools: its own downloads noise and rooms whose
+licenses we can't use (docs/architecture/wakeword.md#data).
+"""
+
+from dataclasses import dataclass
+
+import numpy as np
+import torch
+from livekit.wakeword_train.augment import AugConfig, GpuNoise, augment
+from livekit.wakeword_train.nn import FRAME, Detector
+
+from .pools import ROW, SAMPLE_RATE, Pools
+
+FALSE_ALARMS = 1.0
+"""An hour: what `threshold` allows on the negatives."""
+DEBOUNCE = 2.0
+"""Seconds: frames firing within it count as one alarm."""
+NOISE_ROWS = 40
+"""Minutes of noise alone, beside the speech."""
+BATCH = 8
+
+
+@dataclass(frozen=True)
+class Negatives:
+    """Calibration audio after rooms, noise and codecs, made once for every word."""
+
+    audio: torch.Tensor
+    """(rows, ROW) float16 on the detector's device."""
+    speech_rows: int
+
+
+@dataclass(frozen=True)
+class Calibration:
+    threshold: float
+    """The logit that fires about `FALSE_ALARMS` an hour on speech, and less on noise."""
+    top_negative: float
+    """The highest logit any negative frame reached."""
+
+
+@torch.no_grad()
+def negatives(pools: Pools, aug: AugConfig, device: str, noise_rows: int = NOISE_ROWS) -> Negatives:
+    speech = torch.from_numpy(pools.speech.astype(np.float32) / 32767)
+    rows = torch.cat([speech, torch.zeros(noise_rows, ROW)])
+    noise = GpuNoise(pools.noise, device)
+    rooms = torch.from_numpy(pools.rooms).to(device)
+    gen = torch.Generator(device=device).manual_seed(0)
+    out = []
+    for k in range(0, len(rows), BATCH):
+        x = rows[k : k + BATCH].to(device)
+        noise_only = torch.arange(k, k + len(x), device=device) >= len(speech)
+        babble = torch.roll(x, 1, 0)
+        mixed, _ = augment(x, aug, noise, rooms, babble=babble, gen=gen, noise_only=noise_only)
+        out.append(mixed.half())
+    return Negatives(torch.cat(out), len(speech))
+
+
+@torch.no_grad()
+def calibrate(det: Detector, negs: Negatives) -> Calibration:
+    det = det.to(negs.audio.device).eval()
+    logits = np.concatenate(
+        [
+            det(negs.audio[k : k + BATCH].float()).float().cpu().numpy()
+            for k in range(0, len(negs.audio), BATCH)
+        ]
+    )
+    speech, noise = logits[: negs.speech_rows], logits[negs.speech_rows :]
+    threshold = threshold_at(speech)
+    if len(noise):
+        threshold = max(threshold, threshold_at(noise))
+    return Calibration(threshold, float(logits.max()))
+
+
+def threshold_at(logits: np.ndarray) -> float:
+    """The lowest logit whose debounced alarms stay within `FALSE_ALARMS` an hour.
+
+    `logits`: (rows, frames), each row a minute of audio after the one before.
+    """
+    rows, frames = logits.shape
+    hours = rows * ROW / SAMPLE_RATE / 3600
+    times = (np.arange(rows)[:, None] * ROW + np.arange(frames)[None] * FRAME) / SAMPLE_RATE
+    flat, at = logits.ravel(), times.ravel()
+    order = np.argsort(-flat, kind="stable")
+    for value in np.unique(np.round(flat, 2))[::-1]:
+        firing = np.sort(at[order[: np.searchsorted(-flat[order], -value, side="right")]])
+        if _alarms(firing) / hours > FALSE_ALARMS:
+            return float(value) + 0.01
+    return float(flat.min())
+
+
+def _alarms(times: np.ndarray) -> int:
+    count, last = 0, -np.inf
+    for t in times:
+        if t - last >= DEBOUNCE:
+            count, last = count + 1, t
+    return count

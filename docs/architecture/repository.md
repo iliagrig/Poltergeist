@@ -65,6 +65,7 @@ Each layer imports only the layers below it: `bootstrap → adapters → applica
 |---|---|---|
 | `packages/<name>` | `felix-<name>` | `felix_<name>` |
 | `plugins/<kind>/<name>` | `felix-<kind>-<name>` | `felix_<kind>_<name>` |
+| `training/<name>` | `felix-training-<name>` | `felix_training_<name>` |
 
 Example: `plugins/device/tuya` → `felix-device-tuya` → `felix_device_tuya`.
 
@@ -96,6 +97,7 @@ flowchart TD
 | Dependency rules, layers | import-linter, contracts in `pyproject.toml` |
 | Naming, typed packages, license, import-linter coverage, relative links in docs, ADR numbering, index and updates, what images install | `tests/repo/` |
 | Style, types | ruff, mypy `--strict` |
+| Training tools: Apache-2.0, their own lockfile, their types and tests | `tests/repo/`, `poe training` in each tool's environment |
 | No phrase runs the wrong command | `evals/intents/` |
 | Everything passes on amd64 and arm64; images start locked down and take a node | CI on both, [`smoke-test.sh`](../../deploy/docker/smoke-test.sh) |
 | `main` only through PRs with green CI, rebase merge | GitHub ruleset on `main` |
