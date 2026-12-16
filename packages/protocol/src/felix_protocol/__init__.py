@@ -27,6 +27,7 @@ from felix_protocol.nodes import (
     Speak,
     Turn,
     TurnEnd,
+    Wake,
     Welcome,
 )
 from felix_protocol.replies import (
@@ -93,6 +94,7 @@ __all__ = [
     "TimersLeft",
     "Turn",
     "TurnEnd",
+    "Wake",
     "WeatherNow",
     "WeatherOn",
     "WeekdayOf",

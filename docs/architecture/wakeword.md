@@ -17,7 +17,7 @@ woke: 0.64           # "…Феникс…"; nothing plays
 $ uv run felix hub
 mac > который час
 mac < Сейчас 14:05.
-mac: woke at 0.64, but nobody named Felix: dropped
+mac: woke at 0.64, but nobody named Феликс: dropped
 ```
 
 ```
@@ -61,7 +61,7 @@ sequenceDiagram
 - `threshold`: the score that gives about one false alarm an hour on the calibration negatives.
 - `sure`: the lowest score no negative reached. A word that some negative scores high gets a higher `sure`; one where no gap exists has none, and the hub checks every wake.
 - The hub strips the name and any words before it. «Феликс, который час» reaches the assistant as «который час».
-- The hub matches the word's spellings: «феликс», «felix». Edit distance would let in «Феникс».
+- The hub matches the word's spellings: «феликс», «felix»; case and «ё» don't matter. Edit distance would let in «Феникс».
 - A dropped wake logs at INFO without its words; the transcript goes to debug.
 
 ## What leaves the node

@@ -12,6 +12,7 @@ from felix_protocol import (
     PhraseStart,
     Speak,
     TurnEnd,
+    Wake,
     Welcome,
 )
 
@@ -27,6 +28,11 @@ from_hub = TypeAdapter[HubMessage](HubMessage)
             Hello(node="mac", capabilities=frozenset(Capability)),
         ),
         ('{"type": "phrase_start", "turn": 1}', PhraseStart(turn=1)),
+        (
+            '{"type": "phrase_start", "turn": 1,'
+            ' "wake": {"score": 0.64, "sure": false, "spellings": ["феликс", "felix"]}}',
+            PhraseStart(turn=1, wake=Wake(score=0.64, sure=False, spellings=("феликс", "felix"))),
+        ),
         ('{"type": "phrase_end", "turn": 1}', PhraseEnd(turn=1)),
     ],
 )
@@ -57,9 +63,20 @@ def test_a_hub_message_is_picked_by_its_type(json: str, message: BaseModel) -> N
         '{"type": "phrase_start", "turn": 0}',
         '{"type": "hello", "node": "mac", "capabilities": ["tools"]}',
         '{"type": "hello", "node": "mac"}',
+        '{"type": "phrase_start", "turn": 1, "wake": {"score": 1, "sure": true, "spellings": []}}',
+        '{"type": "phrase_start", "turn": 1,'
+        ' "wake": {"score": 2, "sure": true, "spellings": ["a"]}}',
         "[]",
     ],
-    ids=["a hub's", "turn 0", "an unknown capability", "no capabilities", "not an object"],
+    ids=[
+        "a hub's",
+        "turn 0",
+        "an unknown capability",
+        "no capabilities",
+        "a wake without spellings",
+        "a score over 1",
+        "not an object",
+    ],
 )
 def test_anything_else_from_a_node_is_refused(json: str) -> None:
     with pytest.raises(ValidationError):

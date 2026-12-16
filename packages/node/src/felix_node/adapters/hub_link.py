@@ -30,6 +30,7 @@ from felix_protocol import (
     PhraseStart,
     Speak,
     TurnEnd,
+    Wake,
     Welcome,
 )
 from felix_runtime.state import HubKey
@@ -207,13 +208,15 @@ class HubLink:
         if self._announcing:
             await asyncio.wait([self._announcing])
 
-    async def turn(self, phrase: AsyncIterable[bytes], speaker: Speaker) -> Outcome:
+    async def turn(
+        self, phrase: AsyncIterable[bytes], speaker: Speaker, *, wake: Wake | None = None
+    ) -> Outcome:
         connection = self._connection
         if connection is None:
             raise HubUnreachableError("not connected")
         self._turns += 1
         self._replies = asyncio.Queue()
-        turn = _Turn(connection, self._turns, self._replies, speaker)
+        turn = _Turn(connection, self._turns, self._replies, speaker, wake)
         try:
             return await turn.run(phrase)
         except _BrokenProtocolError as error:
@@ -316,8 +319,10 @@ class _Turn:
         number: int,
         replies: asyncio.Queue[_Reply],
         speaker: Speaker,
+        wake: Wake | None,
     ) -> None:
         self._connection = connection
+        self._wake = wake
         self._number = number
         self._replies = replies
         self._speaker = speaker
@@ -339,7 +344,7 @@ class _Turn:
         return f"the hub didn't answer within {ANSWER_WITHIN:g} s"
 
     async def run(self, phrase: AsyncIterable[bytes]) -> Outcome:
-        await self._send(PhraseStart(turn=self._number))
+        await self._send(PhraseStart(turn=self._number, wake=self._wake))
         self._pong = pong = asyncio.ensure_future(await self._connection.ping())
         pong.add_done_callback(_retrieved)
         sending = asyncio.create_task(self._send_phrase(phrase))
@@ -420,7 +425,7 @@ class _Turn:
         self._phrase_sent = time.monotonic()
 
     async def _send(self, message: PhraseStart | PhraseEnd) -> None:
-        await self._connection.send(message.model_dump_json())
+        await self._connection.send(message.model_dump_json(exclude_none=True))
 
 
 def _parse(frame: str) -> HubMessage:

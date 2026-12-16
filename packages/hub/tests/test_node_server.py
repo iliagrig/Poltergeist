@@ -36,6 +36,7 @@ from felix_protocol import (
     PhraseStart,
     Speak,
     TurnEnd,
+    Wake,
     Welcome,
 )
 from felix_runtime.state import directory
@@ -184,6 +185,43 @@ def test_a_phrase_gets_its_answer_aloud(capsys: pytest.CaptureFixture[str]) -> N
         "mac connected\nmac > tick\nmac < ru done\nmac disconnected\n",
         "",
     )
+
+
+async def woken(hub: Hub, wake: Wake) -> list[HubMessage | bytes]:
+    async with await node(hub) as connection:
+        await connection.send(PhraseStart(turn=1, wake=wake).model_dump_json())
+        await connection.send(SECOND)
+        await connection.send(PhraseEnd(turn=1).model_dump_json())
+        return await answer(connection)
+
+
+DOUBTFUL = Wake(score=0.64, sure=False, spellings=("феликс", "felix"))
+
+
+def test_a_woken_phrase_reaches_the_assistant_without_the_name(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    got = run(lambda hub: woken(hub, DOUBTFUL), Ears(Transcript("Феликс, tick", "ru")))
+    assert got == [Speak(turn=1, sample_rate=24_000), b"ru|ru done", TurnEnd(turn=1)]
+    assert "mac > tick\n" in capsys.readouterr().out
+
+
+def test_a_doubtful_wake_that_nobody_named_is_dropped_without_its_words(
+    capsys: pytest.CaptureFixture[str], caplog: pytest.LogCaptureFixture
+) -> None:
+    caplog.set_level(logging.DEBUG)
+    got = run(lambda hub: woken(hub, DOUBTFUL), Ears(Transcript("Феникс сказал tick", "ru")))
+    assert got == [TurnEnd(turn=1)]
+    assert "tick" not in capsys.readouterr().out
+    infos = [r.getMessage() for r in caplog.records if r.levelno == logging.INFO]
+    assert "mac: woke at 0.64, but nobody named Феликс: dropped" in infos
+    assert not [line for line in infos if "tick" in line]
+
+
+def test_a_sure_wake_is_answered_even_if_the_name_is_misheard() -> None:
+    sure = Wake(score=0.91, sure=True, spellings=("феликс",))
+    got = run(lambda hub: woken(hub, sure))
+    assert got[-2:] == [b"ru|ru done", TurnEnd(turn=1)]
 
 
 def test_turns_follow_one_another() -> None:

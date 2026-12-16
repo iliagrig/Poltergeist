@@ -3,12 +3,15 @@
 import re
 from collections.abc import AsyncIterable, AsyncIterator, Callable, Iterator
 from contextlib import contextmanager
+from dataclasses import replace
 from typing import Final
 
 from felix_hub.application.assistant import Answer, Assistant
-from felix_protocol import Actor
+from felix_protocol import Actor, Wake
 from felix_sdk import SpeechToText, TextToSpeech, Transcript
 
+NAMED_WITHIN: Final = 3
+"""The name counts among a transcript's first words: «ну, Феликс, …» names it too."""
 # An abbreviation would end a sentence early, at worst splitting one TTS request in two.
 SENTENCE_END: Final = re.compile(r"[.!?…](?=\s)|\n")
 
@@ -49,6 +52,26 @@ class Voice:
                 speech = self._tts.synthesize(sentence, answer.language)
                 async for chunk in whole_samples(speech):
                     yield chunk
+
+
+def addressed(transcript: Transcript, wake: Wake) -> Transcript | None:
+    """The words after the name: «Феликс, который час» → «который час».
+
+    None if a doubtful wake's transcript doesn't name the word. A sure wake keeps all of such a
+    transcript: speech to text may have misspelled the name.
+    """
+    words = [(_plain(word.group()), word.end()) for word in re.finditer(r"\w+", transcript.text)]
+    names = [[_plain(word) for word in re.findall(r"\w+", spelling)] for spelling in wake.spellings]
+    for start in range(min(NAMED_WITHIN, len(words))):
+        for name in names:
+            if name and [word for word, _ in words[start : start + len(name)]] == name:
+                _, end = words[start + len(name) - 1]
+                return replace(transcript, text=re.sub(r"^\W+", "", transcript.text[end:]))
+    return transcript if wake.sure else None
+
+
+def _plain(word: str) -> str:
+    return word.lower().replace("ё", "е")  # noqa: RUF001 - Cyrillic
 
 
 @contextmanager
