@@ -56,6 +56,13 @@ def _canonical(expression: str) -> str:
 Arithmetic = Annotated[
     str,
     AfterValidator(_canonical),
-    Field(json_schema_extra={"format": "arithmetic"}),
+    Field(
+        # For an LLM, which writes it from its JSON Schema: docs/architecture/agent.md#prompt
+        description=(
+            "Python syntax: numbers, + - * / **, parentheses, sqrt(x), "
+            "and percent_of(p, x) for p percent of x"
+        ),
+        json_schema_extra={"format": "arithmetic"},
+    ),
 ]
 """An arithmetic expression, as `parse` reads it, spaced as Python prints it: `25 + 17`."""
