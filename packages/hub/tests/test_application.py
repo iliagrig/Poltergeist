@@ -64,7 +64,7 @@ def clock() -> Plugin:
 
 
 class Commands:
-    async def match(self, text: str) -> Intent | None:
+    async def match(self, text: str, language: str) -> Intent | None:  # noqa: ARG002 - the port's signature
         command = f"clock.{text}"
         return Intent(command) if command in clock().commands else None
 

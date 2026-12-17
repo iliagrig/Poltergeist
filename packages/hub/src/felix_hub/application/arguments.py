@@ -1,0 +1,59 @@
+"""Arguments read from a phrase. See docs/architecture/intents.md#arguments."""
+
+from collections.abc import Mapping
+from typing import Protocol
+
+from pydantic import JsonValue
+
+from felix_protocol import CommandSpec, JsonSchema
+
+
+class Parser(Protocol):
+    """Reads one kind of value, such as a duration, from a phrase."""
+
+    def read(self, text: str, language: str) -> JsonValue | None:
+        """The value as the argument's JSON Schema has it; None if the phrase holds none."""
+        ...
+
+
+class Arguments:
+    """Picks a parser for each argument by its JSON Schema `format`."""
+
+    def __init__(self, parsers: Mapping[str, Parser]) -> None:
+        self._parsers = parsers
+
+    def readable(self, spec: CommandSpec) -> bool:
+        """Whether a parser reads every argument the command requires."""
+        properties = _properties(spec.args_schema)
+        return all(self._parser(properties.get(name)) for name in _required(spec.args_schema))
+
+    def read(self, text: str, spec: CommandSpec, language: str) -> dict[str, JsonValue] | None:
+        """Those found in `text`; None if a required one isn't there."""
+        args: dict[str, JsonValue] = {}
+        for name, schema in _properties(spec.args_schema).items():
+            parser = self._parser(schema)
+            if parser and (value := parser.read(text, language)) is not None:
+                args[name] = value
+        return args if set(_required(spec.args_schema)) <= args.keys() else None
+
+    def _parser(self, schema: JsonValue) -> Parser | None:
+        """For a plain property, or an optional one: `anyOf` with `null`."""
+        if not isinstance(schema, dict):
+            return None
+        options = schema.get("anyOf")
+        for option in options if isinstance(options, list) else [schema]:
+            if isinstance(option, dict) and isinstance(format_ := option.get("format"), str):
+                return self._parsers.get(format_)
+        return None
+
+
+def _properties(schema: JsonSchema | None) -> dict[str, JsonValue]:
+    properties = (schema or {}).get("properties")
+    return properties if isinstance(properties, dict) else {}
+
+
+def _required(schema: JsonSchema | None) -> list[str]:
+    required = (schema or {}).get("required")
+    return (
+        [name for name in required if isinstance(name, str)] if isinstance(required, list) else []
+    )

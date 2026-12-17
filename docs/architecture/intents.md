@@ -71,9 +71,11 @@ minute = ["минута", "минуту", "минуты", "минут", "мин�
 hour = ["час", "часа", "часов"]
 
 [duration.fractions]
-"0.5" = ["пол", "половина", "половину", "с половиной"]
+"0.5" = ["пол", "половина", "половину", "половиной"]  # «полчаса», «час с половиной»
 "1.5" = ["полтора", "полторы"]
 ```
+
+- Units never reach number-parser: it reads "second" as 2.
 
 - A command whose required argument no parser reads stays unmatched, as before.
 - Evals give a command with arguments a table, phrase by phrase; a wrong argument fails like a wrong command:

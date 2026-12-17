@@ -51,7 +51,7 @@ class Packs:
 
 
 class Tick:
-    async def match(self, text: str) -> Intent | None:
+    async def match(self, text: str, language: str) -> Intent | None:  # noqa: ARG002 - the port's signature
         return Intent("clock.tick") if text == "tick" else None
 
 
