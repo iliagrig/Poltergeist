@@ -9,3 +9,12 @@ hour = ["hour", "hours", "hr", "hrs"]
 [duration.fractions]
 "0.25" = ["quarter"]
 "0.5" = ["half"]
+
+# Dates by name, MM-DD.
+[date.holidays]
+"01-01" = ["new year", "new year's", "new year's day", "new years", "new years day"]
+"02-14" = ["valentine's day", "valentines day"]
+"10-31" = ["halloween"]
+"12-24" = ["christmas eve"]
+"12-25" = ["christmas", "christmas day"]
+"12-31" = ["new year's eve", "new years eve"]
