@@ -93,6 +93,7 @@ root_packages = [
     "felix_hub",
     "felix_node",
     "felix_skill_clock",
+    "felix_skill_timers",
     "felix_embedding_fastembed",
     "felix_langid_lingua",
     "felix_stt_gladia",
@@ -139,6 +140,7 @@ name = "plugins import only sdk"
 type = "forbidden"
 source_modules = [
     "felix_skill_clock",
+    "felix_skill_timers",
     "felix_embedding_fastembed",
     "felix_langid_lingua",
     "felix_stt_gladia",

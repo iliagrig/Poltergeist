@@ -4,6 +4,7 @@ import os
 import re
 import subprocess
 import sys
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime
 from pathlib import Path
 from zoneinfo import ZoneInfo
@@ -24,9 +25,13 @@ def felix(
         check=check,
         timeout=120,  # the first run downloads the model
         cwd=home,
-        env={name: value for name, value in os.environ.items() if not name.endswith("_API_KEY")}
-        | {"XDG_CONFIG_HOME": str(home)},
+        env=env(home),
     )
+
+
+def env(home: Path) -> dict[str, str]:
+    keyless = {name: value for name, value in os.environ.items() if not name.endswith("_API_KEY")}
+    return keyless | {"XDG_CONFIG_HOME": str(home)}
 
 
 def test_felix_answers_each_line_in_its_language(tmp_path: Path) -> None:
@@ -34,7 +39,7 @@ def test_felix_answers_each_line_in_its_language(tmp_path: Path) -> None:
         "what's the time now": rf"It's {EN_TIME}\.",
         "make me a sandwich": r"I don't understand\.",
         "подскажи, который час": r"Сейчас \d\d:\d\d\.",
-        "таймер на час": r"Не понимаю\.",  # noqa: RUF001 - Russian
+        "таймер на час": r"Засекаю 1 час\.",
         "включи Imagine Dragons": r"Не понимаю\.",  # noqa: RUF001 - Russian
     }
     chat = felix(tmp_path, "chat", phrases=list(phrases))
@@ -73,3 +78,28 @@ def test_a_typo_stops_felix_with_the_setting(tmp_path: Path) -> None:
         1,
         f"felix: {config}: hub.lanuage: unknown setting\n",
     )
+
+
+def test_a_timer_set_in_chat_is_said_when_it_ends(tmp_path: Path) -> None:
+    chat = subprocess.Popen(
+        [FELIX, "chat"],
+        stdin=subprocess.PIPE,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.DEVNULL,
+        encoding="utf-8",
+        cwd=tmp_path,
+        env=env(tmp_path),
+    )
+    assert chat.stdin
+    assert chat.stdout
+    reading = ThreadPoolExecutor(1)
+    try:
+        chat.stdin.write("поставь таймер на 1 секунду\n")
+        chat.stdin.flush()
+        started = reading.submit(chat.stdout.readline).result(timeout=120)
+        ended = reading.submit(chat.stdout.readline).result(timeout=10)
+    finally:
+        chat.kill()  # ends a read that would wait forever, before the reader is waited for
+        chat.wait()
+        reading.shutdown()
+    assert (started, ended) == ("Засекаю 1 секунду.\n", "Таймер на 1 секунду закончился.\n")

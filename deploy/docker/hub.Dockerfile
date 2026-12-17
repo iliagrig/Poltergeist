@@ -8,6 +8,7 @@ ARG PACKAGES="\
     --package felix-embedding-fastembed \
     --package felix-langid-lingua \
     --package felix-skill-clock \
+    --package felix-skill-timers \
     --package felix-stt-gladia \
     --package felix-tts-elevenlabs"
 

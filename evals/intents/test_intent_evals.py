@@ -5,8 +5,10 @@ import tomllib
 from importlib.metadata import entry_points
 from importlib.resources import files
 from pathlib import Path
+from typing import NamedTuple
 
 import pytest
+from pydantic import JsonValue
 
 from felix_hub.adapters.durations import Durations
 from felix_hub.adapters.plugins import start_embedder
@@ -32,6 +34,36 @@ def system() -> tuple[SemanticMatcher, Embedder, set[str]]:
     return matcher, embedder, {spec.name for spec in specs}
 
 
+class Case(NamedTuple):
+    phrase: str
+    command: str
+    args: JsonValue
+    """None: not checked, as for a command that takes none."""
+
+
+class Result(NamedTuple):
+    case: Case
+    command: str
+    args: JsonValue
+    score: float
+
+    @property
+    def wrong(self) -> bool:
+        if self.command == NONE:
+            return False
+        wrong_args = self.case.args is not None and self.case.args != self.args
+        return self.command != self.case.command or wrong_args
+
+
+def cases_in(file: Path) -> list[Case]:
+    """A command's phrases as a list, or as a table of phrases and their arguments."""
+    cases = []
+    for command, phrases in tomllib.loads(file.read_text("utf-8")).items():
+        pairs = phrases.items() if isinstance(phrases, dict) else ((p, None) for p in phrases)
+        cases += [Case(phrase, command, args) for phrase, args in pairs]
+    return cases
+
+
 @pytest.mark.parametrize("language", LANGUAGES)
 def test_no_phrase_runs_the_wrong_command(
     language: str,
@@ -39,26 +71,28 @@ def test_no_phrase_runs_the_wrong_command(
     eval_report: list[str],
 ) -> None:
     matcher, embedder, installed = system
-    cases: dict[str, list[str]] = tomllib.loads((HERE / f"{language}.toml").read_text("utf-8"))
-    assert cases.keys() <= installed | {NONE}, "evals name commands nobody installed"
+    cases = cases_in(HERE / f"{language}.toml")
+    assert {case.command for case in cases} <= installed | {NONE}, "evals name nobody's commands"
 
-    async def run() -> list[tuple[str, str, str, float]]:
+    async def run() -> list[Result]:
         results = []
-        for expected, phrases in cases.items():
-            for phrase in phrases:
-                intent = await matcher.match(phrase, language)
-                [(_, score), *_] = await matcher.ranked(phrase)
-                results.append((phrase, expected, intent.command if intent else NONE, score))
+        for case in cases:
+            intent = await matcher.match(case.phrase, language)
+            [(_, score), *_] = await matcher.ranked(case.phrase)
+            got = (intent.command, intent.args) if intent else (NONE, None)
+            results.append(Result(case, *got, score))
         return results
 
     results = asyncio.run(run())
-    hits = [r for r in results if r[1] != NONE and r[2] == r[1]]
-    misses = [r for r in results if r[1] != NONE and r[2] == NONE]
-    wrong = [r for r in results if r[2] not in {NONE, r[1]}]
-    closest_none = max((r for r in results if r[1] == NONE), key=lambda r: r[3])
+    expected = [r for r in results if r.case.command != NONE]
+    misses = [r for r in expected if r.command == NONE]
+    wrong = [r for r in results if r.wrong]
+    hits = len(expected) - len(misses) - len(wrong)
+    closest_none = max((r for r in results if r.case.command == NONE), key=lambda r: r.score)
+    missed = [(r.case.phrase, round(r.score, 2)) for r in misses]
     eval_report.append(
-        f"intents {language}: {len(hits)} of {len(hits) + len(misses)} hit, {len(wrong)} wrong;"
-        f" threshold {embedder.threshold}, closest none {closest_none[3]:.2f} {closest_none[0]!r},"
-        f" misses {[(r[0], round(r[3], 2)) for r in misses]}"
+        f"intents {language}: {hits} of {len(expected)} hit, {len(wrong)} wrong;"
+        f" threshold {embedder.threshold}, closest none {closest_none.score:.2f}"
+        f" {closest_none.case.phrase!r}, misses {missed}"
     )
-    assert not wrong, f"phrase, expected, got, score: {wrong}"
+    assert not wrong, f"case, got, its arguments, score: {wrong}"
