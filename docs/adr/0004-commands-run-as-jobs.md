@@ -52,3 +52,7 @@ stateDiagram-v2
 | Plugins call each other's functions | Couples plugins; no shared progress or cancellation |
 | Blocking request and response | A slow lamp freezes the conversation |
 | An external broker (Celery, Redis) | Another service to run for a single hub; the storage port leaves room for one later |
+
+## Updates
+
+- 2026-12-17: A scheduled job, once due, says a reply on its actor's node; jobs that run a command come with alarms and automations: [jobs](../architecture/jobs.md).

@@ -59,6 +59,12 @@ A reply kind is a result the hub knows how to say in every language. Kinds live 
 | Kind | Fields | en | ru |
 |---|---|---|---|
 | `current_time` | `time`: instant with offset | It's 2:05 PM. | Сейчас 14:05. |
+| `timer_started` | `duration` | Timer set for 5 minutes. | Засекаю 5 минут. |
+| `timer_elapsed` | `duration`: as set | The timer for 5 minutes is done. | Таймер на 5 минут закончился. |
+| `timers_left` | `left`: durations, soonest first | 4 minutes 52 seconds left. | Ещё 4 минуты 52 секунды. |
+| `timer_cancelled` | `duration`: as set | Timer for 5 minutes cancelled. | Отменил таймер на 5 минут. |
+| `no_timers` | | There are no timers. | Таймеров нет. |
+| `which_timer` | | There are several timers: say which, by its duration. | Таймеров несколько: скажите, на сколько тот, что отменить. |
 
 The hub's own messages, needed by every turn:
 
@@ -83,6 +89,18 @@ failed = Не получилось.
 ```
 
 - Plural rules and date, time and number formats come from each language's CLDR data.
+- `DURATION` splits a duration into hours, minutes and seconds, says each with the pack's `unit_*` message and joins them as CLDR joins units: «1 час 30 минут». A list of durations becomes a list: «4 минуты и 12 минут».
+
+```ftl
+timer_started = Засекаю { DURATION($duration, case: "accusative") }.
+timers_left = Ещё { DURATION($left) }.
+
+unit_minute = { $case ->
+        [accusative] { $n -> [one] { $n } минуту [few] { $n } минуты *[many] { $n } минут }
+       *[nominative] { $n -> [one] { $n } минута [few] { $n } минуты *[many] { $n } минут }
+    }
+```
+
 - Instants are converted to the home time zone before formatting.
 - The languages Felix speaks are the packs that exist: `en` and `ru` to start.
 
@@ -167,6 +185,7 @@ raise CommandError("no_alarm", "no alarm is set")
 | Unsure | `hub.language` · the conversation's last language | STT's with voice, else `hub.language`, the home's usual language. Conversations don't exist yet. The plugin is unsure below a minimum relative distance of 0.2: an unsure answer falls back to the likely language, a wrong one doesn't |
 | Mixed scripts | The whole phrase · Latin words in another script are names | Names: artists and apps keep their Latin spelling in Russian. lingua alone says "включи Spotify" is English |
 | `chat --language` | Keep · remove | Remove: detection replaces it |
+| Saying durations | babel's CLDR units · units in the pack | In the pack: Russian needs the case, «засекаю 1 минуту», and babel reads no cases from CLDR |
 
 ## Checklist
 
@@ -189,5 +208,5 @@ raise CommandError("no_alarm", "no alarm is set")
 - The language STT hears: [voice](voice.md).
 - Remembering a conversation's language for an unsure turn: with conversations.
 - Limiting detection to the languages a home speaks: once two packs share a script.
-- Error kinds such as `not_found`: with timers.
+- Error kinds such as `not_found`: once a failure needs words of its own. «Таймеров нет» is a result, `no_timers`.
 - Per-user language and a 12- or 24-hour preference: with users.

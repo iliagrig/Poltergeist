@@ -73,7 +73,7 @@ A node declares what it can do and gets only those messages:
 | Capability | Node sends | Node gets | When |
 |---|---|---|---|
 | `audio_in` | A phrase's audio | The end of its turn | Now |
-| `audio_out` | | The answer's audio | Now |
+| `audio_out` | | Answers' audio, and [announcements](jobs.md) such as a timer's end | Now |
 | `tools` | Results of commands | Commands to run: `invoke`, `cancel` ([0007](../adr/0007-plugins-in-any-language.md)) | With the smart home |
 | `events` | Changes, such as a lamp switched by hand | | With the smart home |
 
@@ -91,12 +91,16 @@ node → hub  {"type": "phrase_end", "turn": 1}
 hub → node  {"type": "speak", "turn": 1, "sample_rate": 24000}
 hub → node  binary: 16-bit mono PCM at that rate
 hub → node  {"type": "turn_end", "turn": 1, "failed": false}
+hub → node  {"type": "announce", "sample_rate": 24000}   # between turns, unasked
+hub → node  binary: 16-bit mono PCM at that rate
+hub → node  {"type": "announce_end"}
 hub → node  {"type": "welcome", "token": "…"}   # only to a node that joins, then the hub closes
 ```
 
 - The node connects; the hub never dials a node. A hub on a VPS reaches a home node through NAT, with no ports open at home.
 - The node numbers turns, one at a time: the next `phrase_start` waits for `turn_end`.
-- Binary frames belong to the open phrase or the open `speak`. Nothing heard: `turn_end` without `speak`.
+- Binary frames belong to the open phrase, `speak` or `announce`. Nothing heard: `turn_end` without `speak`.
+- The hub announces only between turns. Enter or the wake word during an announcement waits for its end.
 - `failed`: the hub couldn't answer aloud. The node says so its own way: a message on the Mac, a beep on a Pi.
 - Anything else is a protocol error: the hub closes the connection with a reason the node prints.
 - The handshake carries the node's token: [joining](#joining).
@@ -112,8 +116,11 @@ stateDiagram-v2
     Connecting --> Connecting: refused, again in 1 s doubling to 10 s
     Ready --> Turn: Enter
     Turn --> Ready: turn_end
+    Ready --> Announcing: announce
+    Announcing --> Ready: announce_end
     Ready --> Connecting: link lost
     Turn --> Connecting: link lost
+    Announcing --> Connecting: link lost
 ```
 
 How a lost link is noticed:
