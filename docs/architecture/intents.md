@@ -44,7 +44,7 @@ A turn:
 
 ```mermaid
 flowchart LR
-    T[phrase] --> E[embed] --> N["nearest example<br/>of each command"]
+    T[phrase] --> X["a place as X"] --> E[embed] --> N["nearest example<br/>of each command"]
     N --> S{"best ≥ threshold<br/>and ahead of the<br/>runner-up by margin?"}
     S -->|yes| C[the command]
     S -->|no| U["not understood<br/>the agent, later"]
@@ -85,6 +85,7 @@ hour = ["час", "часа", "часов"]
 - Dates come from dateparser: months, ordinals, relative days and years. The word list adds what it misses: holidays and weekdays in other cases, «до пятницы».
 - A date is read against the home's today, in `hub.timezone`. Without a year, it's the nearest one today or later: «до 9 мая» in December means next May. A weekday is the next one after today.
 - A place is a city named for its time zone, ~450 of them: «Новосибирск», «Нью-Йорк», «Токио». Or a country, ~250: its only zone, or CLDR's primary one, as for China. Russia, the US and others with several zones need a city.
+- The matcher hears a place as X, in phrases and in examples in every pack's language: «который час в Лондоне» → «который час в X». So the example with Tokyo covers every city.
 - City, country, month and weekday names come from CLDR, so every language has them. The word list says how a name changes with its case:
 
 ```toml
@@ -196,6 +197,7 @@ none = ["таймер на час", "который час в Урюпинске
 | A country with several zones | Its first zone · CLDR's primary zone · a city | The primary zone: Shanghai for China. Without one, a city: Russia's first zone is Astrakhan |
 | Case forms of names | pymorphy3 · endings beside the pack | Endings: pymorphy's Russian dictionary is CC BY-SA, and names need only a few endings |
 | A place argument | `ZoneInfo` · a place type in the sdk | `ZoneInfo`: all the clock needs. Weather's places bring a type with coordinates |
+| A place in the phrase | Embedded as said · more examples · heard as X | X: as said, the city outweighed the question. Examples with Tokyo missed London; more cities caught only those, and Moscow sent «во сколько поезд в Москву» to the clock |
 | A date without a year | This year's · the nearest today or later | The nearest: «сколько дней до 9 мая» in December counts to next May |
 | Today's date and a date's weekday | Two commands · one, today by default | One, `clock.date`: the model hears them alike, and two sent «какой день недели был 1 января» to today, a wrong answer |
 
@@ -209,7 +211,7 @@ none = ["таймер на час", "который час в Урюпинске
 | Offline: what works without internet | Everything after the model's first download |
 | Users: who asked, what they may do | Doesn't apply: the same for every user |
 | Security: untrusted input, secrets | ONNX files are data, not code, unlike pickled PyTorch weights. Downloaded over HTTPS at a pinned revision. Phrases stay on the hub |
-| Latency: how long, against which budget | About 2 ms per phrase of the 1 s budget, on a worker thread so the event loop keeps serving. Examples embed at start: 500 in 0.5 s. A date takes about 1 ms; dateparser adds 0.5 s to the start |
+| Latency: how long, against which budget | About 2 ms per phrase of the 1 s budget, on a worker thread so the event loop keeps serving. Examples embed at start: 500 in 0.5 s. A date takes about 1 ms, a place 0.6 ms; dateparser adds 0.5 s to the start |
 | Config: what is configurable | The provider, in `[providers] embedder`; threshold and margin, in `[plugins.fastembed]`. Models cache in `$XDG_CACHE_HOME/felix`, by default `~/.cache/felix` |
 | Tests: how we check it, evals included | The matcher on a fake embedder. Evals with the real model in `poe check`: any wrong command or argument fails, hits are reported. Each parser on tables of phrases in `en` and `ru`. End to end in `en` and `ru`. CI caches the model |
 | Plugin authors: what they have to write | Skills: a few English examples, as today; an argument typed `timedelta`, `date` or `ZoneInfo` is read from the phrase. Providers: one factory with the port as return annotation |

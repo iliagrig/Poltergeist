@@ -54,3 +54,16 @@ def test_a_phrase_without_a_known_place_has_no_zone(text: str) -> None:
 
 def test_a_language_without_a_word_list_has_cldrs_names(tmp_path: Path) -> None:
     assert Zones(tmp_path).read("Wie spät ist es in Wien?", "de") == "Europe/Vienna"
+
+
+@pytest.mark.parametrize(
+    ("text", "language", "said"),
+    [
+        ("который час в Нью-Йорке?", "ru", "Нью-Йорке"),
+        ("time in New York, please", "en", "New York"),
+        ("который час", "ru", None),
+    ],
+)
+def test_tells_where_the_place_is_said(text: str, language: str, said: str | None) -> None:
+    span = ZONES.where(text, language)
+    assert (text[span[0] : span[1]] if span else None) == said

@@ -37,7 +37,7 @@ def system() -> tuple[SemanticMatcher, Embedder, set[str]]:
     words = files("felix_hub") / "language"
     dates = Dates(words, today=lambda: TODAY)
     arguments = Arguments({"duration": Durations(words), "date": dates, "zoneinfo": Zones(words)})
-    matcher = asyncio.run(SemanticMatcher.create(embedder, specs, arguments))
+    matcher = asyncio.run(SemanticMatcher.create(embedder, specs, arguments, languages=LANGUAGES))
     return matcher, embedder, {spec.name for spec in specs}
 
 
@@ -85,7 +85,7 @@ def test_no_phrase_runs_the_wrong_command(
         results = []
         for case in cases:
             intent = await matcher.match(case.phrase, language)
-            [(_, score), *_] = await matcher.ranked(case.phrase)
+            [(_, score), *_] = await matcher.ranked(case.phrase, language)
             got = (intent.command, intent.args) if intent else (NONE, None)
             results.append(Result(case, *got, score))
         return results

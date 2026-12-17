@@ -1,5 +1,5 @@
 import logging
-from collections.abc import Iterable, Mapping, Sequence
+from collections.abc import Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from typing import Protocol, Self
 
@@ -50,26 +50,35 @@ class SemanticMatcher:
 
     @classmethod
     async def create(
-        cls, embedder: Embedder, specs: Iterable[CommandSpec], arguments: Arguments
+        cls,
+        embedder: Embedder,
+        specs: Iterable[CommandSpec],
+        arguments: Arguments,
+        *,
+        languages: Collection[str],
     ) -> Self:
-        """Embeds every example once, leaving out commands whose arguments no parser reads."""
+        """Embeds every example once, leaving out commands whose arguments no parser reads.
+
+        `languages`: those examples may be in, for `Arguments.masked`.
+        """
         readable = {spec.name: spec for spec in specs if arguments.readable(spec)}
         pairs = [(name, example) for name, spec in readable.items() for example in spec.examples]
-        vectors = await embedder.embed([example for _, example in pairs])
+        vectors = await embedder.embed([arguments.masked(e, languages) for _, e in pairs])
         return cls(embedder, [name for name, _ in pairs], _unit(vectors), readable, arguments)
 
-    async def ranked(self, text: str) -> list[tuple[str, float]]:
+    async def ranked(self, text: str, language: str) -> list[tuple[str, float]]:
         """Commands by how close their nearest example is to `text`, closest first."""
         if not self._commands:
             return []
-        similarities = self._examples @ _unit(await self._embedder.embed([text]))[0]
+        heard = self._arguments.masked(text, [language])
+        similarities = self._examples @ _unit(await self._embedder.embed([heard]))[0]
         nearest: dict[str, float] = {}
         for command, similarity in zip(self._commands, similarities.tolist(), strict=True):
             nearest[command] = max(nearest.get(command, -1.0), similarity)
         return sorted(nearest.items(), key=lambda item: item[1], reverse=True)
 
     async def match(self, text: str, language: str) -> Intent | None:
-        ranked = await self.ranked(text)
+        ranked = await self.ranked(text, language)
         if not ranked:
             return None
         (command, best), runner_up = ranked[0], ranked[1][1] if len(ranked) > 1 else -1.0

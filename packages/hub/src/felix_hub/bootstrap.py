@@ -70,7 +70,8 @@ async def build_assistant(
     def today() -> date:
         return datetime.now(zone).date()
 
-    replies = Replies(FluentPacks(PACKS, today=today), default=config.hub.language, zone=zone)
+    packs = FluentPacks(PACKS, today=today)
+    replies = Replies(packs, default=config.hub.language, zone=zone)
     parsers: dict[str, Parser] = {
         "duration": Durations(PACKS),
         "date": Dates(PACKS, today=today),
@@ -78,7 +79,7 @@ async def build_assistant(
     }
     arguments = Arguments(parsers)
     matcher = await SemanticMatcher.create(
-        start_embedder(plugins, config), commands.specs, arguments
+        start_embedder(plugins, config), commands.specs, arguments, languages=packs.languages
     )
     jobs = Jobs(store or InMemory(), replies)
     detector = start_language_detector(plugins, config)
