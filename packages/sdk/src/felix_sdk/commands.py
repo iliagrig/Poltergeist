@@ -3,10 +3,10 @@
 import inspect
 from collections.abc import Awaitable, Callable, Sequence
 from dataclasses import dataclass, replace
-from types import NoneType
-from typing import TypeIs
+from types import NoneType, UnionType
+from typing import TypeIs, get_args
 
-from pydantic import BaseModel, JsonValue, ValidationError
+from pydantic import BaseModel, JsonValue, TypeAdapter, ValidationError
 
 from felix_protocol import CommandSpec, ErrorCode
 from felix_sdk.context import Context
@@ -82,17 +82,24 @@ def command_from(
             raise TypeError(f"{where}: {name!r} must be a Context, the config or the args model")
 
     result = hints.get("return")
-    if not (result is None or result is NoneType or _is_model(result)):
-        raise TypeError(f"{where} must return a pydantic model or None")
+    if (models := _result_models(result)) is None:
+        raise TypeError(f"{where} must return a pydantic model, one of several, or None")
 
     spec = CommandSpec(
         name=f"{plugin}.{handler.__name__}",
         description=inspect.getdoc(handler) or "",
         examples=tuple(examples),
         args_schema=args_model.model_json_schema() if args_model else None,
-        result_schema=result.model_json_schema() if _is_model(result) else None,
+        result_schema=TypeAdapter(result).json_schema() if models and result is not None else None,
     )
     return Command(spec, handler, context_param, args_param, args_model, config_param)
+
+
+def _result_models(hint: object) -> tuple[type[BaseModel], ...] | None:
+    """The models a handler returns, such as `A | B | None`; None if it returns anything else."""
+    options = get_args(hint) if isinstance(hint, UnionType) else (hint,)
+    models = tuple(option for option in options if option not in {None, NoneType})
+    return models if all(_is_model(model) for model in models) else None
 
 
 def _is_model(hint: object) -> TypeIs[type[BaseModel]]:
