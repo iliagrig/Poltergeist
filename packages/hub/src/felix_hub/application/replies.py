@@ -1,6 +1,6 @@
 import logging
 from collections.abc import Mapping
-from datetime import date, datetime, timedelta, tzinfo
+from datetime import UTC, date, datetime, timedelta, tzinfo
 from decimal import Decimal
 from typing import Protocol
 
@@ -49,6 +49,11 @@ class Replies:
     def languages(self) -> frozenset[str]:
         """Those with a pack."""
         return self._packs.languages
+
+    @property
+    def zone(self) -> tzinfo:
+        """The home's, now."""
+        return self._zone or datetime.now().astimezone().tzinfo or UTC
 
     def pack_for(self, language: str | None) -> str:
         """The language a turn in `language` is answered in: its own if it has a pack."""
