@@ -1,6 +1,6 @@
 import asyncio
 import logging
-from collections.abc import Collection, Mapping
+from collections.abc import AsyncIterator, Collection, Mapping
 from datetime import UTC, datetime, tzinfo
 from zoneinfo import ZoneInfo
 
@@ -108,10 +108,17 @@ def reply(
     packs: Packs | None = None,
     zone: tzinfo | None = VIENNA,
 ) -> Answer:
+    """Already read: `said` holds its text."""
     replies = Replies(packs or Packs(), default="en", zone=zone)
     commands = CommandRegistry(clock().commands.values())
     assistant = Assistant(Commands(), commands, replies, Jobs(InMemory(), replies), detector)
-    return asyncio.run(assistant.answer(text, heard_in=heard_in, actor=ANN))
+
+    async def read() -> Answer:
+        answer = await assistant.answer(text, heard_in=heard_in, actor=ANN)
+        await answer.text()
+        return answer
+
+    return asyncio.run(read())
 
 
 def answer(
@@ -120,7 +127,7 @@ def answer(
     detector: Detector | None = None,
     packs: Packs | None = None,
 ) -> str:
-    return reply(text, heard_in, detector, packs).text
+    return reply(text, heard_in, detector, packs).said
 
 
 def test_a_command_gets_the_homes_zone_else_the_systems() -> None:
@@ -227,3 +234,15 @@ def test_unknown_command_is_a_failure_not_an_exception() -> None:
 def test_two_plugins_cant_share_a_command() -> None:
     with pytest.raises(ValueError, match=r"clock\.now"):
         CommandRegistry([*clock().commands.values(), *clock().commands.values()])
+
+
+def test_an_answer_is_read_as_its_written_and_keeps_what_was_read() -> None:
+    async def written() -> AsyncIterator[str]:
+        yield "Лев "
+        yield "Толстой."
+
+    async def read() -> tuple[list[str], str]:
+        answer = Answer(written(), "ru")
+        return [piece async for piece in answer], answer.said
+
+    assert asyncio.run(read()) == (["Лев ", "Толстой."], "Лев Толстой.")

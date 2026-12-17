@@ -236,10 +236,11 @@ def language_model(config: AnthropicConfig) -> LanguageModel:
 The answer becomes a stream; a pack's message is one piece:
 
 ```python
-@dataclass(frozen=True)
 class Answer:
     language: str
-    text: AsyncIterator[str]
+    said: str  # what has been read so far, for the log
+
+    def __aiter__(self) -> AsyncIterator[str]: ...  # the text as it's written; read once
 ```
 
 The agent's events, for chat, voice and later the admin panel, as 0006 says:

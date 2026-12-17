@@ -230,7 +230,10 @@ def test_speech_to_text_hears_at_most_the_longest_phrase() -> None:
     assert len(ears.audio) == len(SECOND) * LONGEST_PHRASE
 
 
-TIMER = Answer("timer is done", "en")  # even: Mouth's audio is whole samples
+def timer() -> Answer:
+    return Answer("timer is done", "en")  # even: Mouth's audio is whole samples
+
+
 ANNOUNCED = [Announce(sample_rate=24_000), b"en|timer is done", AnnounceEnd()]
 
 
@@ -244,7 +247,7 @@ async def received(connection: ClientConnection, count: int) -> list[HubMessage 
 def test_an_announcement_plays_on_its_node(capsys: pytest.CaptureFixture[str]) -> None:
     async def announce(hub: Hub) -> tuple[bool, list[HubMessage | bytes]]:
         async with await node(hub, "kitchen") as connection:
-            said = await hub.server.announce("kitchen", TIMER, within=1)
+            said = await hub.server.announce("kitchen", timer(), within=1)
             return said, await received(connection, 3)
 
     assert run(announce) == (True, ANNOUNCED)
@@ -253,7 +256,7 @@ def test_an_announcement_plays_on_its_node(capsys: pytest.CaptureFixture[str]) -
 
 def test_an_announcement_waits_for_its_node_to_connect() -> None:
     async def announce(hub: Hub) -> tuple[bool, list[HubMessage | bytes]]:
-        saying = asyncio.create_task(hub.server.announce("kitchen", TIMER, within=1))
+        saying = asyncio.create_task(hub.server.announce("kitchen", timer(), within=1))
         await asyncio.sleep(0.05)
         async with await node(hub, "kitchen") as connection:
             return await saying, await received(connection, 3)
@@ -264,7 +267,7 @@ def test_an_announcement_waits_for_its_node_to_connect() -> None:
 def test_an_announcement_whose_node_doesnt_come_is_not_said() -> None:
     async def announce(hub: Hub) -> bool:
         async with await node(hub, "bedroom"):
-            return await hub.server.announce("kitchen", TIMER, within=0.05)
+            return await hub.server.announce("kitchen", timer(), within=0.05)
 
     assert run(announce) is False
 
@@ -274,7 +277,7 @@ def test_an_announcement_waits_for_the_turn_to_end() -> None:
         async with await node(hub, "kitchen") as connection:
             await connection.send(PhraseStart(turn=1).model_dump_json())
             await asyncio.sleep(0.05)  # the turn is on
-            saying = asyncio.create_task(hub.server.announce("kitchen", TIMER, within=1))
+            saying = asyncio.create_task(hub.server.announce("kitchen", timer(), within=1))
             await asyncio.sleep(0.05)
             await connection.send(PhraseEnd(turn=1).model_dump_json())
             got = await answer(connection)
@@ -288,7 +291,7 @@ def test_an_announcement_waits_for_the_turn_to_end() -> None:
 def test_a_node_without_audio_out_gets_no_announcement() -> None:
     async def announce(hub: Hub) -> bool:
         async with await node(hub, "kitchen", capabilities=[Capability.AUDIO_IN]):
-            return await hub.server.announce("kitchen", TIMER, within=1)
+            return await hub.server.announce("kitchen", timer(), within=1)
 
     assert run(announce) is False
 
