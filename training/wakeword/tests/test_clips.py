@@ -18,8 +18,8 @@ from felix_training_wakeword.clips import (
     samples,
     watch,
 )
+from felix_training_wakeword.corpora import SAMPLE_RATE
 from felix_training_wakeword.hearing import Span
-from felix_training_wakeword.pools import SAMPLE_RATE
 
 if TYPE_CHECKING:
     from conftest import Hears, Hum

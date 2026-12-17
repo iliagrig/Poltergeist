@@ -10,7 +10,7 @@ from dataclasses import dataclass
 import numpy as np
 import torch
 
-from .pools import SAMPLE_RATE
+from .corpora import SAMPLE_RATE
 from .sources import source
 
 logger = logging.getLogger(__name__)

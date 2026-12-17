@@ -11,7 +11,7 @@ from livekit.wakeword_train.augment import AugConfig, GpuNoise, augment
 from livekit.wakeword_train.nn import Detector
 
 from .calibration import BATCH, alarms_per_hour, threshold_at
-from .pools import ROW, SAMPLE_RATE
+from .corpora import ROW, SAMPLE_RATE
 from .rating import LEAD, TAIL
 
 logger = logging.getLogger(__name__)

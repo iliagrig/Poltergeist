@@ -2,8 +2,8 @@
 import numpy as np
 import pytest
 
+from felix_training_wakeword.corpora import SAMPLE_RATE
 from felix_training_wakeword.hearing import GAP, Word, find, hear, utterance, word_end
-from felix_training_wakeword.pools import SAMPLE_RATE
 
 WAKE = {"феликс", "feliks", "felix"}
 

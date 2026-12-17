@@ -23,9 +23,9 @@ import numpy as np
 import soundfile as sf
 import soxr
 
+from .corpora import SAMPLE_RATE
 from .designs import designs
 from .hearing import Span, Transcribe, Word, find, hear, normal
-from .pools import SAMPLE_RATE
 from .sources import CACHE, source
 from .spelling import bare, latin
 from .texts import Kind, Line, lines, pool

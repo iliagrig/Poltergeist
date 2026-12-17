@@ -11,7 +11,7 @@ from livekit.wakeword_train.encoders import PretrainedEncoder
 from livekit.wakeword_train.nn import FRAME, N_CTX, Detector
 
 from .calibration import Calibration, Negatives, calibrate
-from .pools import SAMPLE_RATE
+from .corpora import SAMPLE_RATE
 
 LEAD = 2.0
 """Seconds of silence before a clip: the detector hears a whole window, as on a node."""

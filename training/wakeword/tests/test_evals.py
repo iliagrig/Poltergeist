@@ -1,9 +1,10 @@
 import numpy as np
 from livekit.wakeword_train.encoders import PretrainedEncoder
 
+from felix_training_wakeword.corpora import ROW, SAMPLE_RATE
 from felix_training_wakeword.evaldata import EVAL_CACHE
 from felix_training_wakeword.evals import EvalPools, Scores, result, score
-from felix_training_wakeword.pools import ROW, SAMPLE_RATE, simulate_rooms
+from felix_training_wakeword.pools import simulate_rooms
 
 
 def eval_pools() -> EvalPools:
