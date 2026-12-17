@@ -1,11 +1,16 @@
 """A voice turn: hear a phrase, answer it, speak the answer. See docs/architecture/voice.md."""
 
-from collections.abc import AsyncIterable, AsyncIterator, Iterator
+import re
+from collections.abc import AsyncIterable, AsyncIterator, Callable, Iterator
 from contextlib import contextmanager
+from typing import Final
 
 from felix_hub.application.assistant import Answer, Assistant
 from felix_protocol import Actor
 from felix_sdk import SpeechToText, TextToSpeech, Transcript
+
+# An abbreviation would end a sentence early, at worst splitting one TTS request in two.
+SENTENCE_END: Final = re.compile(r"[.!?…](?=\s)|\n")
 
 
 class VoiceError(Exception):
@@ -33,12 +38,17 @@ class Voice:
             transcript.text, actor=actor, heard_in=transcript.language
         )
 
-    async def speak(self, answer: Answer) -> AsyncIterator[bytes]:
-        """The answer's audio as it's synthesized, in whole samples."""
-        text = await answer.text()
-        with _stage("text to speech"):
-            async for chunk in whole_samples(self._tts.synthesize(text, answer.language)):
-                yield chunk
+    async def speak(
+        self, answer: Answer, *, ready: Callable[[str], None] = lambda _: None
+    ) -> AsyncIterator[bytes]:
+        """The answer's audio as it's synthesized, in whole samples: a sentence at a time, as
+        the answer is written. `ready` gets each sentence before its synthesis starts."""
+        async for sentence in _whole(answer) if answer.whole else sentences(answer):
+            ready(sentence)
+            with _stage("text to speech"):
+                speech = self._tts.synthesize(sentence, answer.language)
+                async for chunk in whole_samples(speech):
+                    yield chunk
 
 
 @contextmanager
@@ -50,6 +60,23 @@ def _stage(name: str) -> Iterator[None]:
         raise
     except Exception as error:
         raise VoiceError(f"{name} failed: {error}") from error
+
+
+async def sentences(text: AsyncIterable[str]) -> AsyncIterator[str]:
+    """Each sentence once it ends, stripped; the text's end ends the last."""
+    rest = ""
+    async for piece in text:
+        rest += piece
+        while end := SENTENCE_END.search(rest):
+            sentence, rest = rest[: end.end()].strip(), rest[end.end() :]
+            if sentence:
+                yield sentence
+    if sentence := rest.strip():
+        yield sentence
+
+
+async def _whole(answer: Answer) -> AsyncIterator[str]:
+    yield await answer.text()
 
 
 async def whole_samples(audio: AsyncIterable[bytes]) -> AsyncIterator[bytes]:

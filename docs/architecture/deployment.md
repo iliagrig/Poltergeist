@@ -16,7 +16,7 @@ hub-1  | mac joined
 hub-1  | mac connected
 hub-1  | mac > который час
 hub-1  | mac < Сейчас 14:05.
-hub-1  | mac: turn 1: text in 0.31 s, first audio in 0.52 s, round trip 41 ms
+hub-1  | mac: turn 1: text in 0.31 s, first sentence in 0.31 s, first audio in 0.52 s, round trip 41 ms
 ```
 
 ```

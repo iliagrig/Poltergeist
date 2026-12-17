@@ -458,7 +458,9 @@ def test_each_turn_logs_its_timings_from_the_end_of_the_phrase(
     run(after_a_ping)
     [line] = logged_turns(caplog)
     assert re.fullmatch(
-        r"mac: turn 1: text in 0\.\d\d s, first audio in 0\.\d\d s, round trip \d+ ms", line
+        r"mac: turn 1: text in 0\.\d\d s, first sentence in 0\.\d\d s,"
+        r" first audio in 0\.\d\d s, round trip \d+ ms",
+        line,
     )
 
 
