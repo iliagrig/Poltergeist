@@ -59,6 +59,10 @@ A reply kind is a result the hub knows how to say in every language. Kinds live 
 | Kind | Fields | en | ru |
 |---|---|---|---|
 | `current_time` | `time`: instant with offset | It's 2:05 PM. | Сейчас 14:05. |
+| `time_in` | `time`; `zone`, where it's said | It's 8:05 AM in New York. | Нью-Йорк: 8:05. |
+| `today` | `date` | Today is Wednesday, December 17. | Сегодня среда, 17 декабря. |
+| `weekday_of` | `date` | May 9 is a Sunday. | 9 мая будет воскресенье. |
+| `days_until` | `date`; `days` between it and today | 143 days until May 9. | До 9 мая 143 дня. |
 | `timer_started` | `duration` | Timer set for 5 minutes. | Засекаю 5 минут. |
 | `timer_elapsed` | `duration`: as set | The timer for 5 minutes is done. | Таймер на 5 минут закончился. |
 | `timers_left` | `left`: durations, soonest first | 4 minutes 52 seconds left. | Ещё 4 минуты 52 секунды. |
@@ -103,7 +107,19 @@ unit_minute = { $case ->
     }
 ```
 
-- Instants are converted to the home time zone before formatting.
+- `DATE` says a day and month, plus the year if it isn't this one, through the pack's `date_with_year`: «9 мая», «1 января 2026 года». `WEEKDAY`: «воскресенье».
+- `WHEN` tells a date `past`, `today` or `future` at home, so a pack picks the tense:
+
+```ftl
+weekday_of = { WHEN($date) ->
+        [past] { DATE($date) } было { WEEKDAY($date) }.
+        [today] Сегодня { WEEKDAY($date) }.
+       *[future] { DATE($date) } будет { WEEKDAY($date) }.
+    }
+time_in = { PLACE($zone) }: { DATETIME($time, timeStyle: "short") }.
+```
+
+- Instants are said in the home time zone, or in the kind's `zone`. `PLACE` names a zone by its city, from CLDR: «Токио».
 - The languages Felix speaks are the packs that exist: `en` and `ru` to start.
 
 ## Language of a turn
@@ -188,13 +204,16 @@ raise CommandError("no_alarm", "no alarm is set")
 | Mixed scripts | The whole phrase · Latin words in another script are names | Names: artists and apps keep their Latin spelling in Russian. lingua alone says "включи Spotify" is English |
 | `chat --language` | Keep · remove | Remove: detection replaces it |
 | Saying durations | babel's CLDR units · units in the pack | In the pack: Russian needs the case, «засекаю 1 минуту», and babel reads no cases from CLDR |
+| Saying dates | Fluent's `DATETIME` · our `DATE` and `WEEKDAY` | Ours: fluent.runtime's `DATETIME` takes only `dateStyle` and `timeStyle`, and those say «9 мая 2027 г.» |
+| Tense | One wording · the pack picks with `WHEN` | `WHEN`: «9 мая будет воскресенье», «было» |
+| Naming a place | The zone's city · as the user said it · not at all | The zone's city: repeating it confirms what was heard. In the nominative, «Токио: 22:05», as CLDR has no locative for «в Токио». «в Японии» gets Tokyo, its zone's city |
 
 ## Checklist
 
 | Concern | Answer |
 |---|---|
 | Languages: what the user says and hears | Any language with a pack, detected per turn. Plugins carry no words. `en` and `ru` to start |
-| Time: zones, daylight saving | Kinds carry instants with an offset. Packs say them in the home zone, looked up at reply time so DST is right, in the locale's 12- or 24-hour format |
+| Time: zones, daylight saving | Kinds carry instants with an offset. Packs say them in the home zone, or the kind's `zone`, looked up at reply time so DST is right, in the locale's 12- or 24-hour format. `WHEN` compares with the home's today |
 | Errors: what the user hears, what the logs get | The user hears the pack's `failed`. Plugin messages and crashes go to the log. A failed detection is logged; the turn goes on as if unsure |
 | Offline: what works without internet | Packs and lingua work offline. A result without a kind needs the LLM; offline it gets `done` |
 | Users: who asked, what they may do | Unchanged: the actor travels with the command. Per-user language comes with users |
@@ -212,3 +231,4 @@ raise CommandError("no_alarm", "no alarm is set")
 - Limiting detection to the languages a home speaks: once two packs share a script.
 - Error kinds such as `not_found`: once a failure needs words of its own. «Таймеров нет» is a result, `no_timers`.
 - Per-user language and a 12- or 24-hour preference: with users.
+- A city's date when it differs from home's: «Токио: 2:05» doesn't say it's tomorrow there.
