@@ -77,7 +77,7 @@ class FluentPacks:
         units = [("unit_hour", hours), ("unit_minute", minutes), ("unit_second", seconds)]
         parts = [(unit, n) for unit, n in units if n] or [("unit_second", 0)]
         words = [self._format(language, unit, {"n": n, "case": case}) for unit, n in parts]
-        return format_list(words, style="unit", locale=language)
+        return format_list(words, style="unit-narrow", locale=language)
 
 
 class _Duration(FluentType):
