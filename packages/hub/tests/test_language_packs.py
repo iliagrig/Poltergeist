@@ -4,14 +4,16 @@ from pathlib import Path
 
 import pytest
 
-from felix_hub.adapters.fluent_packs import FluentPacks
+from felix_hub.adapters.fluent_packs import UNIT_MESSAGES, FluentPacks
 from felix_hub.application.replies import HUB_MESSAGES, KINDS, Replies
-from felix_protocol import REPLY_KINDS, CurrentTime, Reply, Succeeded
+from felix_protocol import REPLY_KINDS, CurrentTime, Reply, Succeeded, TimerElapsed, TimerStarted
 
 PACKS = FluentPacks(files("felix_hub") / "language")
 VIENNA_WINTER = timezone(timedelta(hours=1))
 SAMPLES: dict[type[Reply], Reply] = {
     CurrentTime: CurrentTime(time=datetime(2026, 12, 13, 13, 5, tzinfo=UTC)),
+    TimerStarted: TimerStarted(duration=timedelta(minutes=5)),
+    TimerElapsed: TimerElapsed(duration=timedelta(minutes=5)),
 }
 
 
@@ -21,7 +23,7 @@ def test_felix_speaks_english_and_russian() -> None:
 
 @pytest.mark.parametrize("language", sorted(PACKS.languages))
 def test_every_pack_has_every_message(language: str) -> None:
-    assert PACKS.messages(language) == HUB_MESSAGES | KINDS.keys()
+    assert PACKS.messages(language) == HUB_MESSAGES | KINDS.keys() | UNIT_MESSAGES
 
 
 @pytest.mark.parametrize("language", sorted(PACKS.languages))
@@ -38,6 +40,42 @@ def test_every_kind_renders_in_every_language(language: str, kind: type[Reply]) 
 def test_time_is_said_the_locales_way(language: str, said: str) -> None:
     time = datetime(2026, 12, 13, 14, 5, tzinfo=VIENNA_WINTER)
     assert PACKS.say(language, "current_time", {"time": time}) == said
+
+
+@pytest.mark.parametrize(
+    ("duration", "started", "elapsed"),
+    [
+        (timedelta(minutes=1), "Засекаю 1 минуту.", "Таймер на 1 минуту закончился."),
+        (timedelta(minutes=21), "Засекаю 21 минуту.", "Таймер на 21 минуту закончился."),
+        (timedelta(minutes=2, seconds=30), "Засекаю 2 минуты 30 секунд.", None),
+        (timedelta(hours=1, minutes=30), "Засекаю 1 час 30 минут.", None),
+        (timedelta(hours=24), "Засекаю 24 часа.", None),
+        (timedelta(seconds=1, milliseconds=400), "Засекаю 1 секунду.", None),
+    ],
+)
+def test_a_duration_is_said_in_the_case_the_message_asks_for(
+    duration: timedelta, started: str, elapsed: str | None
+) -> None:
+    assert PACKS.say("ru", "timer_started", {"duration": duration}) == started
+    if elapsed:
+        assert PACKS.say("ru", "timer_elapsed", {"duration": duration}) == elapsed
+
+
+@pytest.mark.parametrize(
+    ("duration", "said"),
+    [
+        (timedelta(minutes=1), "Timer set for 1 minute."),
+        (timedelta(hours=1, minutes=30), "Timer set for 1 hour, 30 minutes."),
+        (timedelta(0), "Timer set for 0 seconds."),
+    ],
+)
+def test_units_join_the_locales_way(duration: timedelta, said: str) -> None:
+    assert PACKS.say("en", "timer_started", {"duration": duration}) == said
+
+
+def test_only_a_duration_can_be_said_as_one() -> None:
+    with pytest.raises(ExceptionGroup, match="timer_started"):
+        PACKS.say("en", "timer_started", {"duration": "PT5M"})
 
 
 def test_a_missing_value_is_an_error_not_a_guess() -> None:

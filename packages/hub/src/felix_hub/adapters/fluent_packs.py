@@ -1,14 +1,27 @@
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
+from datetime import timedelta
 from importlib.resources.abc import Traversable
+from typing import Final
 
+from babel import Locale
+from babel.lists import format_list
 from fluent.runtime import FluentBundle, FluentResource
+from fluent.runtime.types import FluentType
 from fluent.syntax import ast
 
 from felix_hub.application.replies import Arg
 
+UNIT_MESSAGES: Final = frozenset({"unit_hour", "unit_minute", "unit_second"})
+"""Each pack's words for the units `DURATION` says a duration in."""
+NOMINATIVE: Final = "nominative"
+
 
 class FluentPacks:
-    """Language packs in [Fluent](https://projectfluent.org): one `<language>.ftl` each."""
+    """Language packs in [Fluent](https://projectfluent.org): one `<language>.ftl` each.
+
+    `DURATION($duration, case: "accusative")` says a duration in the pack's `unit_*` messages,
+    joined as CLDR joins units: «1 час 30 минут». See docs/architecture/dialog.md#language-packs.
+    """
 
     def __init__(self, directory: Traversable) -> None:
         self._bundles: dict[str, FluentBundle] = {}
@@ -21,7 +34,9 @@ class FluentPacks:
             if junk := [entry for entry in resource.body if isinstance(entry, ast.Junk)]:
                 raise ValueError(f"{file.name}: {junk[0].annotations[0].message}")
             # Isolation marks keep mixed-direction text apart on screens; speech would read them.
-            bundle = FluentBundle([language], use_isolating=False)
+            bundle = FluentBundle(
+                [language], functions={"DURATION": _duration}, use_isolating=False
+            )
             bundle.add_resource(resource)
             self._bundles[language] = bundle
             self._messages[language] = frozenset(
@@ -36,6 +51,16 @@ class FluentPacks:
         return self._messages[language]
 
     def say(self, language: str, message: str, args: Mapping[str, Arg]) -> str:
+        def said(duration: timedelta, case: str) -> str:
+            return self._duration(language, duration, case)
+
+        values = {
+            name: _Duration(value, said) if isinstance(value, timedelta) else value
+            for name, value in args.items()
+        }
+        return self._format(language, message, values)
+
+    def _format(self, language: str, message: str, args: Mapping[str, object]) -> str:
         bundle = self._bundles[language]
         pattern = bundle.get_message(message).value
         if pattern is None:
@@ -44,3 +69,32 @@ class FluentPacks:
         if errors:
             raise ExceptionGroup(f"{language}.ftl: can't say {message}", errors)
         return str(text)
+
+    def _duration(self, language: str, duration: timedelta, case: str) -> str:
+        """In whole seconds, without the units that are 0: «1 час 30 минут», «0 секунд»."""
+        minutes, seconds = divmod(round(duration.total_seconds()), 60)
+        hours, minutes = divmod(minutes, 60)
+        units = [("unit_hour", hours), ("unit_minute", minutes), ("unit_second", seconds)]
+        parts = [(unit, n) for unit, n in units if n] or [("unit_second", 0)]
+        words = [self._format(language, unit, {"n": n, "case": case}) for unit, n in parts]
+        return format_list(words, style="unit", locale=language)
+
+
+class _Duration(FluentType):
+    """A duration in a message: Fluent itself takes only strings, numbers and dates."""
+
+    def __init__(
+        self, value: timedelta, said: Callable[[timedelta, str], str], case: str = NOMINATIVE
+    ) -> None:
+        self.value = value
+        self.said = said
+        self.case = case
+
+    def format(self, locale: Locale) -> str:  # noqa: ARG002 - the pack's language says it
+        return self.said(self.value, self.case)
+
+
+def _duration(duration: object, case: object = NOMINATIVE) -> FluentType:
+    if not isinstance(duration, _Duration):
+        raise TypeError(f"DURATION takes a duration, not {type(duration).__name__}")
+    return _Duration(duration.value, duration.said, str(case))

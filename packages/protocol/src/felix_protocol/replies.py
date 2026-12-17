@@ -1,5 +1,6 @@
 """Reply kinds: results the hub can say in every language. See docs/adr/0013."""
 
+from datetime import timedelta
 from typing import Final, Literal
 
 from pydantic import AwareDatetime, BaseModel
@@ -21,4 +22,18 @@ class CurrentTime(Reply, frozen=True):
     time: AwareDatetime
 
 
-REPLY_KINDS: Final[tuple[type[Reply], ...]] = (CurrentTime,)
+class TimerStarted(Reply, frozen=True):
+    """A timer started: it ends after `duration`."""
+
+    kind: Literal["timer_started"] = "timer_started"
+    duration: timedelta
+
+
+class TimerElapsed(Reply, frozen=True):
+    """A timer ended; `duration` is what it was set to."""
+
+    kind: Literal["timer_elapsed"] = "timer_elapsed"
+    duration: timedelta
+
+
+REPLY_KINDS: Final[tuple[type[Reply], ...]] = (CurrentTime, TimerStarted, TimerElapsed)

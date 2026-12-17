@@ -1,9 +1,9 @@
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 
 import pytest
 from pydantic import ValidationError
 
-from felix_protocol import REPLY_KINDS, CurrentTime, Reply
+from felix_protocol import REPLY_KINDS, CurrentTime, Reply, TimerStarted
 
 
 def kind_of(reply: type[Reply]) -> object:
@@ -26,6 +26,12 @@ def test_kind_survives_json() -> None:
     sent = CurrentTime(time=datetime(2026, 12, 13, 13, 5, tzinfo=UTC))
     assert sent.model_dump(mode="json") == {"kind": "current_time", "time": "2026-12-13T13:05:00Z"}
     assert CurrentTime.model_validate_json(sent.model_dump_json()) == sent
+
+
+def test_a_duration_travels_as_iso_8601() -> None:
+    sent = TimerStarted(duration=timedelta(hours=1, minutes=30))
+    assert sent.model_dump(mode="json") == {"kind": "timer_started", "duration": "PT1H30M"}
+    assert TimerStarted.model_validate_json(sent.model_dump_json()) == sent
 
 
 def test_time_needs_an_offset() -> None:
