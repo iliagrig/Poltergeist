@@ -83,7 +83,7 @@ hour = ["час", "часа", "часов"]
 ```
 
 - Units never reach number-parser: it reads "second" as 2.
-- Dates come from dateparser: months, ordinals, relative days and years. The word list adds what it misses: holidays and weekdays in other cases, «до пятницы».
+- Dates come from dateparser: months, ordinals, relative days and years. The word list adds what it misses: holidays and weekdays in other cases, «до пятницы». «Сейчас» names no day, though dateparser reads it as today: «какая сейчас погода» is the weather now.
 - A date is read against the home's today, in `hub.timezone`. Without a year, it's the nearest one today or later: «до 9 мая» in December means next May. A weekday is the next one after today.
 - A place is a city named for its time zone, ~450 of them: «Новосибирск», «Нью-Йорк», «Токио». Or a country, ~250: its only zone, or CLDR's primary one, as for China. Russia, the US and others with several zones need a city.
 - The matcher hears a place as X, in phrases and in examples in every pack's language: «который час в Лондоне» → «который час в X». So the example with Tokyo covers every city.
