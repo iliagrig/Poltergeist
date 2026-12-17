@@ -91,6 +91,8 @@ class Replies:
         match value:
             case datetime():
                 return value.astimezone(zone)
+            case bool():  # for a pack to select on
+                return "true" if value else "false"
             case str() | int() | float() | Decimal() | date() | timedelta() | ZoneInfo():
                 return value
             case list() if all(isinstance(item, timedelta) for item in value):

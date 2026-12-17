@@ -1,5 +1,6 @@
 """Messages every Felix Home component exchanges, in any language."""
 
+from felix_protocol.arithmetic import Arithmetic
 from felix_protocol.commands import (
     Actor,
     CommandSpec,
@@ -30,6 +31,8 @@ from felix_protocol.nodes import (
 )
 from felix_protocol.replies import (
     REPLY_KINDS,
+    Calculated,
+    CannotCalculate,
     CurrentTime,
     DaysUntil,
     NoSuchTimer,
@@ -54,6 +57,9 @@ __all__ = [
     "Actor",
     "Announce",
     "AnnounceEnd",
+    "Arithmetic",
+    "Calculated",
+    "CannotCalculate",
     "Capability",
     "CommandSpec",
     "CurrentTime",

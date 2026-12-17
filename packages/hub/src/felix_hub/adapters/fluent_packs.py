@@ -1,5 +1,7 @@
+import ast
 from collections.abc import Callable, Mapping, Sequence
 from datetime import date, timedelta
+from decimal import Decimal
 from importlib.resources.abc import Traversable
 from typing import Any, Final, cast
 from zoneinfo import ZoneInfo
@@ -7,11 +9,13 @@ from zoneinfo import ZoneInfo
 from babel import Locale
 from babel.dates import format_date, format_skeleton, get_timezone_location
 from babel.lists import format_list
+from babel.numbers import format_decimal
 from fluent.runtime import FluentBundle, FluentResource
-from fluent.runtime.types import FluentType
-from fluent.syntax import ast
+from fluent.runtime.types import FluentType, fluent_number
+from fluent.syntax import ast as fluent
 
 from felix_hub.application.replies import Arg
+from felix_protocol.arithmetic import parse
 
 UNIT_MESSAGES: Final = frozenset({"unit_hour", "unit_minute", "unit_second"})
 """Each pack's words for the units `DURATION` says a duration in."""
@@ -20,6 +24,17 @@ DATE_WITH_YEAR: Final = "date_with_year"
 WITHOUT_YEAR: Final = timedelta(days=182)
 """Within half a year of today, a date needs no year: «до 9 мая» in December."""
 NOMINATIVE: Final = "nominative"
+EXPRESSION_MESSAGES: Final[Mapping[type[ast.AST] | str, str]] = {
+    ast.Add: "expression_plus",
+    ast.Sub: "expression_minus",
+    ast.Mult: "expression_times",
+    ast.Div: "expression_divided_by",
+    ast.Pow: "expression_power",
+    ast.USub: "expression_negative",
+    "sqrt": "expression_sqrt",
+    "percent_of": "expression_percent_of",
+}
+"""Each pack's words for what `EXPRESSION` says: «{ $a } плюс { $b }», «корень из { $a }»."""
 
 
 class FluentPacks:
@@ -30,7 +45,8 @@ class FluentPacks:
     «4 минуты и 12 минут». `DATE` says a day and month, and the year if it's over half a year off;
     `WEEKDAY`, its weekday, or with `as: "number"` its ISO number for a pack to pick a word by:
     «в среду была», 3. `WHEN`, whether it's `past`, `today` or `future`. `PLACE` names a zone by its
-    city, from CLDR: «Токио».
+    city, from CLDR: «Токио». `EXPRESSION` says an arithmetic expression in the pack's
+    `expression_*` messages: «15% от 200». A reply starts with a capital letter.
     See docs/architecture/dialog.md#language-packs.
     """
 
@@ -44,7 +60,7 @@ class FluentPacks:
                 continue
             language = file.name.removesuffix(".ftl")
             resource = FluentResource(file.read_text(encoding="utf-8"))
-            if junk := [entry for entry in resource.body if isinstance(entry, ast.Junk)]:
+            if junk := [entry for entry in resource.body if isinstance(entry, fluent.Junk)]:
                 raise ValueError(f"{file.name}: {junk[0].annotations[0].message}")
             # Isolation marks keep mixed-direction text apart on screens; speech would read them.
             bundle = FluentBundle(
@@ -53,7 +69,7 @@ class FluentPacks:
             bundle.add_resource(resource)
             self._bundles[language] = bundle
             self._messages[language] = frozenset(
-                entry.id.name for entry in resource.body if isinstance(entry, ast.Message)
+                entry.id.name for entry in resource.body if isinstance(entry, fluent.Message)
             )
 
     @property
@@ -69,7 +85,8 @@ class FluentPacks:
             return format_list(words, locale=language)
 
         values = {name: _fluent(value, said) for name, value in args.items()}
-        return self._format(language, message, values)
+        text = self._format(language, message, values)
+        return text[:1].upper() + text[1:]  # an expression may open it: "the square root of…"
 
     def _format(self, language: str, message: str, args: Mapping[str, object]) -> str:
         bundle = self._bundles[language]
@@ -100,15 +117,37 @@ class FluentPacks:
         def place(zone: str) -> str:
             return get_timezone_location(zone, locale=language, return_city=True)
 
+        def expression(said: str) -> str:
+            return self._expression(language, parse(said))
+
         functions = {
             "DURATION": _duration,
             "DATE": say_date,
             "WEEKDAY": weekday,
             "WHEN": when,
             "PLACE": place,
+            "EXPRESSION": expression,
         }
         # fluent.runtime's types ask for FluentType, yet it takes strings and numbers as well.
         return cast("dict[str, Callable[[Any], FluentType]]", functions)
+
+    def _expression(self, language: str, node: ast.expr) -> str:
+        """As the user would say it, every number with all its digits: «2,5 умножить на 4»."""
+        match node:
+            case ast.Constant(value=number):
+                return format_decimal(
+                    Decimal(repr(number)), locale=language, decimal_quantization=False
+                )
+            case ast.BinOp(left=a, op=op, right=b):
+                parts = {"a": self._expression(language, a), "b": self._expression(language, b)}
+                return self._format(language, EXPRESSION_MESSAGES[type(op)], parts)
+            case ast.UnaryOp(op=op, operand=a):
+                parts = {"a": self._expression(language, a)}
+                return self._format(language, EXPRESSION_MESSAGES[type(op)], parts)
+            case ast.Call(func=ast.Name(id=function), args=args):
+                parts = dict(zip("ab", (self._expression(language, a) for a in args), strict=False))
+                return self._format(language, EXPRESSION_MESSAGES[function], parts)
+        raise ValueError(f"can't say {ast.unparse(node)!r}")  # parse lets nothing else through
 
     def _duration(self, language: str, duration: timedelta, case: str) -> str:
         """In whole seconds, without the units that are 0: «1 час 30 минут», «0 секунд»."""
@@ -136,8 +175,12 @@ class _Durations(FluentType):
 
 
 def _fluent(value: Arg, said: _Said) -> object:
-    """In a type Fluent takes: durations wrapped, a zone as its name."""
+    """In a type Fluent takes: durations wrapped, a zone as its name, a decimal with every digit."""
     match value:
+        case Decimal():
+            exponent = value.as_tuple().exponent
+            digits = -exponent if isinstance(exponent, int) and exponent < 0 else 0
+            return fluent_number(value, maximumFractionDigits=digits)
         case ZoneInfo():
             return value.key
         case timedelta():
