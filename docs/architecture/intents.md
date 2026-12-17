@@ -16,11 +16,11 @@ It's 2:05 PM.
 Токио: 22:05.
 > сколько дней до девятого мая
 До 9 мая 143 дня.
+> сколько будет пятнадцать процентов от двухсот
+15% от 200 — 30.
 > поставь таймер
 Не понимаю.
 ```
-
-The clock still gives only English examples.
 
 ## Flow
 
@@ -66,6 +66,7 @@ flowchart LR
 | `timedelta` | `"format": "duration"` | «5 минут», «двадцать одну минуту», «на полтора часа», "an hour and a half" |
 | `date` | `"format": "date"` | «послезавтра», «девятого мая», «в пятницу», «через неделю», «до Нового года», "the 4th of July" |
 | `ZoneInfo` | `"format": "zoneinfo"` | «в Токио», «в Нью-Йорке», «в Японии», "in London" |
+| `Arithmetic` | `"format": "arithmetic"` | «двадцать пять плюс семнадцать», «15 процентов от 200», «корень из 144», "12 times 7", "2.5 × 4" |
 
 - The parser reads the turn's language. Numbers in words come from number-parser; units and fractions, from the language's word list beside its pack:
 
@@ -86,6 +87,24 @@ hour = ["час", "часа", "часов"]
 - A date is read against the home's today, in `hub.timezone`. Without a year, it's the nearest one today or later: «до 9 мая» in December means next May. A weekday is the next one after today.
 - A place is a city named for its time zone, ~450 of them: «Новосибирск», «Нью-Йорк», «Токио». Or a country, ~250: its only zone, or CLDR's primary one, as for China. Russia, the US and others with several zones need a city.
 - The matcher hears a place as X, in phrases and in examples in every pack's language: «который час в Лондоне» → «который час в X». So the example with Tokyo covers every city.
+- An expression, `Arithmetic` in `felix-protocol`, is Python's syntax, cut down: numbers, `+ - * / **`, `sqrt(x)`, `percent_of(p, x)`. «пятнадцать процентов от двухсот» → `percent_of(15, 200)`, "seven squared" → `7 ** 2`. «пять» alone is no expression.
+- Operations and decimals in words come from the word list; digits and symbols, «2,5 × 4» or "15%", work in any language:
+
+```toml
+# ru.toml
+[arithmetic]  # between numbers, before one or after it
+"+" = ["плюс", "прибавить"]
+"*" = ["умножить на", "помножить на"]
+percent_of = ["процентов от", "процента от"]
+sqrt = ["корень из"]
+squared = ["в квадрате"]
+
+[arithmetic.decimals]  # «3 целых 5 десятых»
+point = ["целых", "целая"]
+"10" = ["десятых", "десятая"]
+```
+
+- The matcher hears an expression's numbers as X: «сколько будет X плюс X». Numbers outside one stay as said.
 - City, country, month and weekday names come from CLDR, so every language has them. The word list says how a name changes with its case:
 
 ```toml
@@ -164,7 +183,19 @@ class Embedder(Protocol):
     async def embed(self, texts: Sequence[str]) -> list[list[float]]: ...
 ```
 
-Skills don't change: `examples` stay plain phrases, in any language.
+Skills don't change: `examples` stay plain phrases, in any language. An argument's type says what to read:
+
+```python
+from felix_sdk import Arithmetic, Calculated, CannotCalculate
+
+
+class Calculation(BaseModel):
+    expression: Arithmetic  # "25 + 17", "percent_of(15, 200)"
+
+
+@plugin.command(examples=["what's 2 plus 2", "what is 15 percent of 200"])
+async def calculate(what: Calculation) -> Calculated | CannotCalculate: ...
+```
 
 Evals, one file per language:
 
@@ -198,6 +229,9 @@ none = ["таймер на час", "который час в Урюпинске
 | Case forms of names | pymorphy3 · endings beside the pack | Endings: pymorphy's Russian dictionary is CC BY-SA, and names need only a few endings |
 | A place argument | `ZoneInfo` · a place type in the sdk | `ZoneInfo`: all the clock needs. Weather's places bring a type with coordinates |
 | A place in the phrase | Embedded as said · more examples · heard as X | X: as said, the city outweighed the question. Examples with Tokyo missed London; more cities caught only those, and Moscow sent «во сколько поезд в Москву» to the clock |
+| An expression's form | A JSON tree · two operands and an operator · Python's syntax, cut down | Python's: one string the hub reads and says, the plugin evaluates with `ast`, and an LLM writes unaided. Percent is `percent_of`: `%` reads as modulo |
+| Numbers in the phrase | Embedded as said · heard as X everywhere · as X in an expression | As X in an expression. As said, 2 of 12 sums reached the threshold on English examples; as X, 10. Everywhere sent «на какой день недели выпадает 31 декабря» to `days_until` |
+| Precedence | Left to right, as said · arithmetic's | Arithmetic's: «2 плюс 2 умножить на 2» is 6, as Google says |
 | A date without a year | This year's · the nearest today or later | The nearest: «сколько дней до 9 мая» in December counts to next May |
 | Today's date and a date's weekday | Two commands · one, today by default | One, `clock.date`: the model hears them alike, and two sent «какой день недели был 1 января» to today, a wrong answer |
 
@@ -205,21 +239,22 @@ none = ["таймер на час", "который час в Урюпинске
 
 | Concern | Answer |
 |---|---|
-| Languages: what the user says and hears | Any of the model's ~50 languages on the way in; arguments in those with a word list, `en` and `ru`. Place, month and weekday names in any CLDR language. Evals in both |
+| Languages: what the user says and hears | Any of the model's ~50 languages on the way in; arguments in those with a word list, `en` and `ru`. Place, month and weekday names in any CLDR language; digits and arithmetic symbols in any. Evals in both |
 | Time: zones, daylight saving | Dates are read against the home's today, in `hub.timezone`. Zones and DST come from the IANA database |
 | Errors: what the user hears, what the logs get | Unsure: "I don't understand." No embedder, or the first download fails: the hub doesn't start and says why |
 | Offline: what works without internet | Everything after the model's first download |
 | Users: who asked, what they may do | Doesn't apply: the same for every user |
-| Security: untrusted input, secrets | ONNX files are data, not code, unlike pickled PyTorch weights. Downloaded over HTTPS at a pinned revision. Phrases stay on the hub |
-| Latency: how long, against which budget | About 2 ms per phrase of the 1 s budget, on a worker thread so the event loop keeps serving. Examples embed at start: 500 in 0.5 s. A date takes about 1 ms, a place 0.6 ms; dateparser adds 0.5 s to the start |
+| Security: untrusted input, secrets | ONNX files are data, not code, unlike pickled PyTorch weights. Downloaded over HTTPS at a pinned revision. Phrases stay on the hub. An expression is parsed by `ast` against a whitelist, never `eval`: it may come from the LLM later |
+| Latency: how long, against which budget | About 2 ms per phrase of the 1 s budget, on a worker thread so the event loop keeps serving. Examples embed at start: 500 in 0.5 s. A date takes about 1 ms, a place 0.6 ms, an expression 0.2 ms; dateparser adds 0.5 s to the start |
 | Config: what is configurable | The provider, in `[providers] embedder`; threshold and margin, in `[plugins.fastembed]`. Models cache in `$XDG_CACHE_HOME/felix`, by default `~/.cache/felix` |
 | Tests: how we check it, evals included | The matcher on a fake embedder. Evals with the real model in `poe check`: any wrong command or argument fails, hits are reported. Each parser on tables of phrases in `en` and `ru`. End to end in `en` and `ru`. CI caches the model |
-| Plugin authors: what they have to write | Skills: a few English examples, as today; an argument typed `timedelta`, `date` or `ZoneInfo` is read from the phrase. Providers: one factory with the port as return annotation |
+| Plugin authors: what they have to write | Skills: a few English examples, as today; an argument typed `timedelta`, `date`, `ZoneInfo` or `Arithmetic` is read from the phrase. Providers: one factory with the port as return annotation |
 
 ## Out of scope
 
 - Detecting a turn's language: the next branch. lingua picked it right in 72 of 72 phrases, in 0.2 ms.
-- Parsers for numbers, places with coordinates and devices: with the skills that need them.
+- Parsers for places with coordinates and devices: with the skills that need them.
+- Arithmetic said verb first, «раздели 100 на 7», "multiply 6 by 7"; fractions in words, «две трети»; percent change, "200 plus 15%"; follow-ups, «а теперь на 2».
 - Movable holidays such as Easter; days since a date.
 - The agent: wording results without a kind, unsure phrases, learning new examples.
 - Provider fallbacks, health checks, decorators: with the second provider.
