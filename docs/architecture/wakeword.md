@@ -172,11 +172,15 @@ flowchart LR
 |---|---|---|
 | Positives | «Феликс» alone; run into a command with no pause, «Феликс, который час»; after a filler, «ну, Феликс, …» | 3,000 |
 | Confusables | «Феникс», «Алекс», «Филипп», «рефлекс», «эффект», «фикус», … alone and in sentences. Not «Феликса» or «Феликсу»: they name it too | 1,500 |
+| Commands alone | The same commands without the word | 150, as livekit-wakeword makes |
 | Background speech | livekit-wakeword's stream: LibriSpeech, FLEURS and Common Voice train splits, 16 languages | Streamed |
 | Noise, rooms | Calibration's pools: MUSAN's clean files, 300 simulated rooms | Calibration's |
 
 - **Commands** come from `evals/intents` and a list of everyday ones, in Russian and English, so the word runs into the sounds users will put after it.
-- **Where the word ends:** the training voices say the whole phrase, and an ASR model's word timestamps find the end. The trainer counts frames up to 0.5 s after it as positive and ignores the 0.25 s before it, so ±0.1 s is enough. Clips where the ASR doesn't hear the word, or a confusable, are dropped.
+- **Where the word ends:** the training voices say the whole phrase, and faster-whisper's word timestamps find the end. Whisper cuts quiet endings, «Феликс» loses its «с» by 0.1 to 0.3 s, so the end moves on to where the sound stops: across the stop before «с», never past the next word's start. The trainer counts frames up to 0.5 s after the end as positive and ignores the 0.25 s before it.
+- **What's dropped:** a clip where Whisper doesn't hear its word or confusable, or hears the word where it shouldn't.
+- **Each TTS in its own environment:** qwen-tts pins transformers, VoxCPM2 pulls gradio and modelscope, CosyVoice3 isn't on PyPI and wants Python 3.10. Each runs as a uv script with pinned dependencies and writes WAV files; clips and transcripts are cached, so a stopped run resumes.
+- **By ear:** 20 clips of each model and kind go to `listen/`, since only Silero's stress is controllable.
 - **Steps:** livekit-wakeword's defaults: 5,000 steps of 256 windows of 2.56 s, the encoder's top 2 blocks at a 10× lower rate than the head.
 - **Ships** only if the evals improve: fewer node misses at the same false alarms on held-out voices, with system false alarms within the target. Otherwise the baked model stays.
 
@@ -190,6 +194,7 @@ Training and evals use different TTS models, so a trained model is judged on voi
 | Training | Silero `v5_cis_base`, MIT | 29 | Exact, `Ф+еликс`: it says the confusables right too |
 | Evals | VoxCPM2, Apache-2.0 | Designed, as Qwen's are | Checked by ear |
 | Evals | CosyVoice3 0.5B, Apache-2.0 | Clones of VoxCPM2's voices: a second decoder, no timbre from training | Checked by ear |
+| Diagnostic | Qwen3-TTS, as training | 40 descriptions training didn't use | Misses far below VoxCPM2's mean it learned Qwen, not the word. Doesn't decide shipping |
 
 - Silero now trains too, so its rating no longer measures a trained word: a trained word reports its evals.
 - Out: Chatterbox Multilingual, MIT, watermarks every clip, a shortcut a detector could learn, and is unmaintained since August 2026. Fish Speech, F5-TTS, XTTS-v2, MMS-TTS and IndexTTS2 forbid commercial use or training on their output. Only Silero's `v5_cis_base` is MIT; its other Russian models are CC BY-NC.
@@ -198,7 +203,7 @@ Training and evals use different TTS models, so a trained model is judged on voi
 
 | Where | One round | Generating the clips | Notes |
 |---|---|---|---|
-| The Mac, M6 | 43 min: 0.52 s a step, measured | Measured on the first 1% | The default |
+| The Mac, M6 | 43 min: 0.52 s a step, measured | About 1.5 h: Qwen3-TTS at 2–3× real time, Whisper on the GPU at 0.15 s a clip, measured | The default |
 | A rented GPU, RTX 4090 | ~10–15 min, estimated | ~30 min: 2.5 h of clips at Qwen3-TTS's published 4× real time | ~$0.50 an hour on vast.ai. `uv sync --extra cuda` |
 | The VPS, 4 cores | 6–8 h, estimated | Too slow | |
 
@@ -296,7 +301,9 @@ model = "felix"        # or the path to a model felix-wakeword baked
 | How to train | livekit-wakeword's `setup` and `train` · our clips through its `train` | Ours: its `setup` makes speech with LiveKit Inference, which [0016](../adr/0016-wake-words-baked-and-rated-per-word.md) rules out, and its default noise and rooms have unclear licenses. The tool writes clips in its bench format and swaps in our pools, as calibration does |
 | What to fine-tune | The head · the top 2 encoder blocks and the head · everything | The top 2 and the head, livekit-wakeword's default: enough to learn the word run into speech, while the rest keeps what it learned from far more voices |
 | Where the word ends in a phrase | Say the word and the command apart and join them · the whole phrase, timed by ASR | The whole phrase: a join sounds unlike anyone, and the model could learn it. The same ASR pass drops clips that don't say the word |
-| Timing ASR | faster-whisper · a wav2vec2 CTC aligner | faster-whisper `large-v3-turbo`, MIT: word timestamps and a transcript to check, in one pass. Its timing error is measured on clips of the word alone, where silence marks the end; the labels' 0.25 s gap absorbs ±0.1 s |
+| Timing ASR | faster-whisper · a wav2vec2 CTC aligner | faster-whisper `large-v3-turbo`, MIT: word timestamps and a transcript to check, in one pass. Its ends, moved to where the sound stops |
+| Where each TTS runs | One environment with the tool · a uv script each | A script each: their pins clash with the tool's and each other's. The tool reads only WAV files |
+| Eval voices from training's model | None · a diagnostic row | A diagnostic row: it shows what training learned of Qwen3-TTS itself, but a model judged on its training model's voices would look better than it is |
 | Confusables | livekit-wakeword's · our own per word | Our own: livekit-wakeword makes them only for English. `--confusable` adds more |
 | When a trained model ships | Always · if evals improve | If evals improve: fewer misses at the same false alarms, on voices it never heard |
 | CUDA on Linux | CPU wheels only · an extra | An extra, `cuda`: CI keeps CPU wheels, a rented GPU runs `uv sync --extra cuda` |

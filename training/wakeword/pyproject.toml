@@ -7,6 +7,7 @@ license = "Apache-2.0"
 license-files = ["LICENSE"]
 requires-python = "==3.14.*"
 dependencies = [
+    "faster-whisper>=1.2",
     "huggingface-hub>=0.20",
     "livekit-wakeword[train]==2.2.0",
     "numpy>=2.3",
@@ -44,9 +45,12 @@ explicit = true
 [tool.mypy]
 strict = true
 files = ["src", "tests"]
+exclude = ["src/felix_training_wakeword/tts/"]  # each runs in its own environment
 
 [[tool.mypy.overrides]]
-module = ["onnxruntime", "pyarrow.*", "pyroomacoustics", "soundfile", "soxr"]  # no types
+module = [
+    "faster_whisper", "onnxruntime", "pyarrow.*", "pyroomacoustics", "soundfile", "soxr",
+]  # no types
 ignore_missing_imports = true
 
 [tool.pytest]
