@@ -12,7 +12,7 @@ from pydantic import BaseModel, Field
 from felix_sdk import Plugin, WakeWord, WakeWordDetector, Woke
 
 MODELS: Final = Path(__file__).parent / "models"
-"""What this plugin ships: `<name>.onnx` and `<name>.json`, as `felix-wakeword bake` writes them."""
+"""What this plugin ships: `<name>.onnx` and `<name>.json`, as `felix-wakeword` writes them."""
 FORMAT: Final = "livekit-wakeword-v2"
 
 type State = dict[str, np.ndarray]
@@ -21,7 +21,7 @@ type State = dict[str, np.ndarray]
 class LiveKitConfig(BaseModel):
     model: str = Field(
         default="felix",
-        description="A model this plugin ships, or the path to a .onnx felix-wakeword baked",
+        description="A model this plugin ships, or the path to a .onnx felix-wakeword wrote",
     )
     threshold: float | None = Field(
         default=None, gt=0, lt=1, description="Score that wakes the node; default: the model's"
@@ -29,7 +29,7 @@ class LiveKitConfig(BaseModel):
 
 
 class About(BaseModel):
-    """A model's .json: what felix-wakeword measured as it baked the model."""
+    """A model's .json: what felix-wakeword measured as it baked or trained the model."""
 
     threshold: float = Field(gt=0, lt=1)
     sure: float | None
@@ -109,7 +109,7 @@ def _model(name: str) -> Path:
     shipped = ", ".join(sorted(model.stem for model in MODELS.glob("*.onnx")))
     raise FileNotFoundError(
         f"no model {name!r}: this plugin ships {shipped}; or give the path to a .onnx"
-        " felix-wakeword baked"
+        " felix-wakeword wrote"
     )
 
 
@@ -119,5 +119,5 @@ def _about(model: Path) -> About:
         return About.model_validate_json(description.read_bytes())
     except FileNotFoundError:
         raise FileNotFoundError(
-            f"no {description.name} beside {model.name}: felix-wakeword bake writes both"
+            f"no {description.name} beside {model.name}: felix-wakeword writes both"
         ) from None
