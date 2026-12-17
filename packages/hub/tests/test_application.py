@@ -10,6 +10,7 @@ from pydantic import BaseModel
 from felix_hub.application.assistant import Answer, Assistant
 from felix_hub.application.commands import CommandRegistry
 from felix_hub.application.intents import Intent
+from felix_hub.application.jobs import InMemory, Jobs
 from felix_hub.application.replies import Arg, Replies
 from felix_protocol import Actor, CurrentTime, ErrorCode, Failed
 from felix_sdk import CommandError, Plugin
@@ -102,7 +103,7 @@ def reply(
 ) -> Answer:
     replies = Replies(packs or Packs(), default="en", zone=VIENNA)
     commands = CommandRegistry(clock().commands.values())
-    assistant = Assistant(Commands(), commands, replies, detector)
+    assistant = Assistant(Commands(), commands, replies, Jobs(InMemory(), replies), detector)
     return asyncio.run(assistant.answer(text, heard_in=heard_in, actor=ANN))
 
 

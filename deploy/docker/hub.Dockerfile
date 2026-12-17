@@ -61,7 +61,7 @@ RUN --mount=from=uv,source=/uv,target=/bin/uv \
     uv sync --project /src --locked --no-dev --no-editable $PACKAGES \
     && python -m compileall -q /opt/felix/lib/python3.14/site-packages/felix_*
 
-# The hub's state, the joined nodes: a volume mounts here and takes its owner.
+# The hub's state, the joined nodes and timers: a volume mounts here and takes its owner.
 RUN install --directory --owner 10001 --group 10001 --mode 700 /var/lib/felix
 
 LABEL org.opencontainers.image.title="felix-hub" \

@@ -3,16 +3,36 @@ import sys
 import threading
 from collections.abc import AsyncIterator
 
-from felix_hub.application.assistant import Assistant
+from felix_hub.application.assistant import Answer, Assistant
+from felix_hub.application.jobs import Jobs
 from felix_protocol import Actor
 
 
-async def chat(assistant: Assistant, *, actor: Actor) -> None:
-    """Reads phrases from stdin until EOF and writes Felix's answers to stdout."""
-    async for line in _lines(prompt="> " if sys.stdin.isatty() else ""):
-        if line.strip():
-            answer = await assistant.answer(line, actor=actor)
-            sys.stdout.write(answer.text + "\n")
+async def chat(assistant: Assistant, jobs: Jobs, *, actor: Actor) -> None:
+    """Reads phrases from stdin until EOF and writes Felix's answers to stdout, and each job
+    once it's due."""
+    prompt = "> " if sys.stdin.isatty() else ""
+    announcing = asyncio.create_task(jobs.run(_Printer(prompt)))
+    try:
+        async for line in _lines(prompt):
+            if line.strip():
+                answer = await assistant.answer(line, actor=actor)
+                sys.stdout.write(answer.text + "\n")
+    finally:
+        announcing.cancel()
+
+
+class _Printer:
+    """Says a job by printing it: chat has no nodes, and all its jobs are its own."""
+
+    def __init__(self, prompt: str) -> None:
+        self._prompt = prompt
+
+    async def announce(self, node: str, answer: Answer, *, within: float) -> bool:  # noqa: ARG002 - the port's signature
+        # Over the prompt the user sees, which then comes back.
+        sys.stdout.write(f"\r{answer.text}\n{self._prompt}" if self._prompt else answer.text + "\n")
+        sys.stdout.flush()
+        return True
 
 
 async def _lines(prompt: str) -> AsyncIterator[str]:

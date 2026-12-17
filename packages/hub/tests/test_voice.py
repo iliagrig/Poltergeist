@@ -6,6 +6,7 @@ import pytest
 from felix_hub.application.assistant import Answer, Assistant
 from felix_hub.application.commands import CommandRegistry
 from felix_hub.application.intents import Intent
+from felix_hub.application.jobs import InMemory, Jobs
 from felix_hub.application.replies import Arg, Replies
 from felix_hub.application.voice import Voice, VoiceError, whole_samples
 from felix_protocol import Actor
@@ -35,7 +36,8 @@ def assistant() -> Assistant:
         pass
 
     replies = Replies(Packs(), default="en", zone=None)
-    return Assistant(Tick(), CommandRegistry(plugin.commands.values()), replies)
+    jobs = Jobs(InMemory(), replies)
+    return Assistant(Tick(), CommandRegistry(plugin.commands.values()), replies, jobs)
 
 
 class Ears:

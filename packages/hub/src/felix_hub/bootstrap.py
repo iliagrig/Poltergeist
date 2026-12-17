@@ -14,6 +14,7 @@ from urllib.parse import urlsplit
 from felix_hub.adapters.cli import chat
 from felix_hub.adapters.durations import Durations
 from felix_hub.adapters.fluent_packs import FluentPacks
+from felix_hub.adapters.job_file import JOBS, JobFile
 from felix_hub.adapters.node_server import RECHECK_EVERY, NodeServer
 from felix_hub.adapters.plugins import (
     PORTS,
@@ -30,6 +31,7 @@ from felix_hub.application.assistant import Assistant
 from felix_hub.application.commands import CommandRegistry
 from felix_hub.application.config import Config, address, json_schema, load
 from felix_hub.application.intents import SemanticMatcher
+from felix_hub.application.jobs import InMemory, Jobs, JobStore
 from felix_hub.application.replies import Replies
 from felix_hub.application.voice import Voice
 from felix_protocol import Actor
@@ -50,7 +52,10 @@ FILE = "hub.toml"
 """The hub's config file, without `--config`."""
 
 
-async def build_assistant(plugins: Sequence[Plugin], config: Config) -> Assistant:
+async def build_assistant(
+    plugins: Sequence[Plugin], config: Config, store: JobStore | None = None
+) -> tuple[Assistant, Jobs]:
+    """With its jobs, kept in `store`, else in memory."""
     active = [plugin for plugin in plugins if plugin.name in config.plugins]
     commands = CommandRegistry(
         command.configured(config.plugins[plugin.name])
@@ -62,7 +67,9 @@ async def build_assistant(plugins: Sequence[Plugin], config: Config) -> Assistan
     matcher = await SemanticMatcher.create(
         start_embedder(plugins, config), commands.specs, arguments
     )
-    return Assistant(matcher, commands, replies, start_language_detector(plugins, config))
+    jobs = Jobs(store or InMemory(), replies)
+    detector = start_language_detector(plugins, config)
+    return Assistant(matcher, commands, replies, jobs, detector), jobs
 
 
 def runs(plugin: Plugin) -> bool:
@@ -153,7 +160,7 @@ def _check(plugins: Sequence[Plugin], config: Config) -> None:
 async def _hub(plugins: Sequence[Plugin], config: Config) -> None:
     stt = start_speech_to_text(plugins, config)
     tts = start_text_to_speech(plugins, config)
-    assistant = await build_assistant(plugins, config)
+    assistant, jobs = await build_assistant(plugins, config, JobFile(directory() / JOBS))
     _warn(config)
     access = Access(StateFiles(directory()))
     server = NodeServer(Voice(assistant, stt, tts), access)
@@ -163,7 +170,7 @@ async def _hub(plugins: Sequence[Plugin], config: Config) -> None:
             try:
                 sys.stdout.write(f"felix: nodes connect to {url}\n")
                 sys.stdout.flush()
-                await asyncio.Event().wait()
+                await jobs.run(server)
             finally:
                 local.unlink(missing_ok=True)
     except OSError as error:
@@ -232,9 +239,9 @@ async def _prepare(plugins: Sequence[Plugin], config: Config) -> None:
 
 
 async def _chat(plugins: Sequence[Plugin], config: Config) -> None:
-    assistant = await build_assistant(plugins, config)
+    assistant, jobs = await build_assistant(plugins, config)
     _warn(config)
-    await chat(assistant, actor=Actor(node="cli"))
+    await chat(assistant, jobs, actor=Actor(node="cli"))
 
 
 def _warn(config: Config) -> None:

@@ -1,6 +1,7 @@
 from typing import Protocol
 
 from felix_protocol import Actor
+from felix_sdk.jobs import Jobs
 
 
 class Context(Protocol):
@@ -8,3 +9,8 @@ class Context(Protocol):
 
     @property
     def actor(self) -> Actor: ...
+
+    @property
+    def jobs(self) -> Jobs:
+        """Replies to say later on the caller's node, such as a timer's end."""
+        ...
