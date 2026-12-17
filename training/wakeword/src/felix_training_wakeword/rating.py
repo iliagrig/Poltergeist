@@ -8,7 +8,7 @@ from dataclasses import dataclass
 import numpy as np
 import torch
 from livekit.wakeword_train.encoders import PretrainedEncoder
-from livekit.wakeword_train.nn import FRAME, N_CTX
+from livekit.wakeword_train.nn import FRAME, N_CTX, Detector
 
 from .calibration import Calibration, Negatives, calibrate
 from .pools import SAMPLE_RATE
@@ -76,7 +76,7 @@ def rate(
     best: Rating | None = None
     for spelling in spellings:
         started = time.monotonic()
-        rating = rate_spelling(encoder, word, spelling, clips, negs)
+        rating = rate_detector(encoder.bake(spelling), word, spelling, clips, negs)
         took = time.monotonic() - started
         logger.info("  %s: catches %.0f%%, %.0f s", spelling, rating.caught * 100, took)
         if best is None or _rank(rating) > _rank(best):
@@ -86,10 +86,10 @@ def rate(
     return best
 
 
-def rate_spelling(
-    encoder: PretrainedEncoder, word: str, spelling: str, clips: list[np.ndarray], negs: Negatives
+def rate_detector(
+    det: Detector, word: str, spelling: str, clips: list[np.ndarray], negs: Negatives
 ) -> Rating:
-    det = encoder.bake(spelling)
+    """`det`, baked for `spelling` and maybe trained, on `clips` of `word`."""
     calibration = calibrate(det, negs)
     heard = _hear(det, clips, calibration.threshold, negs.audio.device)
     caught = heard.lags[np.isfinite(heard.lags)]
