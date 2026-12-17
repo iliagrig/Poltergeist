@@ -1,0 +1,12 @@
+# Words Felix understands in Russian; numbers in words come from number-parser.
+# See docs/architecture/intents.md#arguments.
+
+[duration.units]
+second = ["секунда", "секунду", "секунды", "секунд", "секундочку", "сек"]
+minute = ["минута", "минуту", "минуты", "минут", "минутку", "минутки", "минуток", "мин"]
+hour = ["час", "часа", "часов", "часик", "часика"]
+
+[duration.fractions]
+"0.25" = ["четверть"]
+"0.5" = ["пол", "половина", "половину", "половиной"]
+"1.5" = ["полтора", "полторы"]

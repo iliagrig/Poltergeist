@@ -3,11 +3,14 @@
 import asyncio
 import tomllib
 from importlib.metadata import entry_points
+from importlib.resources import files
 from pathlib import Path
 
 import pytest
 
+from felix_hub.adapters.durations import Durations
 from felix_hub.adapters.plugins import start_embedder
+from felix_hub.application.arguments import Arguments
 from felix_hub.application.config import load
 from felix_hub.application.intents import SemanticMatcher
 from felix_runtime.plugins import ENTRY_POINT_GROUP, load_plugins
@@ -24,7 +27,8 @@ def system() -> tuple[SemanticMatcher, Embedder, set[str]]:
     specs = [command.spec for plugin in plugins for command in plugin.commands.values()]
     defaults = load(plugins, {}, {}, languages={"en"})  # not the user's file
     embedder = start_embedder(plugins, defaults)
-    matcher = asyncio.run(SemanticMatcher.create(embedder, specs))
+    arguments = Arguments({"duration": Durations(files("felix_hub") / "language")})
+    matcher = asyncio.run(SemanticMatcher.create(embedder, specs, arguments))
     return matcher, embedder, {spec.name for spec in specs}
 
 
@@ -42,7 +46,7 @@ def test_no_phrase_runs_the_wrong_command(
         results = []
         for expected, phrases in cases.items():
             for phrase in phrases:
-                intent = await matcher.match(phrase)
+                intent = await matcher.match(phrase, language)
                 [(_, score), *_] = await matcher.ranked(phrase)
                 results.append((phrase, expected, intent.command if intent else NONE, score))
         return results

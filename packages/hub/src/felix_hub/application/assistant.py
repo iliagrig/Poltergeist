@@ -48,7 +48,7 @@ class Assistant:
         language = self._replies.pack_for(
             await language_of(text, heard_in=heard_in, detector=self._detector, among=among)
         )
-        intent = await self._matcher.match(text)
+        intent = await self._matcher.match(text, language)
         if intent is None:
             return Answer(self._replies.not_understood(language), language)
         outcome = await self._commands.invoke(intent.command, intent.args, TurnContext(actor))

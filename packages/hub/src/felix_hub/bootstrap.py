@@ -12,6 +12,7 @@ from pathlib import Path
 from urllib.parse import urlsplit
 
 from felix_hub.adapters.cli import chat
+from felix_hub.adapters.durations import Durations
 from felix_hub.adapters.fluent_packs import FluentPacks
 from felix_hub.adapters.node_server import RECHECK_EVERY, NodeServer
 from felix_hub.adapters.plugins import (
@@ -24,6 +25,7 @@ from felix_hub.adapters.plugins import (
 )
 from felix_hub.adapters.state_files import StateFiles
 from felix_hub.application.access import INVITE_FOR, Access
+from felix_hub.application.arguments import Arguments
 from felix_hub.application.assistant import Assistant
 from felix_hub.application.commands import CommandRegistry
 from felix_hub.application.config import Config, address, json_schema, load
@@ -56,7 +58,10 @@ async def build_assistant(plugins: Sequence[Plugin], config: Config) -> Assistan
         for command in plugin.commands.values()
     )
     replies = Replies(FluentPacks(PACKS), default=config.hub.language, zone=config.hub.zone)
-    matcher = await SemanticMatcher.create(start_embedder(plugins, config), commands.specs)
+    arguments = Arguments({"duration": Durations(PACKS)})
+    matcher = await SemanticMatcher.create(
+        start_embedder(plugins, config), commands.specs, arguments
+    )
     return Assistant(matcher, commands, replies, start_language_detector(plugins, config))
 
 
