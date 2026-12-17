@@ -33,6 +33,23 @@ cannot_calculate = { $reason ->
         [too_big] That number is too big.
        *[not_real] There's no real answer.
     }
+weather_now = { $zone ->
+        [none] It's { TEMPERATURE($temperature) }, { CONDITION($condition) }, { $precipitation_chance }% chance of precipitation.
+       *[other] { PLACE($zone) }: it's { TEMPERATURE($temperature) }, { CONDITION($condition) }, { $precipitation_chance }% chance of precipitation.
+    }
+weather_on = { $zone ->
+        [none] { WHEN($date) ->
+            [today] Today
+            [tomorrow] Tomorrow
+           *[other] { WEEKDAY($date) }, { DATE($date) }
+        }: { $low } to { TEMPERATURE($high) }, { CONDITION($condition) }, { $precipitation_chance }% chance of precipitation.
+       *[other] { PLACE($zone) }, { WHEN($date) ->
+            [today] today
+            [tomorrow] tomorrow
+           *[other] { WEEKDAY($date) }, { DATE($date) }
+        }: { $low } to { TEMPERATURE($high) }, { CONDITION($condition) }, { $precipitation_chance }% chance of precipitation.
+    }
+no_forecast = There's no forecast for { DATE($date) }.
 timer_started = Timer set for { DURATION($duration) }.
 timer_elapsed = The timer for { DURATION($duration) } is done.
 timers_left = { DURATION($left) } left.
@@ -52,6 +69,17 @@ expression_power = { $a } to the power of { $b }
 expression_percent_of = { $a }% of { $b }
 expression_sqrt = the square root of { $a }
 expression_negative = minus { $a }
+
+## For CONDITION: the weather
+
+condition_clear = clear
+condition_partly_cloudy = partly cloudy
+condition_overcast = overcast
+condition_fog = fog
+condition_drizzle = drizzle
+condition_rain = rain
+condition_snow = snow
+condition_thunderstorm = thunderstorm
 
 ## For DATE: a date with its year
 

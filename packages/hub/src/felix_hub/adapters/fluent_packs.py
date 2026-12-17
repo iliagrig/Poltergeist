@@ -3,18 +3,20 @@ from collections.abc import Callable, Mapping, Sequence
 from datetime import date, timedelta
 from decimal import Decimal
 from importlib.resources.abc import Traversable
-from typing import Any, Final, cast
+from typing import Any, Final, cast, get_args
 from zoneinfo import ZoneInfo
 
 from babel import Locale
 from babel.dates import format_date, format_skeleton, get_timezone_location
 from babel.lists import format_list
 from babel.numbers import format_decimal
+from babel.units import format_unit
 from fluent.runtime import FluentBundle, FluentResource
 from fluent.runtime.types import FluentType, fluent_number
 from fluent.syntax import ast as fluent
 
 from felix_hub.application.replies import Arg
+from felix_protocol import Condition
 from felix_protocol.arithmetic import parse
 
 UNIT_MESSAGES: Final = frozenset({"unit_hour", "unit_minute", "unit_second"})
@@ -35,6 +37,10 @@ EXPRESSION_MESSAGES: Final[Mapping[type[ast.AST] | str, str]] = {
     "percent_of": "expression_percent_of",
 }
 """Each pack's words for what `EXPRESSION` says: «{ $a } плюс { $b }», «корень из { $a }»."""
+CONDITION_MESSAGES: Final = frozenset(
+    f"condition_{condition}" for condition in get_args(Condition.__value__)
+)
+"""Each pack's word for each weather `CONDITION`: «пасмурно»."""
 
 
 class FluentPacks:
@@ -44,9 +50,11 @@ class FluentPacks:
     joined as CLDR joins units: «1 час 30 минут»; a list of them, as CLDR joins a list:
     «4 минуты и 12 минут». `DATE` says a day and month, and the year if it's over half a year off;
     `WEEKDAY`, its weekday, or with `as: "number"` its ISO number for a pack to pick a word by:
-    «в среду была», 3. `WHEN`, whether it's `past`, `today` or `future`. `PLACE` names a zone by its
-    city, from CLDR: «Токио». `EXPRESSION` says an arithmetic expression in the pack's
-    `expression_*` messages: «15% от 200». A reply starts with a capital letter.
+    «в среду была», 3. `WHEN`, whether it's `past`, `today`, `tomorrow` or `future`. `PLACE` names
+    a zone by its city, from CLDR: «Токио». `EXPRESSION` says an arithmetic expression in the
+    pack's `expression_*` messages: «15% от 200». `TEMPERATURE` says degrees Celsius as CLDR does:
+    «3 °C»; `CONDITION`, the weather in the pack's `condition_*` word. A reply starts with
+    a capital letter.
     See docs/architecture/dialog.md#language-packs.
     """
 
@@ -111,8 +119,19 @@ class FluentPacks:
             return format_date(day, "EEEE", locale=language)
 
         def when(day: date) -> str:
-            today = self._today()
-            return "past" if day < today else "today" if day == today else "future"
+            match (day - self._today()).days:
+                case 0:
+                    return "today"
+                case 1:
+                    return "tomorrow"
+                case days:
+                    return "past" if days < 0 else "future"
+
+        def temperature(degrees: int) -> str:
+            return format_unit(degrees, "temperature-celsius", length="short", locale=language)
+
+        def condition(name: str) -> str:
+            return self._format(language, f"condition_{name}", {})
 
         def place(zone: str) -> str:
             return get_timezone_location(zone, locale=language, return_city=True)
@@ -127,6 +146,8 @@ class FluentPacks:
             "WHEN": when,
             "PLACE": place,
             "EXPRESSION": expression,
+            "TEMPERATURE": temperature,
+            "CONDITION": condition,
         }
         # fluent.runtime's types ask for FluentType, yet it takes strings and numbers as well.
         return cast("dict[str, Callable[[Any], FluentType]]", functions)

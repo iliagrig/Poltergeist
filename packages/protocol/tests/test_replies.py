@@ -1,10 +1,10 @@
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
 
 import pytest
 from pydantic import ValidationError
 
-from felix_protocol import REPLY_KINDS, Calculated, CurrentTime, Reply, TimerStarted
+from felix_protocol import REPLY_KINDS, Calculated, CurrentTime, Reply, TimerStarted, WeatherOn
 
 
 def kind_of(reply: type[Reply]) -> object:
@@ -57,3 +57,25 @@ def test_a_result_travels_with_every_digit() -> None:
         "approximate": True,
     }
     assert Calculated.model_validate_json(sent.model_dump_json()) == sent
+
+
+def test_weather_at_home_travels_without_a_zone() -> None:
+    sent = WeatherOn(
+        date=date(2026, 12, 18), low=2, high=7, condition="rain", precipitation_chance=60
+    )
+    assert sent.model_dump(mode="json")["zone"] is None
+    assert WeatherOn.model_validate_json(sent.model_dump_json()) == sent
+
+
+@pytest.mark.parametrize(("condition", "chance"), [("sunny", 0), ("clear", 101), ("clear", -1)])
+def test_weather_takes_only_known_conditions_and_percents(condition: str, chance: int) -> None:
+    with pytest.raises(ValidationError):
+        WeatherOn.model_validate(
+            {
+                "date": "2026-12-18",
+                "low": 2,
+                "high": 7,
+                "condition": condition,
+                "precipitation_chance": chance,
+            }
+        )
