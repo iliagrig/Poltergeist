@@ -12,6 +12,10 @@ It's 2:05 PM.
 Сейчас 14:05.
 > таймер на полтора часа
 Засекаю 1 час 30 минут.
+> который час в Токио
+Токио: 22:05.
+> сколько дней до девятого мая
+До 9 мая 143 дня.
 > поставь таймер
 Не понимаю.
 ```
@@ -60,6 +64,8 @@ flowchart LR
 | Type in the args model | JSON Schema | Reads |
 |---|---|---|
 | `timedelta` | `"format": "duration"` | «5 минут», «двадцать одну минуту», «на полтора часа», "an hour and a half" |
+| `date` | `"format": "date"` | «послезавтра», «девятого мая», «в пятницу», «через неделю», «до Нового года», "the 4th of July" |
+| `ZoneInfo` | `"format": "zoneinfo"` | «в Токио», «в Нью-Йорке», «в Японии», "in London" |
 
 - The parser reads the turn's language. Numbers in words come from number-parser; units and fractions, from the language's word list beside its pack:
 
@@ -76,6 +82,21 @@ hour = ["час", "часа", "часов"]
 ```
 
 - Units never reach number-parser: it reads "second" as 2.
+- Dates come from dateparser: months, ordinals, relative days and years. The word list adds what it misses: holidays and weekdays in other cases, «до пятницы».
+- A date is read against the home's today, in `hub.timezone`. Without a year, it's the nearest one today or later: «до 9 мая» in December means next May. A weekday is the next one after today.
+- A place is a city named for its time zone, ~450 of them: «Новосибирск», «Нью-Йорк», «Токио». Or a country, ~250: its only zone, or CLDR's primary one, as for China. Russia, the US and others with several zones need a city.
+- City, country, month and weekday names come from CLDR, so every language has them. The word list says how a name changes with its case:
+
+```toml
+# ru.toml
+[inflection]  # «Москва» → «Москве», «Япония» → «Японии», «пятница» → «пятницы»
+drop = ["а", "я", "ь", "й"]
+endings = ["е", "и", "у", "ю", "ы", "ой", "ей", "ом", "ем", "ии", "ию"]
+
+[date.holidays]  # fixed dates; Christmas is 12-25 in en.toml
+"01-01" = ["новый год"]
+"01-07" = ["рождество"]
+```
 
 - A command whose required argument no parser reads stays unmatched, as before.
 - Evals give a command with arguments a table, phrase by phrase; a wrong argument fails like a wrong command:
@@ -149,7 +170,7 @@ Evals, one file per language:
 ```toml
 # evals/intents/ru.toml: phrases by the command they must run; none: no command
 "clock.now" = ["подскажи, который час", "сколько сейчас времени"]
-none = ["который час в Токио", "таймер на час", "какое сегодня число"]
+none = ["таймер на час", "который час в Урюпинске", "во сколько закрывается магазин"]
 ```
 
 ## Decisions
@@ -170,26 +191,33 @@ none = ["который час в Токио", "таймер на час", "ка
 | A required argument missing | The runner-up command · not understood | Not understood: the phrase asked for this command, so another would be a wrong action. The agent tries, later |
 | Numbers in words | Our own tables · number-parser · text2num | number-parser (BSD-3-Clause): Russian and English, «двадцать одну» included, pure Python. No release since 2023, so it stays behind the parser. text2num has no Russian |
 | Duration words | In code · a word list per language beside its pack | Beside the pack: a new language brings what Felix says and what it understands in one folder |
+| Dates | Our own parser on CLDR · dateparser | dateparser (BSD-3-Clause): «девятого мая», «через неделю», "the 4th of July" in about 1 ms, in 200 languages. Its gaps, holidays and «до пятницы», are word lists |
+| Places | CLDR's zone cities and countries · GeoNames | CLDR, through babel: named in every language, no new data. «Пекин» or «Дели» name no zone: GeoNames comes with weather, which needs coordinates anyway |
+| A country with several zones | Its first zone · CLDR's primary zone · a city | The primary zone: Shanghai for China. Without one, a city: Russia's first zone is Astrakhan |
+| Case forms of names | pymorphy3 · endings beside the pack | Endings: pymorphy's Russian dictionary is CC BY-SA, and names need only a few endings |
+| A place argument | `ZoneInfo` · a place type in the sdk | `ZoneInfo`: all the clock needs. Weather's places bring a type with coordinates |
+| A date without a year | This year's · the nearest today or later | The nearest: «сколько дней до 9 мая» in December counts to next May |
 
 ## Checklist
 
 | Concern | Answer |
 |---|---|
-| Languages: what the user says and hears | Any of the model's ~50 languages on the way in; arguments in those with a word list, `en` and `ru`. Evals in both |
-| Time: zones, daylight saving | Doesn't apply |
+| Languages: what the user says and hears | Any of the model's ~50 languages on the way in; arguments in those with a word list, `en` and `ru`. Place, month and weekday names in any CLDR language. Evals in both |
+| Time: zones, daylight saving | Dates are read against the home's today, in `hub.timezone`. Zones and DST come from the IANA database |
 | Errors: what the user hears, what the logs get | Unsure: "I don't understand." No embedder, or the first download fails: the hub doesn't start and says why |
 | Offline: what works without internet | Everything after the model's first download |
 | Users: who asked, what they may do | Doesn't apply: the same for every user |
 | Security: untrusted input, secrets | ONNX files are data, not code, unlike pickled PyTorch weights. Downloaded over HTTPS at a pinned revision. Phrases stay on the hub |
-| Latency: how long, against which budget | About 2 ms per phrase of the 1 s budget, on a worker thread so the event loop keeps serving. Examples embed at start: 500 in 0.5 s |
+| Latency: how long, against which budget | About 2 ms per phrase of the 1 s budget, on a worker thread so the event loop keeps serving. Examples embed at start: 500 in 0.5 s. A date takes about 1 ms; dateparser's first takes 60 ms |
 | Config: what is configurable | The provider, in `[providers] embedder`; threshold and margin, in `[plugins.fastembed]`. Models cache in `$XDG_CACHE_HOME/felix`, by default `~/.cache/felix` |
 | Tests: how we check it, evals included | The matcher on a fake embedder. Evals with the real model in `poe check`: any wrong command or argument fails, hits are reported. Each parser on tables of phrases in `en` and `ru`. End to end in `en` and `ru`. CI caches the model |
-| Plugin authors: what they have to write | Skills: a few English examples, as today; an argument typed `timedelta` is read from the phrase. Providers: one factory with the port as return annotation |
+| Plugin authors: what they have to write | Skills: a few English examples, as today; an argument typed `timedelta`, `date` or `ZoneInfo` is read from the phrase. Providers: one factory with the port as return annotation |
 
 ## Out of scope
 
 - Detecting a turn's language: the next branch. lingua picked it right in 72 of 72 phrases, in 0.2 ms.
-- Parsers beyond durations, such as numbers, dates, places and devices: with the skills that need them.
+- Parsers for numbers, places with coordinates and devices: with the skills that need them.
+- Movable holidays such as Easter; days since a date.
 - The agent: wording results without a kind, unsure phrases, learning new examples.
 - Provider fallbacks, health checks, decorators: with the second provider.
 - Catching requests for capabilities nobody provides, beyond the threshold: if evals show the need.
