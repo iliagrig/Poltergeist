@@ -33,7 +33,7 @@ what = "LibriSpeech: train-clean-100, train-other-500; dev and test"
 license = "CC-BY-4.0"
 url = "https://huggingface.co/datasets/openslr/librispeech_asr"
 revision = "71cacbfb7e2354c4226d01e70d77d5fca3d04ba1"
-use = "Training: background speech, train splits. Evals: speech that isn't the word, dev and test"
+use = "Training: background speech, train splits. Calibration: a train-clean-100 shard. Evals: speech that isn't the word, dev and test"
 
 [musan_noise]
 what = "MUSAN noise: Free Sound files in the public domain, Sound Bible files in the public domain or CC BY 3.0"
@@ -64,39 +64,39 @@ revision = "0a363e9161cbc7ed1431c9597a8ceaf0c4f78fcf"
 use = "Whether a clip says its word, and where the word ends"
 
 [sova_rudevices]
-what = "SOVA RuDevices, test and validation: Russian speech to smart devices. Mirrored by bond005"
+what = "SOVA RuDevices: Russian speech to smart devices. Mirrored by bond005"
 license = "CC-BY-4.0"
 url = "https://huggingface.co/datasets/bond005/sova_rudevices"
 revision = "d9197eacfb0afff29d90a2d4e7d0d98a5dfb54bc"
-use = "Evals: speech that isn't the word"
+use = "Calibration: a train shard. Evals: speech that isn't the word, test and validation"
 
 [ruls]
-what = "Russian LibriSpeech (OpenSLR 96): test, dev and 4 train shards, without «Ледяной поход». Mirrored by istupakov"
+what = "Russian LibriSpeech (OpenSLR 96), without «Ледяной поход». Mirrored by istupakov"
 license = "Public domain in the USA; «Ледяной поход», still under copyright in Russia, is dropped"
 url = "https://huggingface.co/datasets/istupakov/russian_librispeech"
 revision = "a519c986bb3342cc8136d3d14e5ad8a4f1e1a2bd"
-use = "Evals: speech that isn't the word"
+use = "Calibration: train shard 4. Evals: speech that isn't the word, test, dev and train shards 0 to 3"
 
 [fsd50k]
-what = "FSD50K eval split, as Opus. Mirrored by philgzl"
+what = "FSD50K, as Opus. Mirrored by philgzl"
 license = "CC-BY-4.0 for the dataset; only clips under CC0 or CC BY 3.0 are used"
 url = "https://huggingface.co/datasets/philgzl/fsd50k"
 revision = "8c3eabe48487ba60c1e0f3c9845c6b09b69bc642"
-use = "Evals: noise alone and under the rest"
+use = "Calibration: sounds, dev split. Evals: noise alone and under the rest, eval split"
 
 [fsd50k_licenses]
 what = "FSD50K metadata: each clip's Freesound license. Mirrored by Fhrozen"
 license = "CC-BY-4.0"
 url = "https://huggingface.co/datasets/Fhrozen/FSD50k"
 revision = "ccf1acaff12f3f4a4c10052dddafbb6d22152c9b"
-use = "Evals: which FSD50K clips may be used"
+use = "Calibration, evals: which FSD50K clips may be used"
 
 [fma]
-what = "Free Music Archive at 16 kHz, first shard. Repacked by benjamin-paine"
+what = "Free Music Archive at 16 kHz. Repacked by benjamin-paine"
 license = "Per track: only CC BY, CC0 and public domain tracks are used"
 url = "https://huggingface.co/datasets/benjamin-paine/free-music-archive-commercial-16khz-full"
 revision = "4fad7a587e80adca671184bd017d1d6ae8ea9a1d"
-use = "Evals: music"
+use = "Calibration: music, second shard. Evals: music, first shard"
 
 [but_reverbdb]
 what = "BUT ReverbDB, release 19.06, impulse responses only: 9 real rooms"

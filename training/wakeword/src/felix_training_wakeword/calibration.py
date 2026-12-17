@@ -19,7 +19,7 @@ FALSE_ALARMS = 1.0
 DEBOUNCE = 2.0
 """Seconds: frames firing within it count as one alarm."""
 NOISE_ROWS = 40
-"""Minutes of noise alone, beside the speech."""
+"""Minutes of noise alone, beside the speech and sounds."""
 BATCH = 8
 
 
@@ -35,26 +35,27 @@ class Negatives:
 @dataclass(frozen=True)
 class Calibration:
     threshold: float
-    """The logit that fires about `FALSE_ALARMS` an hour on speech, and less on noise."""
+    """The logit that fires about `FALSE_ALARMS` an hour on speech, and no more on sounds and
+    noise."""
     top_negative: float
     """The highest logit any negative frame reached."""
 
 
 @torch.no_grad()
 def negatives(pools: Pools, aug: AugConfig, device: str, noise_rows: int = NOISE_ROWS) -> Negatives:
-    speech = torch.from_numpy(pools.speech.astype(np.float32) / 32767)
-    rows = torch.cat([speech, torch.zeros(noise_rows, ROW)])
+    rows = np.concatenate([pools.speech, pools.sounds, np.zeros((noise_rows, ROW), np.int16)])
+    played = len(pools.speech) + len(pools.sounds)
     noise = GpuNoise(pools.noise, device)
     rooms = torch.from_numpy(pools.rooms).to(device)
     gen = torch.Generator(device=device).manual_seed(0)
     out = []
     for k in range(0, len(rows), BATCH):
-        x = rows[k : k + BATCH].to(device)
-        noise_only = torch.arange(k, k + len(x), device=device) >= len(speech)
+        x = torch.from_numpy(rows[k : k + BATCH].astype(np.float32) / 32767).to(device)
+        noise_only = torch.arange(k, k + len(x), device=device) >= played
         babble = torch.roll(x, 1, 0)
         mixed, _ = augment(x, aug, noise, rooms, babble=babble, gen=gen, noise_only=noise_only)
         out.append(mixed.half())
-    return Negatives(torch.cat(out), len(speech))
+    return Negatives(torch.cat(out), len(pools.speech))
 
 
 @torch.no_grad()
@@ -66,10 +67,10 @@ def calibrate(det: Detector, negs: Negatives) -> Calibration:
             for k in range(0, len(negs.audio), BATCH)
         ]
     )
-    speech, noise = logits[: negs.speech_rows], logits[negs.speech_rows :]
+    speech, rest = logits[: negs.speech_rows], logits[negs.speech_rows :]
     threshold = threshold_at(speech)
-    if len(noise):
-        threshold = max(threshold, threshold_at(noise))
+    if len(rest):
+        threshold = max(threshold, threshold_at(rest))
     return Calibration(threshold, float(logits.max()))
 
 

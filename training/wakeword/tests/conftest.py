@@ -46,6 +46,7 @@ def negs() -> Negatives:
     rng = np.random.default_rng(0)
     pools = Pools(
         speech=rng.normal(0, 3000, (2, ROW)).astype(np.int16),
+        sounds=rng.normal(0, 3000, (1, ROW)).astype(np.int16),
         noise=rng.normal(0, 0.1, 70 * SAMPLE_RATE).astype(np.float16),
         rooms=simulate_rooms(2),
     )

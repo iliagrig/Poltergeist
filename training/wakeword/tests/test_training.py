@@ -35,6 +35,7 @@ def pools() -> Pools:
     rng = np.random.default_rng(0)
     return Pools(
         speech=np.zeros((1, ROW), np.int16),
+        sounds=np.zeros((1, ROW), np.int16),
         noise=rng.normal(0, 0.1, 70 * SAMPLE_RATE).astype(np.float16),
         rooms=simulate_rooms(2),
     )
