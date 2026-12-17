@@ -15,7 +15,7 @@ from babel.core import get_global
 from babel.dates import get_timezone_location
 from pydantic import BaseModel
 
-from felix_hub.adapters.names import Inflection, Names, words
+from felix_hub.adapters.names import Inflection, Names
 
 PRIMARY_ZONES: Final = {
     "CL": "America/Santiago",
@@ -59,7 +59,8 @@ class Zones:
         if language not in self._names:
             self._names[language] = self._index(language)
         names = self._names[language]
-        return names.find(words(text)) if names else None
+        found = names.find(text) if names else None
+        return found.value if found else None
 
     def _index(self, language: str) -> Names[str] | None:
         try:

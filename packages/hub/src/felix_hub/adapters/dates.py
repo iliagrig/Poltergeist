@@ -15,7 +15,7 @@ from babel import Locale, UnknownLocaleError
 from dateparser.search import search_dates
 from pydantic import BaseModel
 
-from felix_hub.adapters.names import Inflection, Names, words
+from felix_hub.adapters.names import Inflection, Names
 
 YEARS_AWAY: Final = 100
 """Further off, dateparser has misread the phrase: «до 2027 года» comes back as 4053."""
@@ -60,14 +60,13 @@ class Dates:
     def read(self, text: str, language: str) -> str | None:
         """ISO 8601, as pydantic reads a `date`; None if the phrase names no date."""
         today = self._today()
-        said = words(text)
-        holiday = self._holidays[language].find(said) if language in self._holidays else None
+        holiday = self._holidays[language].find(text) if language in self._holidays else None
         weekday = self._weekday_names(language)
-        weekday_said = weekday.find(said) if weekday else None
+        weekday_said = weekday.find(text) if weekday else None
         if holiday:
-            found: date | None = _nearest(today, *holiday)
-        elif weekday_said is not None:
-            found = today + timedelta(days=(weekday_said - today.weekday() - 1) % 7 + 1)
+            found: date | None = _nearest(today, *holiday.value)
+        elif weekday_said:
+            found = today + timedelta(days=(weekday_said.value - today.weekday() - 1) % 7 + 1)
         else:
             found = _parsed(text, language, today)
         return found.isoformat() if found else None
