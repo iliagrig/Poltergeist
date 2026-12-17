@@ -2,7 +2,7 @@
 
 Self-hosted voice assistant platform. Say "Felix" and ask for a timer, the weather, music or the lights.
 
-**Status:** early development. Felix tells the time and sets, checks and cancels timers, typed or spoken through a node. The hub runs beside the node or in Docker on a server, amd64 or arm64.
+**Status:** early development. Felix tells the time and the date, counts days to a date, and sets, checks and cancels timers, typed or spoken through a node. The hub runs beside the node or in Docker on a server, amd64 or arm64.
 
 ```mermaid
 flowchart LR

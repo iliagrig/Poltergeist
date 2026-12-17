@@ -23,6 +23,8 @@ from felix_sdk import Embedder
 NONE = "none"
 HERE = Path(__file__).parent
 LANGUAGES = sorted(path.stem for path in HERE.glob("*.toml"))
+TODAY = date(2026, 12, 17)
+"""Dates in the eval files are read as on this Thursday."""
 
 
 @pytest.fixture(scope="module")
@@ -32,7 +34,7 @@ def system() -> tuple[SemanticMatcher, Embedder, set[str]]:
     defaults = load(plugins, {}, {}, languages={"en"})  # not the user's file
     embedder = start_embedder(plugins, defaults)
     words = files("felix_hub") / "language"
-    arguments = Arguments({"duration": Durations(words), "date": Dates(words, today=date.today)})
+    arguments = Arguments({"duration": Durations(words), "date": Dates(words, today=lambda: TODAY)})
     matcher = asyncio.run(SemanticMatcher.create(embedder, specs, arguments))
     return matcher, embedder, {spec.name for spec in specs}
 
