@@ -131,7 +131,7 @@ sequenceDiagram
 |---|---|
 | Whose | Each node's; `felix chat` keeps its own |
 | What it holds | Each turn's phrase without the name, and the reply as spoken. The fast path's turns too: «а в Лондоне?» may follow either |
-| What it leaves out | Commands and their results: the reply says what came of them. Dropped wakes and follow-ups for someone else |
+| What it leaves out | Commands and their results: the reply says what came of them. Dropped wakes, follow-ups for someone else, and an answer cut off before its end |
 | How long | 10 minutes from its last turn, at most 20 turns. In memory: a restart forgets |
 | Who reads it | The agent: earlier turns come as messages before the phrase. The fast path matches the phrase alone |
 
@@ -150,7 +150,7 @@ Follow-ups:
 
 | Part | Holds | Changes |
 |---|---|---|
-| System | Who Felix is. Speech, not text: one or two short sentences, no markdown, lists or links; only the answer, no working out. Act only through tools; say so when none fits, never pretend. Compute through tools: arithmetic, the time elsewhere, days between dates. Earlier turns come first; a phrase may lean on them. Ask back in a few words when a request is ambiguous: the node hears the answer. A follow-up may be meant for someone else in the room: unless it's clearly for you, call `ignore` | Never |
+| System | Who Felix is. Speech, not text: one or two short sentences, no markdown, lists or links; only the answer, no working out. Act only through tools; say so when none fits, never pretend. Compute through tools: arithmetic, the time elsewhere, days between dates. Earlier turns come first: a phrase may lean on them, and their commands are done. Ask back in a few words when a request is ambiguous: the node hears the answer. A follow-up may be meant for someone else in the room: unless it's clearly for you, call `ignore` | Never |
 | Tools | Every command: `clock-now`, its docstring, its arguments' JSON Schema. Then `ignore`, which says nothing | When plugins change |
 | Conversation | The node's earlier turns: each phrase as a user message, each reply as an assistant one | A turn appends two |
 | Message | The phrase, the language to answer in, the home's time and zone: `Thursday 2026-12-17 14:05, Europe/Vienna`; `Follow-up: yes` for a phrase without the name | Every turn |
@@ -348,18 +348,17 @@ Without its key, the plugin is off with a warning, and a phrase the fast path mi
 
 A date is days from the run's today; an expression matches by its value. Arguments a phrase doesn't name keep their defaults: the home's weather has no `zone`.
 
-Conversations: earlier turns, then a phrase that leans on them, by name or as a follow-up. A follow-up for someone else must run nothing and say nothing:
+Conversations: the agent answers the earlier phrases first, so their replies are real, then the phrase that leans on them, by name or as a follow-up. A made-up reply misleads: given «Токио: 22:05» at another hour, the agent asked Tokyo's time again to correct itself. A follow-up for someone else must run nothing and say nothing:
 
 ```toml
 # evals/agent/ru.toml
 [[conversation]]
-before = [["какая погода в Париже", "В Париже 5 градусов, облачно."]]
+before = ["какая погода в Париже"]
 phrase = "а в Лондоне"
-follow_up = true
-expected = [{ "weather.now" = { zone = "Europe/London" } }]
+expected = [{ "weather.forecast" = { zone = "Europe/London" } }]
 
 [[conversation]]
-before = [["который час", "Сейчас 14:05."]]
+before = ["который час"]
 phrase = "Маша, одевайся, мы опаздываем"
 follow_up = true
 expected = "ignore"
@@ -367,8 +366,8 @@ expected = "ignore"
 
 ```
 $ uv run poe evals-agent        # every provider whose key is set; cents
-agent anthropic en: 15 phrases, right 15, wrong 0, missed 0, language 15 of 15, speakable 15, first sentence 1.46 s median, at most 2.24
-agent anthropic ru: 15 phrases, right 15, wrong 0, missed 0, language 15 of 15, speakable 15, first sentence 1.48 s median, at most 2.26
+agent anthropic en: 20 phrases, right 20, wrong 0, missed 0, language 18 of 20, speakable 20, first sentence 2.15 s median, at most 6.15
+agent anthropic ru: 20 phrases, right 20, wrong 0, missed 0, language 20 of 20, speakable 20, first sentence 1.89 s median, at most 6.76
 ```
 
 | Measure | Fails when |
@@ -380,7 +379,8 @@ agent anthropic ru: 15 phrases, right 15, wrong 0, missed 0, language 15 of 15, 
 | Speakable: no markdown, at most two sentences | Any isn't |
 | First sentence: from the request to the first sentence | Never: the network varies |
 
-- The first sentence above is from a Mac, with a command in 10 of 15 phrases: a command adds a step.
+- The first sentence above is from a Mac, with a command in 14 of 20 phrases: a command adds a step. The slowest are weather turns: Open-Meteo drops some connects from home, and the plugin retries.
+- «391.» and «12.» have no language to detect: those count as unsure, not wrong.
 - Every installed provider whose key is set runs, as in `evals/stt`.
 - On demand, like `evals/stt`: it needs keys and costs cents.
 

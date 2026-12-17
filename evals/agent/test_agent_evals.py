@@ -27,6 +27,7 @@ from felix_hub.application.agent import Agent, Done, TextDelta, ToolStarted, com
 from felix_hub.application.assistant import language_of
 from felix_hub.application.commands import CommandRegistry
 from felix_hub.application.config import Config, load
+from felix_hub.application.conversation import Exchange
 from felix_hub.application.jobs import InMemory, Jobs
 from felix_hub.application.replies import Replies
 from felix_hub.application.voice import SENTENCE_END, sentences
@@ -51,13 +52,26 @@ SENTENCES = 2
 type Call = tuple[str, dict[str, JsonValue]]
 
 
-def cases(language: str) -> dict[str, list[Call]]:
-    """Phrase → the commands it must run, each `{name = args}`."""
+@dataclass(frozen=True)
+class Case:
+    phrase: str
+    expected: list[Call]
+    before: list[str] = field(default_factory=list)
+    """The conversation's earlier phrases: the agent answers them first."""
+
+
+def cases(language: str) -> list[Case]:
+    """Phrases alone, then phrases after a conversation, each with the commands it must run."""
     data = tomllib.loads((HERE / f"{language}.toml").read_text("utf-8"))
-    return {
-        phrase: [(name, args) for call in calls for name, args in call.items()]
-        for phrase, calls in data.items()
-    }
+    talks = data.pop("conversation", [])
+    return [Case(phrase, _calls(calls)) for phrase, calls in data.items()] + [
+        Case(talk["phrase"], _calls(talk["expected"]), talk["before"]) for talk in talks
+    ]
+
+
+def _calls(calls: list[dict[str, dict[str, JsonValue]]]) -> list[Call]:
+    """Each `{name = args}`."""
+    return [(name, args) for call in calls for name, args in call.items()]
 
 
 # Measures
@@ -180,24 +194,27 @@ async def _turns(
     commands = _commands()
     replies = Replies(FluentPacks(PACKS), default=language, zone=ZONE)
     turns = []
-    for phrase, expected in cases(language).items():
+    for case in cases(language):
         jobs = Jobs(InMemory(), replies)  # each phrase on a home without timers
         agent = Agent(model, CommandRegistry(commands.values()), jobs, zone=lambda: ZONE)
-        today = datetime.now(ZONE).date()
-        turn = await _turn(agent, phrase, language)
-        turn.verdict = verdict(expected, turn.calls, commands, today)
+        earlier: list[Exchange] = []
+        for phrase in case.before:  # a real conversation: replies a made-up one gets wrong
+            said = await _turn(agent, phrase, language, earlier)
+            earlier.append(Exchange(phrase, language, datetime.now(ZONE), said.text))
+        turn = await _turn(agent, case.phrase, language, earlier)
+        turn.verdict = verdict(case.expected, turn.calls, commands, datetime.now(ZONE).date())
         among = frozenset(LANGUAGES)
         turn.language = await language_of(turn.text, heard_in=None, detector=detector, among=among)
         turns.append(turn)
     return turns
 
 
-async def _turn(agent: Agent, phrase: str, language: str) -> Turn:
-    turn = Turn(phrase)
+async def _turn(agent: Agent, phrase: str, language: str, earlier: Sequence[Exchange]) -> Turn:
+    turn = Turn(f"{phrase}, after {earlier[-1].phrase!r}" if earlier else phrase)
     started = time.perf_counter()
 
     async def text() -> AsyncIterator[str]:
-        async for event in agent.run(phrase, language=language, actor=ACTOR):
+        async for event in agent.run(phrase, language=language, actor=ACTOR, earlier=earlier):
             match event:
                 case TextDelta(text=piece):
                     turn.text += piece
@@ -270,11 +287,11 @@ TODAY = date(2026, 12, 17)
 def test_the_files_name_installed_commands_with_arguments_they_take(
     language: str, commands: dict[str, Command]
 ) -> None:
-    for phrase, calls in cases(language).items():
-        for name, args in calls:
-            assert name in commands, phrase
+    for case in cases(language):
+        for name, args in case.expected:
+            assert name in commands, case.phrase
             dated = {key: _dated(arg, TODAY) for key, arg in args.items()}
-            assert same(commands[name], args, dated, TODAY), phrase
+            assert same(commands[name], args, dated, TODAY), case.phrase
 
 
 @pytest.mark.parametrize(
