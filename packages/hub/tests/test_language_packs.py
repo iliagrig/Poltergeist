@@ -65,7 +65,7 @@ def test_a_duration_is_said_in_the_case_the_message_asks_for(
     ("duration", "said"),
     [
         (timedelta(minutes=1), "Timer set for 1 minute."),
-        (timedelta(hours=1, minutes=30), "Timer set for 1 hour, 30 minutes."),
+        (timedelta(hours=1, minutes=30), "Timer set for 1 hour 30 minutes."),
         (timedelta(0), "Timer set for 0 seconds."),
     ],
 )
