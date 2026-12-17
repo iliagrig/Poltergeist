@@ -1,0 +1,26 @@
+# Phrase → the commands it must run; [] answers in words only.
+# A date is days from the run's today: "+1" is tomorrow. An expression matches by its value.
+
+"кто написал «Войну и мир»" = []
+"почему небо голубое" = []
+"какая столица Австралии" = []
+"закажи пиццу" = []
+"включи свет на кухне" = []
+"который час в Токио" = [{ "clock.time_in" = { zone = "Asia/Tokyo" } }]
+"который час в Нью-Йорке и в Лондоне" = [
+    { "clock.time_in" = { zone = "America/New_York" } },
+    { "clock.time_in" = { zone = "Europe/London" } },
+]
+"сколько будет 17 на 23" = [{ "calculator.calculate" = { expression = "17 * 23" } }]
+"сколько будет треть от девяноста" = [{ "calculator.calculate" = { expression = "90 / 3" } }]
+"поставь таймер на полтора часа" = [{ "timers.start" = { duration = "PT1H30M" } }]
+"поставь таймер на 10 минут и скажи, какая завтра погода" = [
+    { "timers.start" = { duration = "PT10M" } },
+    { "weather.forecast" = { day = "+1" } },
+]
+"какая погода будет послезавтра в Берлине" = [
+    { "weather.forecast" = { day = "+2", zone = "Europe/Berlin" } },
+]
+"сколько осталось на таймере" = [{ "timers.left" = {} }]
+"отмени таймер" = [{ "timers.cancel" = {} }]
+"какое число будет через неделю" = [{ "clock.date" = { day = "+7" } }]
