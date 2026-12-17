@@ -1,6 +1,6 @@
 """Arguments read from a phrase. See docs/architecture/intents.md#arguments."""
 
-from collections.abc import Iterable, Mapping
+from collections.abc import Iterable, Mapping, Sequence
 from typing import Final, Protocol, runtime_checkable
 
 from pydantic import JsonValue
@@ -24,8 +24,8 @@ class Masked(Protocol):
     """A parser whose values the matcher hears as X: else they outweigh the question, and examples
     with «Токио» miss «который час в Лондоне»."""
 
-    def where(self, text: str, language: str) -> tuple[int, int] | None:
-        """Where in `text` the value is said: `text[start:end]`."""
+    def where(self, text: str, language: str) -> Sequence[tuple[int, int]]:
+        """Where in `text` the value is said, `text[start:end]`, in order: a part each."""
         ...
 
 
@@ -45,8 +45,8 @@ class Arguments:
         for parser in self._parsers.values():
             if isinstance(parser, Masked):
                 for language in languages:
-                    if span := parser.where(text, language):
-                        text = text[: span[0]] + PLACEHOLDER + text[span[1] :]
+                    for start, end in reversed(parser.where(text, language)):
+                        text = text[:start] + PLACEHOLDER + text[end:]
         return text
 
     def read(self, text: str, spec: CommandSpec, language: str) -> dict[str, JsonValue] | None:
