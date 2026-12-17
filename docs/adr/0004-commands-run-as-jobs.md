@@ -56,3 +56,4 @@ stateDiagram-v2
 ## Updates
 
 - 2026-12-17: A scheduled job, once due, says a reply on its actor's node; jobs that run a command come with alarms and automations: [jobs](../architecture/jobs.md).
+- 2026-12-17: Or it runs its plugin's handler and says what that returns: alarms ring and repeat that way, on a scheduler that stays in the hub ([jobs](../architecture/jobs.md#decisions)).
