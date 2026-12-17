@@ -21,8 +21,9 @@ log = logging.getLogger(__name__)
 
 STEPS: Final = 4
 """LLM steps in a turn: two rounds of tools and an answer; more means a loop."""
-TURN: Final = 10.0
-"""Seconds the LLM and the commands may take in a turn: longer is silence on a speaker."""
+TURN: Final = 8.0
+"""Seconds the LLM and the commands may take in a turn: longer is silence on a speaker. Under
+the node's 10 s wait for the hub, so the `failed` reply still gets spoken."""
 NO_ARGS: Final[JsonSchema] = {"type": "object", "properties": {}}
 WEEKDAYS: Final = ("Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday")
 """In English whatever the locale, as the prompt is."""
