@@ -25,7 +25,7 @@ felix-home/
 │   ├── notify/               # phone push, messengers
 │   └── media/                # mpv
 ├── training/                 # tools that make our models, Apache-2.0, each its own uv project
-│   └── wakeword/             # wake words: rate, bake, calibrate; training later
+│   └── wakeword/             # wake words: rate, bake, train, calibrate
 ├── deploy/
 │   ├── docker/               # hub and node images, amd64 + arm64
 │   └── examples/             # cloud-hub, home-server, all-in-one
