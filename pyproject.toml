@@ -76,7 +76,7 @@ module = ["sounddevice"]  # no types; only the node's audio adapter uses it
 ignore_missing_imports = true
 
 [[tool.mypy.overrides]]
-module = ["number_parser"]  # no types; only the hub's duration parser uses it
+module = ["dateparser.*", "number_parser"]  # no types; only the hub's parsers use them
 ignore_missing_imports = true
 
 [tool.pytest]

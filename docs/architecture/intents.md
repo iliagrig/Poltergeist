@@ -208,7 +208,7 @@ none = ["таймер на час", "который час в Урюпинске
 | Offline: what works without internet | Everything after the model's first download |
 | Users: who asked, what they may do | Doesn't apply: the same for every user |
 | Security: untrusted input, secrets | ONNX files are data, not code, unlike pickled PyTorch weights. Downloaded over HTTPS at a pinned revision. Phrases stay on the hub |
-| Latency: how long, against which budget | About 2 ms per phrase of the 1 s budget, on a worker thread so the event loop keeps serving. Examples embed at start: 500 in 0.5 s. A date takes about 1 ms; dateparser's first takes 60 ms |
+| Latency: how long, against which budget | About 2 ms per phrase of the 1 s budget, on a worker thread so the event loop keeps serving. Examples embed at start: 500 in 0.5 s. A date takes about 1 ms; dateparser adds 0.5 s to the start |
 | Config: what is configurable | The provider, in `[providers] embedder`; threshold and margin, in `[plugins.fastembed]`. Models cache in `$XDG_CACHE_HOME/felix`, by default `~/.cache/felix` |
 | Tests: how we check it, evals included | The matcher on a fake embedder. Evals with the real model in `poe check`: any wrong command or argument fails, hits are reported. Each parser on tables of phrases in `en` and `ru`. End to end in `en` and `ru`. CI caches the model |
 | Plugin authors: what they have to write | Skills: a few English examples, as today; an argument typed `timedelta`, `date` or `ZoneInfo` is read from the phrase. Providers: one factory with the port as return annotation |

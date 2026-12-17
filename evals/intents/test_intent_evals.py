@@ -2,6 +2,7 @@
 
 import asyncio
 import tomllib
+from datetime import date
 from importlib.metadata import entry_points
 from importlib.resources import files
 from pathlib import Path
@@ -10,6 +11,7 @@ from typing import NamedTuple
 import pytest
 from pydantic import JsonValue
 
+from felix_hub.adapters.dates import Dates
 from felix_hub.adapters.durations import Durations
 from felix_hub.adapters.plugins import start_embedder
 from felix_hub.application.arguments import Arguments
@@ -29,7 +31,8 @@ def system() -> tuple[SemanticMatcher, Embedder, set[str]]:
     specs = [command.spec for plugin in plugins for command in plugin.commands.values()]
     defaults = load(plugins, {}, {}, languages={"en"})  # not the user's file
     embedder = start_embedder(plugins, defaults)
-    arguments = Arguments({"duration": Durations(files("felix_hub") / "language")})
+    words = files("felix_hub") / "language"
+    arguments = Arguments({"duration": Durations(words), "date": Dates(words, today=date.today)})
     matcher = asyncio.run(SemanticMatcher.create(embedder, specs, arguments))
     return matcher, embedder, {spec.name for spec in specs}
 

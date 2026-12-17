@@ -5,6 +5,7 @@ import asyncio
 import json
 import sys
 from collections.abc import Collection, Sequence
+from datetime import datetime
 from importlib.metadata import entry_points
 from importlib.resources import files
 from ipaddress import ip_address
@@ -12,6 +13,7 @@ from pathlib import Path
 from urllib.parse import urlsplit
 
 from felix_hub.adapters.cli import chat
+from felix_hub.adapters.dates import Dates
 from felix_hub.adapters.durations import Durations
 from felix_hub.adapters.fluent_packs import FluentPacks
 from felix_hub.adapters.job_file import JOBS, JobFile
@@ -63,7 +65,9 @@ async def build_assistant(
         for command in plugin.commands.values()
     )
     replies = Replies(FluentPacks(PACKS), default=config.hub.language, zone=config.hub.zone)
-    arguments = Arguments({"duration": Durations(PACKS)})
+    zone = config.hub.zone
+    dates = Dates(PACKS, today=lambda: datetime.now(zone).date())
+    arguments = Arguments({"duration": Durations(PACKS), "date": dates})
     matcher = await SemanticMatcher.create(
         start_embedder(plugins, config), commands.specs, arguments
     )
