@@ -41,6 +41,23 @@ cannot_calculate = { $reason ->
         [too_big] Слишком большое число.
        *[not_real] В действительных числах ответа нет.
     }
+weather_now = { $zone ->
+        [none] Сейчас { TEMPERATURE($temperature) }, { CONDITION($condition) }, вероятность осадков { $precipitation_chance }%.
+       *[other] { PLACE($zone) }: сейчас { TEMPERATURE($temperature) }, { CONDITION($condition) }, вероятность осадков { $precipitation_chance }%.
+    }
+weather_on = { $zone ->
+        [none] { WHEN($date) ->
+            [today] Сегодня
+            [tomorrow] Завтра
+           *[other] { WEEKDAY($date) }, { DATE($date) }:
+        } от { $low } до { TEMPERATURE($high) }, { CONDITION($condition) }, вероятность осадков { $precipitation_chance }%.
+       *[other] { PLACE($zone) }, { WHEN($date) ->
+            [today] сегодня
+            [tomorrow] завтра
+           *[other] { WEEKDAY($date) }, { DATE($date) }
+        }: от { $low } до { TEMPERATURE($high) }, { CONDITION($condition) }, вероятность осадков { $precipitation_chance }%.
+    }
+no_forecast = На { DATE($date) } прогноза нет.
 timer_started = Засекаю { DURATION($duration, case: "accusative") }.
 timer_elapsed = Таймер на { DURATION($duration, case: "accusative") } закончился.
 timers_left = Ещё { DURATION($left) }.
@@ -60,6 +77,17 @@ expression_power = { $a } в степени { $b }
 expression_percent_of = { $a }% от { $b }
 expression_sqrt = корень из { $a }
 expression_negative = минус { $a }
+
+## For CONDITION: the weather
+
+condition_clear = ясно
+condition_partly_cloudy = переменная облачность
+condition_overcast = пасмурно
+condition_fog = туман
+condition_drizzle = морось
+condition_rain = дождь
+condition_snow = снег
+condition_thunderstorm = гроза
 
 ## For DATE: a date with its year
 

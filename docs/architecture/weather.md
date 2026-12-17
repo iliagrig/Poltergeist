@@ -13,7 +13,7 @@ $ uv run felix chat
 > какая погода в Токио
 Токио: сейчас 12 °C, ясно, вероятность осадков 0%.
 > what's the weather in London on Friday
-London, Friday, December 18: 4 to 9 °C, rain, 70% chance of precipitation.
+London, Friday, December 18: 4 to 9°C, rain, 70% chance of precipitation.
 > какая погода девятого мая
 На 9 мая прогноза нет.
 ```

@@ -2,7 +2,7 @@
 
 from datetime import date, timedelta
 from decimal import Decimal
-from typing import Final, Literal
+from typing import Annotated, Final, Literal
 from zoneinfo import ZoneInfo
 
 from pydantic import AwareDatetime, BaseModel, Field
@@ -66,6 +66,44 @@ class CannotCalculate(Reply, frozen=True):
     reason: Literal["division_by_zero", "too_big", "not_real"]
 
 
+type Condition = Literal[
+    "clear", "partly_cloudy", "overcast", "fog", "drizzle", "rain", "snow", "thunderstorm"
+]
+"""The weather in a word each pack has."""
+type Celsius = int
+type Percent = Annotated[int, Field(ge=0, le=100)]
+
+
+class WeatherNow(Reply, frozen=True):
+    """The weather now at home, or in `zone`, named by its city."""
+
+    kind: Literal["weather_now"] = "weather_now"
+    temperature: Celsius
+    condition: Condition
+    precipitation_chance: Percent
+    """Today's."""
+    zone: ZoneInfo | None = None
+
+
+class WeatherOn(Reply, frozen=True):
+    """The weather on `date` at home, or in `zone`."""
+
+    kind: Literal["weather_on"] = "weather_on"
+    date: date
+    low: Celsius
+    high: Celsius
+    condition: Condition
+    precipitation_chance: Percent
+    zone: ZoneInfo | None = None
+
+
+class NoForecast(Reply, frozen=True):
+    """No forecast for `date`: it's past, or too far ahead."""
+
+    kind: Literal["no_forecast"] = "no_forecast"
+    date: date
+
+
 class TimerStarted(Reply, frozen=True):
     """A timer started: it ends after `duration`."""
 
@@ -127,6 +165,9 @@ REPLY_KINDS: Final[tuple[type[Reply], ...]] = (
     DaysUntil,
     Calculated,
     CannotCalculate,
+    WeatherNow,
+    WeatherOn,
+    NoForecast,
     TimerStarted,
     TimerElapsed,
     TimersLeft,

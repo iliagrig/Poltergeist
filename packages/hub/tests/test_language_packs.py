@@ -7,6 +7,7 @@ from zoneinfo import ZoneInfo
 import pytest
 
 from felix_hub.adapters.fluent_packs import (
+    CONDITION_MESSAGES,
     DATE_WITH_YEAR,
     EXPRESSION_MESSAGES,
     UNIT_MESSAGES,
@@ -19,6 +20,7 @@ from felix_protocol import (
     CannotCalculate,
     CurrentTime,
     DaysUntil,
+    NoForecast,
     NoSuchTimer,
     NoTimers,
     Reply,
@@ -29,6 +31,8 @@ from felix_protocol import (
     TimerElapsed,
     TimersLeft,
     TimerStarted,
+    WeatherNow,
+    WeatherOn,
     WeekdayOf,
     WhichTimer,
 )
@@ -43,6 +47,11 @@ SAMPLES: dict[type[Reply], Reply] = {
     DaysUntil: DaysUntil(date=date(2027, 5, 9), days=143),
     Calculated: Calculated(expression="25 + 17", result=Decimal(42)),
     CannotCalculate: CannotCalculate(reason="division_by_zero"),
+    WeatherNow: WeatherNow(temperature=3, condition="overcast", precipitation_chance=80),
+    WeatherOn: WeatherOn(
+        date=date(2026, 12, 18), low=2, high=7, condition="rain", precipitation_chance=60
+    ),
+    NoForecast: NoForecast(date=date(2027, 5, 9)),
     TimerStarted: TimerStarted(duration=timedelta(minutes=5)),
     TimerElapsed: TimerElapsed(duration=timedelta(minutes=5)),
     TimersLeft: TimersLeft(left=[timedelta(minutes=4, seconds=52)]),
@@ -66,6 +75,7 @@ def test_every_pack_has_every_message(language: str) -> None:
         | UNIT_MESSAGES
         | {DATE_WITH_YEAR}
         | set(EXPRESSION_MESSAGES.values())
+        | CONDITION_MESSAGES
     )
 
 
@@ -284,3 +294,90 @@ def test_a_calculation_is_said_with_its_expression(reply: Reply, ru: str, en: st
     replies = Replies(PACKS, default="en", zone=UTC)
     result = Succeeded(result=reply.model_dump(mode="json"))
     assert (replies.outcome(result, "ru"), replies.outcome(result, "en")) == (ru, en)
+
+
+TOKYO = ZoneInfo("Asia/Tokyo")
+LONDON = ZoneInfo("Europe/London")
+
+
+@pytest.mark.parametrize(
+    ("reply", "ru", "en"),
+    [
+        (
+            WeatherNow(temperature=3, condition="overcast", precipitation_chance=80),
+            "Сейчас 3 °C, пасмурно, вероятность осадков 80%.",
+            "It's 3°C, overcast, 80% chance of precipitation.",
+        ),
+        (
+            WeatherNow(temperature=-12, condition="clear", precipitation_chance=0, zone=TOKYO),
+            "Токио: сейчас -12 °C, ясно, вероятность осадков 0%.",
+            "Tokyo: it's -12°C, clear, 0% chance of precipitation.",
+        ),
+        (
+            WeatherOn(date=THURSDAY, low=-3, high=1, condition="snow", precipitation_chance=90),
+            "Сегодня от -3 до 1 °C, снег, вероятность осадков 90%.",
+            "Today: -3 to 1°C, snow, 90% chance of precipitation.",
+        ),
+        (
+            WeatherOn(
+                date=date(2026, 12, 18), low=2, high=7, condition="drizzle", precipitation_chance=60
+            ),
+            "Завтра от 2 до 7 °C, морось, вероятность осадков 60%.",
+            "Tomorrow: 2 to 7°C, drizzle, 60% chance of precipitation.",
+        ),
+        (
+            WeatherOn(
+                date=date(2026, 12, 19), low=4, high=9, condition="rain", precipitation_chance=70
+            ),
+            "Суббота, 19 декабря: от 4 до 9 °C, дождь, вероятность осадков 70%.",
+            "Saturday, December 19: 4 to 9°C, rain, 70% chance of precipitation.",
+        ),
+        (
+            WeatherOn(
+                date=date(2026, 12, 18),
+                low=4,
+                high=9,
+                condition="partly_cloudy",
+                precipitation_chance=10,
+                zone=LONDON,
+            ),
+            "Лондон, завтра: от 4 до 9 °C, переменная облачность, вероятность осадков 10%.",
+            "London, tomorrow: 4 to 9°C, partly cloudy, 10% chance of precipitation.",
+        ),
+        (
+            WeatherOn(
+                date=date(2026, 12, 19),
+                low=4,
+                high=9,
+                condition="thunderstorm",
+                precipitation_chance=70,
+                zone=LONDON,
+            ),
+            "Лондон, суббота, 19 декабря: от 4 до 9 °C, гроза, вероятность осадков 70%.",
+            "London, Saturday, December 19: 4 to 9°C, thunderstorm, 70% chance of precipitation.",
+        ),
+        (
+            NoForecast(date=date(2027, 5, 9)),
+            "На 9 мая прогноза нет.",  # noqa: RUF001 - Russian
+            "There's no forecast for May 9.",
+        ),
+    ],
+)
+def test_the_weather_is_said_for_its_day_and_place(reply: Reply, ru: str, en: str) -> None:
+    replies = Replies(PACKS, default="en", zone=UTC)
+    result = Succeeded(result=reply.model_dump(mode="json"))
+    assert (replies.outcome(result, "ru"), replies.outcome(result, "en")) == (ru, en)
+
+
+@pytest.mark.parametrize(
+    ("day", "said"),
+    [
+        (date(2026, 12, 18), "18 декабря будет пятница."),
+        (date(2026, 12, 19), "19 декабря будет суббота."),
+    ],
+)
+def test_tomorrow_is_the_future_to_a_message_that_doesnt_tell_it(day: date, said: str) -> None:
+    replies = Replies(PACKS, default="en", zone=UTC)
+    assert (
+        replies.outcome(Succeeded(result=WeekdayOf(date=day).model_dump(mode="json")), "ru") == said
+    )

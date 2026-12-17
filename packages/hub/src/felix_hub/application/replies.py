@@ -93,6 +93,8 @@ class Replies:
                 return value.astimezone(zone)
             case bool():  # for a pack to select on
                 return "true" if value else "false"
+            case None:  # for a pack to select on: no zone means home
+                return "none"
             case str() | int() | float() | Decimal() | date() | timedelta() | ZoneInfo():
                 return value
             case list() if all(isinstance(item, timedelta) for item in value):
