@@ -6,8 +6,9 @@ import pytest
 import torch
 from livekit.wakeword_train import data, loop
 from livekit.wakeword_train.encoders import PretrainedEncoder
+from livekit.wakeword_train.nn import Detector
 
-from felix_training_wakeword import training
+from felix_training_wakeword import pools, training
 from felix_training_wakeword.clips import Clip
 from felix_training_wakeword.corpora import ROW, SAMPLE_RATE
 from felix_training_wakeword.dataset import write
@@ -31,7 +32,7 @@ def in_process(*args: Any, **kwargs: Any) -> torch.utils.data.DataLoader[Any]:
 
 
 @pytest.fixture
-def pools() -> Pools:
+def mix() -> Pools:
     rng = np.random.default_rng(0)
     return Pools(
         speech=np.zeros((1, ROW), np.int16),
@@ -43,7 +44,7 @@ def pools() -> Pools:
 
 def test_a_few_steps_train_on_our_noise_and_rooms(
     encoder: PretrainedEncoder,
-    pools: Pools,
+    mix: Pools,
     kept: list[Clip],
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
@@ -55,7 +56,7 @@ def test_a_few_steps_train_on_our_noise_and_rooms(
     start = encoder.bake("felix")
     before = [p.detach().clone() for p in start.head.parameters()]
 
-    trained = training.train(start, write(kept, "Ф+еликс", tmp_path / "set"), pools, 2, "cpu")
+    trained = training.train(start, write(kept, "Ф+еликс", tmp_path / "set"), mix, 2, "cpu")
 
     after = list(trained.head.parameters())
     assert any(not torch.equal(b, a) for b, a in zip(before, after, strict=True))
@@ -67,3 +68,26 @@ def test_the_trainer_reads_the_dataset(kept: list[Clip], tmp_path: Path) -> None
     sets = data.load_clipsets(str(root))
     assert len(sets["positive"]) == len(kept)
     assert list(sets["positive"].ends) == [int(c.span.end * SAMPLE_RATE) for c in kept]
+
+
+def test_a_rerun_reuses_the_trained_weights(
+    encoder: PretrainedEncoder, kept: list[Clip], tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    runs = []
+
+    def nudged(start: Detector, *_: object) -> Detector:
+        runs.append(start)
+        with torch.no_grad():
+            next(start.head.parameters()).add_(1.0)
+        return start
+
+    monkeypatch.setattr(training, "train", nudged)
+    monkeypatch.setattr(pools, "load", lambda: None)
+    first = training.fine_tuned(encoder.bake("felix"), kept, "Ф+еликс", tmp_path, 2)
+
+    again = training.fine_tuned(encoder.bake("felix"), kept, "Ф+еликс", tmp_path, 2)
+    other = training.fine_tuned(encoder.bake("feliks"), kept, "Ф+еликс", tmp_path, 2)
+
+    assert len(runs) == 2, "the same start and clips trained once; another spelling again"
+    assert torch.equal(next(again.head.parameters()), next(first.head.parameters()))
+    assert other is runs[1]

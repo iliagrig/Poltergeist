@@ -184,7 +184,8 @@ flowchart LR
 - **Commands** come from `evals/intents` and a list of everyday ones, in Russian and English, so the word runs into the sounds users will put after it.
 - **Where the word ends:** the training voices say the whole phrase, and faster-whisper's word timestamps find the end. Whisper cuts quiet endings, «Феликс» loses its «с» by 0.1 to 0.3 s, so the end moves on to where the sound stops: across the stop before «с», never past the next word's start. The trainer counts frames up to 0.5 s after the end as positive and ignores the 0.25 s before it.
 - **What's dropped:** a clip where Whisper doesn't hear its word or confusable, or hears the word where it shouldn't.
-- **Each TTS in its own environment:** qwen-tts pins transformers, VoxCPM2 pulls gradio and modelscope, CosyVoice3 isn't on PyPI and wants Python 3.10. Each runs as a uv script with pinned dependencies and writes WAV files; clips and transcripts are cached, so a stopped run resumes.
+- **Each TTS in its own environment:** qwen-tts pins transformers, VoxCPM2 pulls gradio and modelscope, CosyVoice3 isn't on PyPI and wants Python 3.10. Each runs as a uv script with pinned dependencies and writes WAV files.
+- **Cached:** clips, transcripts and trained weights. A stopped run resumes; a rerun that changes only calibration or evals doesn't train again.
 - **By ear:** 20 clips of each model and kind go to `listen/`, since only Silero's stress is controllable.
 - `--scale 0.01` runs the whole thing on 1% of the clips and steps; `--confusable` adds words it mustn't be taken for.
 - **Steps:** livekit-wakeword's defaults: 5,000 steps of 256 windows of 2.56 s, the encoder's top 2 blocks at a 10× lower rate than the head.

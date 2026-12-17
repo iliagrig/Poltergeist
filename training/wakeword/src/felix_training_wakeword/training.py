@@ -1,5 +1,6 @@
 """Fine-tuning a baked detector on its clips: livekit-wakeword's trainer, our noise and rooms."""
 
+import hashlib
 import logging
 from collections.abc import Sequence
 from dataclasses import dataclass, replace
@@ -7,6 +8,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 import numpy as np
+import torch
 from livekit.wakeword_train import data, loop
 from livekit.wakeword_train.encoders import PretrainedEncoder
 from livekit.wakeword_train.nn import Detector
@@ -81,6 +83,27 @@ class Baked:
     negatives: Negatives
 
 
+def fine_tuned(
+    start: Detector, clips: Sequence[Clip], word: str, folder: Path, steps: int
+) -> Detector:
+    """`start` trained on `clips`, once: a rerun that changes calibration or evals reuses it."""
+    key = hashlib.sha256(f"{steps}|{P_PARTY}".encode())
+    for param in start.state_dict().values():  # the spelling it was baked for
+        key.update(param.detach().cpu().numpy().tobytes())
+    for clip in sorted(f"{c.model}-{c.job.id}" for c in clips):
+        key.update(clip.encode())
+    saved = folder / f"trained-{key.hexdigest()[:12]}.pt"
+    if saved.exists():
+        logger.info("training: done before, %s", saved.name)
+        start.load_state_dict(torch.load(saved, map_location="cpu"))
+        return start
+    device = loop.default_device()
+    logger.info("training: %d steps on %s", steps, device)
+    trained = train(start, write(clips, word, folder / "dataset"), pools.load(), steps, device)
+    torch.save(trained.state_dict(), saved)
+    return trained
+
+
 def train_word(
     start: Baked, clips: tuple[Sequence[Clip], Sequence[Clip]], folder: Path, steps: int
 ) -> Outcome:
@@ -91,9 +114,7 @@ def train_word(
     train_clips, eval_clips = clips
     encoder, baked = start.encoder, start.rating
     device = loop.default_device()
-    dataset = write(train_clips, baked.word, folder / "dataset")
-    logger.info("training: %d steps on %s", steps, device)
-    trained = train(encoder.bake(baked.baked), dataset, pools.load(), steps, device)
+    trained = fine_tuned(encoder.bake(baked.baked), train_clips, baked.word, folder, steps)
     rating = rate_detector(trained, baked.word, baked.baked, list(start.clips), start.negatives)
     positives: dict[str, list[np.ndarray]] = {}
     for clip in eval_clips:
