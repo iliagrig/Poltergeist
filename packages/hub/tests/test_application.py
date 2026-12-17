@@ -111,7 +111,9 @@ def reply(
     """Already read: `said` holds its text."""
     replies = Replies(packs or Packs(), default="en", zone=zone)
     commands = CommandRegistry(clock().commands.values())
-    assistant = Assistant(Commands(), commands, replies, Jobs(InMemory(), replies), detector)
+    assistant = Assistant(
+        Commands(), commands, replies, Jobs(InMemory(), replies), detector=detector
+    )
 
     async def read() -> Answer:
         answer = await assistant.answer(text, heard_in=heard_in, actor=ANN)

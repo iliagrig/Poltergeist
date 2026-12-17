@@ -63,7 +63,7 @@ The hub's file has one table per part:
 |---|---|
 | `version` | The schema version, 1 |
 | `[hub]` | `language`; `timezone`, which commands get as `ctx.zone`; `listen` and `url`: where nodes connect and what `felix invite` tells them ([node](node.md#config)) |
-| `[providers]` | Providers per port in order of preference, e.g. `embedder = ["fastembed"]`, `language_detector = ["lingua"]` ([0008](../adr/0008-providers-with-fallbacks.md)) |
+| `[providers]` | Providers per port in order of preference, e.g. `embedder = ["fastembed"]`, `language_detector = ["lingua"]`, `language_model = ["anthropic"]` ([0008](../adr/0008-providers-with-fallbacks.md)) |
 | `[plugins.<name>]` | That plugin's settings, plus `enabled = false` to turn it off |
 
 The node's file has `[node]`, `[voice]` and its plugins: [node](node.md#config). Joined nodes and tokens are state, not config: [joining](node.md#joining).

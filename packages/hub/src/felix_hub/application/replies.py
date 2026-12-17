@@ -63,11 +63,14 @@ class Replies:
     def not_understood(self, language: str | None) -> str:
         return self._say(language, NOT_UNDERSTOOD)
 
+    def failed(self, language: str | None) -> str:
+        return self._say(language, FAILED)
+
     def outcome(self, outcome: Outcome, language: str | None) -> str:
         match outcome:
             case Succeeded(result=result):
                 try:
-                    reply = _reply_kind(result)
+                    reply = reply_kind(result)
                 except ValidationError:
                     log.exception("a result claims a reply kind it doesn't match")
                     return self._say(language, FAILED)
@@ -103,7 +106,8 @@ class Replies:
                 raise TypeError(f"a message can't say a {type(value).__name__}")
 
 
-def _reply_kind(result: JsonValue) -> Reply | None:
+def reply_kind(result: JsonValue) -> Reply | None:
+    """The kind `result` claims; None if it claims none. ValidationError if it breaks it."""
     if not isinstance(result, dict) or not isinstance(kind := result.get("kind"), str):
         return None
     reply = KINDS.get(kind)

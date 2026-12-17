@@ -1,12 +1,29 @@
 import logging
 from collections.abc import Iterable
+from dataclasses import dataclass
+from datetime import tzinfo
+from typing import Protocol
 
 from pydantic import JsonValue
 
-from felix_protocol import CommandSpec, ErrorCode, Failed, Outcome, Succeeded
-from felix_sdk import Command, CommandError, Context
+from felix_protocol import Actor, CommandSpec, ErrorCode, Failed, Outcome, Succeeded
+from felix_sdk import Command, CommandError, Context, Jobs
 
 log = logging.getLogger(__name__)
+
+
+class Scheduler(Protocol):
+    def of(self, plugin: str, actor: Actor, language: str) -> Jobs:
+        """A command call's jobs: its plugin's, from its actor's node, said in the turn's
+        language."""
+        ...
+
+
+@dataclass(frozen=True)
+class TurnContext:
+    actor: Actor
+    jobs: Jobs
+    zone: tzinfo
 
 
 class CommandRegistry:

@@ -1,10 +1,12 @@
 """Fakes for testing plugins without a hub."""
 
+from collections.abc import AsyncIterator, Sequence
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, tzinfo
 
 from felix_protocol import Actor, Reply
 from felix_sdk.jobs import Job
+from felix_sdk.providers import Message, Replay, Tool, ToolCall
 
 
 @dataclass
@@ -33,3 +35,32 @@ class FakeContext:
     actor: Actor = field(default_factory=lambda: Actor(node="test"))
     jobs: FakeJobs = field(default_factory=FakeJobs)
     zone: tzinfo = UTC
+
+
+type Step = Sequence[str | ToolCall | Replay | Exception]
+
+
+@dataclass
+class Asked:
+    system: str
+    messages: list[Message]
+    tools: list[Tool]
+
+
+@dataclass
+class FakeLanguageModel:
+    """Writes `steps` in order, one per `respond`: an exception in a step is raised there."""
+
+    steps: list[Step]
+    asked: list[Asked] = field(default_factory=list)
+
+    async def respond(
+        self, system: str, messages: Sequence[Message], tools: Sequence[Tool]
+    ) -> AsyncIterator[str | ToolCall | Replay]:
+        self.asked.append(Asked(system, list(messages), list(tools)))
+        if not self.steps:
+            raise AssertionError(f"asked for step {len(self.asked)}, given {len(self.asked) - 1}")
+        for item in self.steps.pop(0):
+            if isinstance(item, Exception):
+                raise item
+            yield item

@@ -11,9 +11,16 @@ from felix_runtime.plugins import (
     create,
     require_provider,
 )
-from felix_sdk import Embedder, LanguageDetector, Plugin, SpeechToText, TextToSpeech
+from felix_sdk import (
+    Embedder,
+    LanguageDetector,
+    LanguageModel,
+    Plugin,
+    SpeechToText,
+    TextToSpeech,
+)
 
-PORTS: Final = frozenset({Embedder, LanguageDetector, SpeechToText, TextToSpeech})
+PORTS: Final = frozenset({Embedder, LanguageDetector, LanguageModel, SpeechToText, TextToSpeech})
 """The ports the hub uses: a plugin that provides only others runs on the node."""
 
 
@@ -37,6 +44,15 @@ def start_language_detector(plugins: Sequence[Plugin], config: Config) -> Langua
     if isinstance(detector := create(chosen, config), LanguageDetector):
         return detector
     raise StartupError(f"language detector {chosen[0]} doesn't implement LanguageDetector")
+
+
+def start_language_model(plugins: Sequence[Plugin], config: Config) -> LanguageModel | None:
+    """The chosen LLM; without one, a phrase the fast path misses isn't understood."""
+    if (chosen := choose_provider(plugins, config, LanguageModel)) is None:
+        return None
+    if isinstance(model := create(chosen, config), LanguageModel):
+        return model
+    raise StartupError(f"language model {chosen[0]} doesn't implement LanguageModel")
 
 
 def start_speech_to_text(plugins: Sequence[Plugin], config: Config) -> SpeechToText:

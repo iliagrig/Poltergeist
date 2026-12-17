@@ -1,30 +1,15 @@
+import json
 import logging
 from collections.abc import AsyncIterable, AsyncIterator
-from dataclasses import dataclass
-from datetime import tzinfo
-from typing import Protocol
 
-from felix_hub.application.commands import CommandRegistry
+from felix_hub.application.agent import Agent, Done, TextDelta, ToolFinished, ToolStarted
+from felix_hub.application.commands import CommandRegistry, Scheduler, TurnContext
 from felix_hub.application.intents import IntentMatcher
 from felix_hub.application.replies import Replies
-from felix_protocol import Actor
-from felix_sdk import Jobs, LanguageDetector
+from felix_protocol import Actor, Failed
+from felix_sdk import LanguageDetector
 
 log = logging.getLogger(__name__)
-
-
-class Scheduler(Protocol):
-    def of(self, plugin: str, actor: Actor, language: str) -> Jobs:
-        """A command call's jobs: its plugin's, from its actor's node, said in the turn's
-        language."""
-        ...
-
-
-@dataclass(frozen=True)
-class TurnContext:
-    actor: Actor
-    jobs: Jobs
-    zone: tzinfo
 
 
 class Answer:
@@ -56,21 +41,27 @@ async def _whole(text: str) -> AsyncIterator[str]:
 
 
 class Assistant:
-    """Answers one phrase: find the command, run it, put the outcome into words."""
+    """Answers one phrase: find the command, run it, put the outcome into words.
 
-    def __init__(
+    A phrase the fast path misses goes to the agent, if there is one.
+    """
+
+    def __init__(  # noqa: PLR0913 - the fast path's four parts, then the optional ones
         self,
         matcher: IntentMatcher,
         commands: CommandRegistry,
         replies: Replies,
         jobs: Scheduler,
+        *,
         detector: LanguageDetector | None = None,
+        agent: Agent | None = None,
     ) -> None:
         self._matcher = matcher
         self._commands = commands
         self._replies = replies
         self._jobs = jobs
         self._detector = detector
+        self._agent = agent
 
     @property
     def languages(self) -> frozenset[str]:
@@ -84,6 +75,8 @@ class Assistant:
             await language_of(text, heard_in=heard_in, detector=self._detector, among=among)
         )
         intent = await self._matcher.match(text, language)
+        if intent is None and self._agent is not None:
+            return Answer(self._agent_answer(self._agent, text, language, actor), language)
         if intent is None:
             return Answer(self._replies.not_understood(language), language)
         plugin, _, _ = intent.command.partition(".")
@@ -91,6 +84,26 @@ class Assistant:
         context = TurnContext(actor, jobs, self._replies.zone)
         outcome = await self._commands.invoke(intent.command, intent.args, context)
         return Answer(self._replies.outcome(outcome, language), language)
+
+    async def _agent_answer(
+        self, agent: Agent, text: str, language: str, actor: Actor
+    ) -> AsyncIterator[str]:
+        """The agent's text as it's written. If it fails: the text so far, else `failed`."""
+        said = False
+        async for event in agent.run(text, language=language, actor=actor):
+            match event:
+                case TextDelta(text=piece):
+                    said = said or bool(piece.strip())
+                    yield piece
+                case ToolStarted(call=call):
+                    args = json.dumps(call.args, ensure_ascii=False)
+                    log.info("%s: agent runs %s %s", actor.node, call.name, args)
+                case ToolFinished(call=call, outcome=Failed(code=code)):
+                    log.info("%s: agent's %s failed: %s", actor.node, call.name, code)
+                case Done(error=str(error)):
+                    log.warning("%s: agent failed: %s", actor.node, error)
+                    if not said:
+                        yield self._replies.failed(language)
 
 
 async def language_of(

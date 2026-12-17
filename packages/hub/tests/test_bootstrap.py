@@ -1,8 +1,10 @@
 import asyncio
 import errno
+import io
 import json
 import logging
 import re
+import sys
 from collections.abc import AsyncIterable, AsyncIterator, Callable, Collection, Sequence
 from contextlib import asynccontextmanager
 from datetime import UTC, datetime
@@ -18,6 +20,7 @@ from felix_hub.application.voice import Voice
 from felix_runtime.state import HubKey, read_key, write_key
 from felix_sdk import (
     Embedder,
+    LanguageModel,
     Plugin,
     SpeechToText,
     TextToSpeech,
@@ -25,6 +28,7 @@ from felix_sdk import (
     VoiceActivityDetector,
     secret,
 )
+from felix_sdk.testing import FakeLanguageModel, Step
 
 
 class Letters:
@@ -403,3 +407,23 @@ def test_nodes_remove_revokes_a_joined_node(
         "Removed kitchen: the hub drops it within 10 s.\n",
         "felix: no node joined as kitchen\n",
     )
+
+
+def llm(*steps: Step) -> Plugin:
+    plugin = Plugin("llm")
+
+    @plugin.provider
+    def model() -> LanguageModel:
+        return FakeLanguageModel(list(steps))
+
+    return plugin
+
+
+@pytest.mark.usefixtures("home")
+def test_chat_prints_the_agents_answer_to_what_the_fast_path_misses(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    installed(monkeypatch, letters(), llm(["Лев ", "Толстой."]))
+    monkeypatch.setattr(sys, "stdin", io.StringIO("кто написал «Войну и мир»\n"))
+    assert bootstrap.main(["chat"]) == 0
+    assert capsys.readouterr().out == "Лев Толстой.\n"
