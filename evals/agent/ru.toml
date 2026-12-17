@@ -24,3 +24,30 @@
 "сколько осталось на таймере" = [{ "timers.left" = {} }]
 "отмени таймер" = [{ "timers.cancel" = {} }]
 "какое число будет через неделю" = [{ "clock.date" = { day = "+7" } }]
+
+# After a conversation: the agent answers `before` first, then the phrase that leans on it.
+
+[[conversation]]
+before = ["какая погода в Париже"]
+phrase = "а в Лондоне"
+expected = [{ "weather.forecast" = { zone = "Europe/London" } }]
+
+[[conversation]]
+before = ["который час в Токио"]
+phrase = "а в Нью-Йорке"
+expected = [{ "clock.time_in" = { zone = "America/New_York" } }]
+
+[[conversation]]
+before = ["сколько будет 17 на 23"]
+phrase = "а на 24"
+expected = [{ "calculator.calculate" = { expression = "17 * 24" } }]
+
+[[conversation]]
+before = ["кто написал «Войну и мир»"]
+phrase = "а когда он родился"
+expected = []
+
+[[conversation]]
+before = ["поставь таймер на 10 минут", "какая завтра погода"]
+phrase = "а послезавтра"
+expected = [{ "weather.forecast" = { day = "+2" } }]

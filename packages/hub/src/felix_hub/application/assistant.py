@@ -1,9 +1,11 @@
 import json
 import logging
-from collections.abc import AsyncIterable, AsyncIterator
+from collections.abc import AsyncIterable, AsyncIterator, Callable, Sequence
+from functools import partial
 
 from felix_hub.application.agent import Agent, Done, TextDelta, ToolFinished, ToolStarted
 from felix_hub.application.commands import CommandRegistry, Scheduler, TurnContext
+from felix_hub.application.conversation import Conversations, Exchange
 from felix_hub.application.intents import IntentMatcher
 from felix_hub.application.replies import Replies
 from felix_protocol import Actor, Failed
@@ -15,21 +17,30 @@ log = logging.getLogger(__name__)
 class Answer:
     """What Felix says, as it's written: a pack's message comes in one piece.
 
-    Read it once, `async for piece in answer`; `said` keeps what has been read.
+    Read it once, `async for piece in answer`; `said` keeps what has been read, and `then` gets it
+    once all of it has.
     """
 
-    def __init__(self, text: str | AsyncIterable[str], language: str) -> None:
+    def __init__(
+        self,
+        text: str | AsyncIterable[str],
+        language: str,
+        *,
+        then: Callable[[str], object] = lambda _: None,
+    ) -> None:
         self.language = language
         """Of the pack the text comes from, so speech says it in that language."""
         self.whole = isinstance(text, str)
         """Written at once, as a pack's message is: spoken in one go."""
         self.said = ""
         self._pieces = _whole(text) if isinstance(text, str) else aiter(text)
+        self._then = then
 
     async def __aiter__(self) -> AsyncIterator[str]:
         async for piece in self._pieces:
             self.said += piece
             yield piece
+        self._then(self.said)
 
     async def text(self) -> str:
         """All of it, once written."""
@@ -45,7 +56,8 @@ async def _whole(text: str) -> AsyncIterator[str]:
 class Assistant:
     """Answers one phrase: find the command, run it, put the outcome into words.
 
-    A phrase the fast path misses goes to the agent, if there is one.
+    A phrase the fast path misses goes to the agent, if there is one, with the node's conversation.
+    Each answer joins that conversation once it has all been read.
     """
 
     def __init__(  # noqa: PLR0913 - the fast path's four parts, then the optional ones
@@ -57,6 +69,7 @@ class Assistant:
         *,
         detector: LanguageDetector | None = None,
         agent: Agent | None = None,
+        conversations: Conversations | None = None,
     ) -> None:
         self._matcher = matcher
         self._commands = commands
@@ -64,6 +77,7 @@ class Assistant:
         self._jobs = jobs
         self._detector = detector
         self._agent = agent
+        self._conversations = conversations or Conversations()
 
     @property
     def languages(self) -> frozenset[str]:
@@ -76,23 +90,26 @@ class Assistant:
         language = self._replies.pack_for(
             await language_of(text, heard_in=heard_in, detector=self._detector, among=among)
         )
+        remember = partial(self._conversations.add, actor.node, text, language)
         intent = await self._matcher.match(text, language)
         if intent is None and self._agent is not None:
-            return Answer(self._agent_answer(self._agent, text, language, actor), language)
+            earlier = self._conversations.of(actor.node)
+            written = self._agent_answer(self._agent, text, language, actor, earlier)
+            return Answer(written, language, then=remember)
         if intent is None:
-            return Answer(self._replies.not_understood(language), language)
+            return Answer(self._replies.not_understood(language), language, then=remember)
         plugin, _, _ = intent.command.partition(".")
         jobs = self._jobs.of(plugin, actor, language)
         context = TurnContext(actor, jobs, self._replies.zone)
         outcome = await self._commands.invoke(intent.command, intent.args, context)
-        return Answer(self._replies.outcome(outcome, language), language)
+        return Answer(self._replies.outcome(outcome, language), language, then=remember)
 
     async def _agent_answer(
-        self, agent: Agent, text: str, language: str, actor: Actor
+        self, agent: Agent, text: str, language: str, actor: Actor, earlier: Sequence[Exchange]
     ) -> AsyncIterator[str]:
         """The agent's text as it's written. If it fails: the text so far, else `failed`."""
         said = False
-        async for event in agent.run(text, language=language, actor=actor):
+        async for event in agent.run(text, language=language, actor=actor, earlier=earlier):
             match event:
                 case TextDelta(text=piece):
                     said = said or bool(piece.strip())

@@ -26,3 +26,30 @@
 "how long is left on my timer" = [{ "timers.left" = {} }]
 "cancel the timer" = [{ "timers.cancel" = {} }]
 "what's the date a week from today" = [{ "clock.date" = { day = "+7" } }]
+
+# After a conversation: the agent answers `before` first, then the phrase that leans on it.
+
+[[conversation]]
+before = ["what's the weather in Paris"]
+phrase = "and in London"
+expected = [{ "weather.forecast" = { zone = "Europe/London" } }]
+
+[[conversation]]
+before = ["what time is it in Tokyo"]
+phrase = "and in New York"
+expected = [{ "clock.time_in" = { zone = "America/New_York" } }]
+
+[[conversation]]
+before = ["what's the weather tomorrow"]
+phrase = "and in Berlin"
+expected = [{ "weather.forecast" = { day = "+1", zone = "Europe/Berlin" } }]
+
+[[conversation]]
+before = ["who wrote War and Peace"]
+phrase = "when was he born"
+expected = []
+
+[[conversation]]
+before = ["set a ten minute timer", "what's the weather tomorrow"]
+phrase = "and the day after"
+expected = [{ "weather.forecast" = { day = "+2" } }]

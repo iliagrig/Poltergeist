@@ -11,6 +11,7 @@ from felix_hub.application import agent as agent_module
 from felix_hub.application.agent import SYSTEM, Agent, readable
 from felix_hub.application.assistant import Assistant
 from felix_hub.application.commands import CommandRegistry
+from felix_hub.application.conversation import Conversations
 from felix_hub.application.intents import Intent
 from felix_hub.application.jobs import InMemory, Jobs
 from felix_hub.application.replies import Arg, Replies
@@ -32,6 +33,7 @@ VIENNA = ZoneInfo("Europe/Vienna")
 NOW = datetime(2026, 12, 17, 13, 5, tzinfo=UTC)
 """Thursday 14:05 at home."""
 ANN = Actor(node="kitchen", user="ann")
+BOB = Actor(node="bedroom", user="bob")
 WAR_AND_PEACE = "кто написал «Войну и мир»"
 
 
@@ -212,6 +214,64 @@ def test_commands_run_as_the_turns_actor_at_home() -> None:
     answered(model)
     [result] = model.asked[1].messages[-1].results
     assert result.content == {"node": "kitchen", "zone": "Europe/Vienna"}
+
+
+class TimeOnly:
+    """A fast path that knows only «который час»."""
+
+    async def match(self, text: str, language: str) -> Intent | None:  # noqa: ARG002 - the port's signature
+        return Intent("clock.now") if text == "который час" else None
+
+
+def conversing(model: LanguageModel) -> Assistant:
+    replies = Replies(Packs(), default="en", zone=VIENNA)
+    commands = CommandRegistry(clock().commands.values())
+    jobs = Jobs(InMemory(), replies)
+    agent = Agent(model, commands, jobs, zone=lambda: VIENNA, now=lambda: NOW)
+    talks = Conversations(lambda: NOW)
+    return Assistant(TimeOnly(), commands, replies, jobs, agent=agent, conversations=talks)
+
+
+def talk(assistant: Assistant, *turns: tuple[Actor, str]) -> list[str]:
+    async def answers() -> list[str]:
+        return [
+            await (await assistant.answer(text, actor=actor, heard_in="ru")).text()
+            for actor, text in turns
+        ]
+
+    return asyncio.run(answers())
+
+
+def test_the_agent_hears_the_nodes_conversation_the_fast_paths_turns_too() -> None:
+    model = FakeLanguageModel([["Токио: 22:05."], ["Лев Толстой."]])
+    talk(conversing(model), (ANN, "который час"), (ANN, "и в Токио"), (BOB, WAR_AND_PEACE))
+    time = "Home time: Thursday 2026-12-17 14:05, Europe/Vienna"
+    assert model.asked[0].messages == [
+        Message("user", text=f"Phrase: который час\nAnswer in: ru\n{time}"),
+        Message("assistant", text="ru current_time"),
+        Message("user", text=f"Phrase: и в Токио\nAnswer in: ru\n{time}"),
+    ]
+    assert len(model.asked[1].messages) == 1, "another node's conversation is its own"
+
+
+def test_the_agents_own_replies_join_the_conversation() -> None:
+    model = FakeLanguageModel([["Лев ", "Толстой."], ["Родился в 1828 году."]])
+    talk(conversing(model), (ANN, WAR_AND_PEACE), (ANN, "когда он родился"))
+    assert model.asked[1].messages[1] == Message("assistant", text="Лев Толстой.")
+
+
+def test_an_answer_not_read_to_its_end_stays_out_of_the_conversation() -> None:
+    model = FakeLanguageModel([["Лев ", "Толстой."], ["Понятия не имею."]])
+    assistant = conversing(model)
+
+    async def cut_short() -> None:
+        answer = await assistant.answer(WAR_AND_PEACE, actor=ANN, heard_in="ru")
+        async for _ in answer:
+            break
+
+    asyncio.run(cut_short())
+    talk(assistant, (ANN, "когда он родился"))
+    assert len(model.asked[1].messages) == 1
 
 
 def test_text_of_a_later_step_starts_a_sentence_of_its_own() -> None:

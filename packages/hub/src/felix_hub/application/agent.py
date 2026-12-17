@@ -4,7 +4,7 @@ what came of them. See docs/architecture/agent.md."""
 import asyncio
 import logging
 import time
-from collections.abc import AsyncGenerator, AsyncIterator, Awaitable, Callable, Iterable
+from collections.abc import AsyncGenerator, AsyncIterator, Awaitable, Callable, Iterable, Sequence
 from dataclasses import dataclass, field
 from datetime import UTC, date, datetime, tzinfo
 from typing import Final
@@ -13,6 +13,7 @@ from zoneinfo import ZoneInfo
 from pydantic import JsonValue, ValidationError
 
 from felix_hub.application.commands import CommandRegistry, Scheduler, TurnContext
+from felix_hub.application.conversation import Exchange
 from felix_hub.application.replies import reply_kind
 from felix_protocol import Actor, CommandSpec, Failed, JsonSchema, Outcome, Succeeded
 from felix_sdk import LanguageModel, Message, Replay, Tool, ToolCall, ToolResult
@@ -43,6 +44,11 @@ language, even when the phrase mixes languages or names something in English.
 - Home time: the home's local weekday, date, time and time zone, such as "Thursday 2026-12-17 \
 14:05, Europe/Vienna". Use it to turn words such as "today", "tomorrow" or "on Friday" into the \
 dates your tools take.
+
+Messages before the last one, if any, are this room's conversation from the last few minutes: \
+earlier phrases and your replies to them. The last phrase may lean on them: after the weather in \
+Paris, "а в Лондоне?" asks for the weather in London. Answer only the last phrase: what earlier \
+ones asked for is done, so never run their commands again.
 
 The person is at home, near the speaker. "Here", "the house" and "at home" mean this home.
 
@@ -194,9 +200,20 @@ class Agent:
         self._now = now
         self._tools = tools_of(commands.specs)
 
-    async def run(self, text: str, *, language: str, actor: Actor) -> AsyncIterator[AgentEvent]:
-        """Ends with `Done`. `language`: the one to answer in, as the packs name it."""
-        messages = [Message("user", text=self.message(text, language))]
+    async def run(
+        self, text: str, *, language: str, actor: Actor, earlier: Sequence[Exchange] = ()
+    ) -> AsyncIterator[AgentEvent]:
+        """Ends with `Done`. `language`: the one to answer in, as the packs name it. `earlier`: the
+        conversation so far."""
+        messages = [
+            message
+            for turn in earlier
+            for message in (
+                Message("user", text=self.message(turn.phrase, turn.language, at=turn.at)),
+                Message("assistant", text=turn.reply),
+            )
+        ]
+        messages.append(Message("user", text=self.message(text, language)))
         clock = _Clock()
         written = ""
         try:
@@ -258,10 +275,10 @@ class Agent:
             if isinstance(stream, AsyncGenerator):
                 await stream.aclose()  # a reader that stops reading stops the request
 
-    def message(self, text: str, language: str) -> str:
-        """The turn's message: the phrase and what to know with it."""
+    def message(self, text: str, language: str, *, at: datetime | None = None) -> str:
+        """A turn's message: the phrase and what to know with it, `at` its time, else now."""
         zone = self._zone()
-        now = self._now().astimezone(zone)
+        now = (at or self._now()).astimezone(zone)
         name = zone.key if isinstance(zone, ZoneInfo) else now.tzname()
         return f"Phrase: {text}\nAnswer in: {language}\nHome time: {_when(now)}, {name}"
 
