@@ -150,16 +150,14 @@ Training fine-tunes the baked model on many voices saying the word, alone and ru
 ```
 $ cd training/wakeword
 $ uv run felix-wakeword train Ф+еликс --name felix
-clips to train on: 2913 positive, 1452 confusable, 146 speech
-clips for evals: 476 positive, 139 confusable; to listen to: ~/.cache/felix/wakeword/clips/felix/listen
-training and evals: 5000 steps, 65 min
+clips to train on: 2620 positive, 1404 confusable, 149 speech
+clips for evals: 705 positive, 258 confusable; to listen to: ~/.cache/felix/wakeword/clips/felix/listen
+training and evals: 5000 steps, 60 min
           misses  alarms/h  misses at 1/h  confusables  held-out Qwen
-baked      31.0%      0.90          30.2%        12.0%          28.0%
-trained     3.9%      1.10           4.1%         3.0%           1.2%
+baked      82.6%      0.36          78.6%         0.0%          91.8%
+trained    28.5%      0.76          25.6%         0.8%          20.9%
 felix.onnx, felix.json
 ```
-
-The numbers above are the shape of the output, not results.
 
 ```mermaid
 flowchart LR
