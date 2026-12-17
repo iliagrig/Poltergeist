@@ -1,14 +1,17 @@
 import json
 from pathlib import Path
+from unittest.mock import Mock
 
 import numpy as np
 import onnxruntime as ort
 import pytest
 from livekit.wakeword_train.encoders import PretrainedEncoder
 
-from felix_training_wakeword import cli
+from felix_training_wakeword import cli, model
 from felix_training_wakeword.calibration import Calibration, Negatives
+from felix_training_wakeword.evals import Result
 from felix_training_wakeword.rating import Rating
+from felix_training_wakeword.training import Outcome
 from felix_training_wakeword.voices import Voices
 
 
@@ -74,3 +77,41 @@ def test_bake_writes_a_model_a_node_can_stream(
     }
     score = session.run(["score"], {"chunk": np.zeros((1, 1280), np.float32), **state})[0]
     assert 0 <= float(score.squeeze()) <= 1
+
+
+def test_train_wants_confusables_for_a_word_it_has_none_for(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.setattr(cli, "load_tools", lambda: pytest.fail("loaded the tools"))
+
+    with pytest.raises(SystemExit):
+        cli.main(["train", "Тимоф+ей"])
+
+    assert "--confusable" in capsys.readouterr().err
+
+
+def test_a_trained_model_reports_evals_not_its_rating(
+    encoder: PretrainedEncoder, tmp_path: Path
+) -> None:
+    about = {"spellings": ["феликс"], "evals": {"misses": 0.04, "false_alarms": 0.9}}
+
+    model.write(encoder.bake("felix"), rating(0.99), "felix", tmp_path, about)
+
+    meta = json.loads((tmp_path / "felix.json").read_text())
+    assert "rating" not in meta
+    assert meta["evals"] == {"misses": 0.04, "false_alarms": 0.9}
+
+
+def test_the_report_puts_baked_and_trained_side_by_side() -> None:
+    def r(misses: float) -> Result:
+        return Result(misses, 1.0, misses, 0.1)
+
+    outcome = Outcome(
+        Mock(), rating(0.9), {"baked": r(0.3), "trained": r(0.04)}, {"trained": r(0.01)}
+    )
+
+    lines = cli.report(outcome)
+
+    assert lines[1].split()[:2] == ["baked", "30.0%"]
+    assert lines[2].split()[-1] == "1.0%"
+    assert outcome.ships

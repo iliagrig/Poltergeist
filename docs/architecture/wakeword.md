@@ -130,7 +130,7 @@ The bands are a start: they move once live recordings show how synthetic ratings
 | Rooms | Calibration: 300 rooms simulated with pyroomacoustics. Evals add BUT ReverbDB: 9 real rooms | Calibration, evals |
 
 - `sources.toml` names each dataset and model with its license, URL and use. A run that uses a source missing from it fails.
-- Left out: ElevenLabs and LiveKit Inference, whose terms forbid it; Piper, a GPL engine with two Russian voices; Golos, CHiME, DEMAND, share-alike; OpenSTT, ESC-50, WHAM!, non-commercial; AudioSet, MIT's room survey and DNS noise, unclear licenses. livekit-wakeword calibrates on the last two by default: the tool brings its own pools.
+- Left out: ElevenLabs and LiveKit Inference, whose terms forbid it; Piper, a GPL engine with two Russian voices; Golos, CHiME, DEMAND, share-alike; OpenSTT, ESC-50, WHAM!, non-commercial; AudioSet, MIT's room survey and DNS noise, unclear licenses. livekit-wakeword calibrates and trains on the last two by default: the tool brings its own pools.
 - Left out of evals: ACE, CC BY on Zenodo but CC BY-ND on its owners' page; M-AILABS, a custom license on its last host, likely the same recordings as Russian LibriSpeech. Russian LibriSpeech drops «Ледяной поход»: public domain in the USA, under copyright in Russia.
 - Live recordings live in `~/.local/share/felix/recordings`, outside the repo.
 
@@ -150,9 +150,13 @@ Training fine-tunes the baked model on many voices saying the word, alone and ru
 ```
 $ cd training/wakeword
 $ uv run felix-wakeword train Ф+еликс --name felix
-clips: 3000 of «Феликс», 1500 of its confusables; ASR dropped 140 that didn't say them
-training: 5000 steps on mps, 43 min
-evals: misses 3.9% at 1 false alarm an hour, baked 31%: felix.onnx, felix.json
+clips to train on: 2913 positive, 1452 confusable, 146 speech
+clips for evals: 476 positive, 139 confusable; to listen to: ~/.cache/felix/wakeword/clips/felix/listen
+training and evals: 5000 steps, 65 min
+          misses  alarms/h  misses at 1/h  confusables  held-out Qwen
+baked      31.0%      0.90          30.2%        12.0%          28.0%
+trained     3.9%      1.10           4.1%         3.0%           1.2%
+felix.onnx, felix.json
 ```
 
 The numbers above are the shape of the output, not results.
@@ -182,8 +186,9 @@ flowchart LR
 - **What's dropped:** a clip where Whisper doesn't hear its word or confusable, or hears the word where it shouldn't.
 - **Each TTS in its own environment:** qwen-tts pins transformers, VoxCPM2 pulls gradio and modelscope, CosyVoice3 isn't on PyPI and wants Python 3.10. Each runs as a uv script with pinned dependencies and writes WAV files; clips and transcripts are cached, so a stopped run resumes.
 - **By ear:** 20 clips of each model and kind go to `listen/`, since only Silero's stress is controllable.
+- `--scale 0.01` runs the whole thing on 1% of the clips and steps; `--confusable` adds words it mustn't be taken for.
 - **Steps:** livekit-wakeword's defaults: 5,000 steps of 256 windows of 2.56 s, the encoder's top 2 blocks at a 10× lower rate than the head.
-- **Ships** only if the evals improve: fewer node misses at the same false alarms on held-out voices, with system false alarms within the target. Otherwise the baked model stays.
+- **Ships** only if the evals improve: fewer node misses at 1 false alarm an hour on the eval negatives, and at most 2 an hour at the model's own 0.5. Otherwise the baked model stays. System false alarms join the rule with the system evals.
 
 ### Voices
 
@@ -228,6 +233,7 @@ wakeword felix + gladia: misses 5.8%, 0.04 false alarms an hour; spellings: фе
 | Word end to `phrase_start` | Positives | ≤ 0.3 s |
 | End to end | «Феликс, …» before each phrase of `evals/intents`, in eval voices | As `evals/intents`: no wrong command |
 
+- Today `train` runs the node rows on the eval voices: positives through BUT's rooms with FSD50K noise at 5 to 25 dB, about 63 h of negatives. The rest comes with `evals-wakeword`.
 - On demand, like `evals-stt`: CI has neither the data nor the keys.
 - Negatives download once to `~/.cache/felix/evals/wakeword`; live positives come from the private folder.
 - The evals write `threshold`, `sure` and the spellings they measure into `felix.json`.
