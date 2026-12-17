@@ -1,5 +1,6 @@
 import logging
 from dataclasses import dataclass
+from datetime import tzinfo
 from typing import Protocol
 
 from felix_hub.application.commands import CommandRegistry
@@ -22,6 +23,7 @@ class Scheduler(Protocol):
 class TurnContext:
     actor: Actor
     jobs: Jobs
+    zone: tzinfo
 
 
 @dataclass(frozen=True)
@@ -63,7 +65,8 @@ class Assistant:
         if intent is None:
             return Answer(self._replies.not_understood(language), language)
         plugin, _, _ = intent.command.partition(".")
-        context = TurnContext(actor, self._jobs.of(plugin, actor, language))
+        jobs = self._jobs.of(plugin, actor, language)
+        context = TurnContext(actor, jobs, self._replies.zone)
         outcome = await self._commands.invoke(intent.command, intent.args, context)
         return Answer(self._replies.outcome(outcome, language), language)
 

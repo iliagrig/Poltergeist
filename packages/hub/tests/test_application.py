@@ -1,7 +1,7 @@
 import asyncio
 import logging
 from collections.abc import Collection, Mapping
-from datetime import UTC, datetime
+from datetime import UTC, datetime, tzinfo
 from zoneinfo import ZoneInfo
 
 import pytest
@@ -13,13 +13,15 @@ from felix_hub.application.intents import Intent
 from felix_hub.application.jobs import InMemory, Jobs
 from felix_hub.application.replies import Arg, Replies
 from felix_protocol import Actor, CurrentTime, ErrorCode, Failed
-from felix_sdk import CommandError, Plugin
+from felix_sdk import CommandError, Context, Plugin
 from felix_sdk.testing import FakeContext
 
 VIENNA = ZoneInfo("Europe/Vienna")
 ANN = Actor(node="test", user="ann")
 WINTER = datetime(2026, 12, 13, 13, 5, tzinfo=UTC)
 SUMMER = datetime(2026, 7, 13, 13, 5, tzinfo=UTC)
+ZONES: list[tzinfo] = []
+"""The zones `clock.where` was called with."""
 
 
 class Stopwatch(BaseModel):
@@ -61,6 +63,10 @@ def clock() -> Plugin:
     async def fake() -> Fake:
         return Fake()
 
+    @plugin.command()
+    async def where(ctx: Context) -> None:
+        ZONES.append(ctx.zone)
+
     return plugin
 
 
@@ -100,8 +106,9 @@ def reply(
     heard_in: str | None = "en",
     detector: Detector | None = None,
     packs: Packs | None = None,
+    zone: tzinfo | None = VIENNA,
 ) -> Answer:
-    replies = Replies(packs or Packs(), default="en", zone=VIENNA)
+    replies = Replies(packs or Packs(), default="en", zone=zone)
     commands = CommandRegistry(clock().commands.values())
     assistant = Assistant(Commands(), commands, replies, Jobs(InMemory(), replies), detector)
     return asyncio.run(assistant.answer(text, heard_in=heard_in, actor=ANN))
@@ -114,6 +121,15 @@ def answer(
     packs: Packs | None = None,
 ) -> str:
     return reply(text, heard_in, detector, packs).text
+
+
+def test_a_command_gets_the_homes_zone_else_the_systems() -> None:
+    ZONES.clear()
+    reply("where")
+    reply("where", zone=None)
+    home, system = ZONES
+    now = datetime.now(UTC)
+    assert (home, system.utcoffset(now)) == (VIENNA, now.astimezone().utcoffset())
 
 
 @pytest.mark.parametrize(

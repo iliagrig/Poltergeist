@@ -1,7 +1,7 @@
 """Fakes for testing plugins without a hub."""
 
 from dataclasses import dataclass, field
-from datetime import datetime
+from datetime import UTC, datetime, tzinfo
 
 from felix_protocol import Actor, Reply
 from felix_sdk.jobs import Job
@@ -32,3 +32,4 @@ class FakeJobs:
 class FakeContext:
     actor: Actor = field(default_factory=lambda: Actor(node="test"))
     jobs: FakeJobs = field(default_factory=FakeJobs)
+    zone: tzinfo = UTC

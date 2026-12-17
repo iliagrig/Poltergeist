@@ -1,3 +1,4 @@
+from datetime import tzinfo
 from typing import Protocol
 
 from felix_protocol import Actor
@@ -13,4 +14,9 @@ class Context(Protocol):
     @property
     def jobs(self) -> Jobs:
         """Replies to say later on the caller's node, such as a timer's end."""
+        ...
+
+    @property
+    def zone(self) -> tzinfo:
+        """The home's time zone: today is `datetime.now(ctx.zone).date()`."""
         ...

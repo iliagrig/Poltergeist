@@ -62,7 +62,7 @@ The hub's file has one table per part:
 | Table | Holds |
 |---|---|
 | `version` | The schema version, 1 |
-| `[hub]` | `language`, `timezone`; `listen` and `url`: where nodes connect and what `felix invite` tells them ([node](node.md#config)) |
+| `[hub]` | `language`; `timezone`, which commands get as `ctx.zone`; `listen` and `url`: where nodes connect and what `felix invite` tells them ([node](node.md#config)) |
 | `[providers]` | Providers per port in order of preference, e.g. `embedder = ["fastembed"]`, `language_detector = ["lingua"]` ([0008](../adr/0008-providers-with-fallbacks.md)) |
 | `[plugins.<name>]` | That plugin's settings, plus `enabled = false` to turn it off |
 
@@ -89,6 +89,7 @@ felix config schema > schema.json
 | A plugin's required setting missing | Skip the plugin · stop | Stop and name the setting, as 0009 says |
 | A plugin's key missing from the environment | Stop · the plugin is off, with a warning | Off, with a warning: keys differ per machine, and Felix starts with what it has. What can't run without the plugin stops and names the key |
 | How code gets settings | A global object · asked for by type | By type: a handler sees only its plugin's settings, and tests pass them directly |
+| The home's zone for a command | A plugin setting · kinds the hub completes · `ctx.zone` | `ctx.zone`, from `hub.timezone`: one setting for all; the clock's «сегодня» and alarms' «в 7 утра» are the home's |
 | Provider choice | Config only · the one installed unless config lists | The one installed; with several, `[providers]` picks |
 | Version | None · required · default 1 | Default 1: a newer version than the hub knows stops startup |
 
