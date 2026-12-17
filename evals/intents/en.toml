@@ -15,9 +15,10 @@ none = [
     "what time is it in Tokyo",
     "what time does the store close",
     "how much time is left on the timer",
+    "cancel the timer",
+    "wake me up in an hour",
     "which date is it",
     "what day of the week is it",
-    "set a timer for 3 minutes",
     "will it rain today",
     "turn off the light",
     "play some music",
@@ -26,3 +27,11 @@ none = [
     "what is the capital of France",
     "thank you",
 ]
+
+["timers.start"]  # phrase = its arguments
+"set a timer for 3 minutes" = { duration = "PT3M" }
+"timer for half an hour" = { duration = "PT30M" }
+"start a timer for 90 seconds" = { duration = "PT1M30S" }
+"set a 20 minute timer" = { duration = "PT20M" }
+"put a timer on for an hour and a half" = { duration = "PT1H30M" }
+"countdown 10 minutes" = { duration = "PT10M" }

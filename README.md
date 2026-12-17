@@ -2,7 +2,7 @@
 
 Self-hosted voice assistant platform. Say "Felix" and ask for a timer, the weather, music or the lights.
 
-**Status:** early development. Felix answers typed phrases, and spoken ones through a node. The hub runs beside the node or in Docker on a server, amd64 or arm64.
+**Status:** early development. Felix tells the time and sets timers, typed or spoken through a node. The hub runs beside the node or in Docker on a server, amd64 or arm64.
 
 ```mermaid
 flowchart LR
@@ -22,7 +22,7 @@ Speech, AI, skills and devices are plugins. Run everything on one box or put the
 uv sync
 uv run felix hub           # nodes connect to ws://127.0.0.1:8765; needs GLADIA_API_KEY and ELEVENLABS_API_KEY in .env
 uv run felix-node          # in a second terminal: Enter, then speak
-uv run felix chat          # try "what's the time now" or "который час"; the first run downloads a 270 MB model
+uv run felix chat          # try "который час" or "таймер на 5 минут"; the first run downloads a 270 MB model
 uv run felix config check  # checks ~/.config/felix/hub.toml
 uv run poe check            # everything CI runs
 uv run poe evals-stt        # speech evals on FLEURS; needs GLADIA_API_KEY

@@ -16,6 +16,7 @@ members = [
     "felix-runtime",
     "felix-sdk",
     "felix-skill-clock",
+    "felix-skill-timers",
     "felix-stt-gladia",
     "felix-tts-elevenlabs",
     "felix-vad-silero",
@@ -468,6 +469,21 @@ requires-dist = [
 name = "felix-skill-clock"
 version = "0.1.0"
 source = { editable = "plugins/skill/clock" }
+dependencies = [
+    { name = "felix-sdk" },
+    { name = "pydantic" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "felix-sdk", editable = "packages/sdk" },
+    { name = "pydantic", specifier = ">=2.14.4" },
+]
+
+[[package]]
+name = "felix-skill-timers"
+version = "0.1.0"
+source = { editable = "plugins/skill/timers" }
 dependencies = [
     { name = "felix-sdk" },
     { name = "pydantic" },
