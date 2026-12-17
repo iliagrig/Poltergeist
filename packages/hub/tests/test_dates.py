@@ -30,6 +30,8 @@ DATES = Dates(files("felix_hub") / "language", today=lambda: THURSDAY)
         ("сколько дней до пятницы", "2026-12-18"),
         ("до среды", "2026-12-23"),
         ("в четверг", "2026-12-24"),
+        ("какая погода сегодня", "2026-12-17"),
+        ("какая сейчас погода девятого мая", "2027-05-09"),
         ("до воскресенья", "2026-12-20"),
     ],
 )
@@ -60,6 +62,8 @@ def test_reads_english(text: str, day: str) -> None:
         ("сколько дней до лета", "ru"),
         ("сколько дней до 2027 года", "ru"),  # dateparser says 4053
         ("what day of the week is it", "en"),
+        ("какая сейчас погода", "ru"),
+        ("what's the weather now", "en"),
     ],
 )
 def test_a_phrase_without_a_date_has_none(text: str, language: str) -> None:

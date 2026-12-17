@@ -12,6 +12,7 @@ from importlib.resources.abc import Traversable
 from typing import Final
 
 from babel import Locale, UnknownLocaleError
+from dateparser.date import DateDataParser
 from dateparser.search import search_dates
 from pydantic import BaseModel
 
@@ -90,20 +91,32 @@ class Dates:
 
 
 def _parsed(text: str, language: str, today: date) -> date | None:
-    settings = {"PREFER_DATES_FROM": "future", "RELATIVE_BASE": datetime.combine(today, time(12))}
+    noon = datetime.combine(today, time(12))
+    settings = {"PREFER_DATES_FROM": "future", "RELATIVE_BASE": noon}
     try:
         found = search_dates(text, languages=[language], settings=settings)
     except ValueError:  # a language dateparser doesn't know
         return None
-    if not found:
+    days = [(said, when) for said, when in found or () if not _now(said, when, language, noon)]
+    if not days:
         return None
-    said, when = found[0]
+    said, when = days[0]
     day = when.date()
     if not _YEAR.search(said) and day == _nearest(
         today + timedelta(days=1), today.month, today.day
     ):
         return today  # preferring the future, dateparser skips today itself
     return day if abs(day.year - today.year) <= YEARS_AWAY else None
+
+
+def _now(said: str, when: datetime, language: str, noon: datetime) -> bool:
+    """«сейчас» is a moment, not a day, though dateparser reads it as today, as «сегодня»."""
+    if when != noon:
+        return False
+    settings = {"RELATIVE_BASE": noon, "RETURN_TIME_AS_PERIOD": True}
+    parser = DateDataParser(languages=[language], settings=settings)
+    period: object = parser.get_date_data(said).period
+    return period == "time"
 
 
 def _nearest(today: date, month: int, day: int) -> date | None:
