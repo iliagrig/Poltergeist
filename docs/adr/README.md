@@ -18,6 +18,7 @@
 | [0014](0014-roles-ship-as-container-images.md) | Roles ship as container images | Accepted |
 | [0015](0015-nodes-join-with-an-invite.md) | Nodes join with an invite and keep their own token | Accepted |
 | [0016](0016-wake-words-baked-and-rated-per-word.md) | Wake words baked and rated per word, on clean data | Proposed |
+| [0017](0017-conversations-memory-per-node-and-follow-ups.md) | Conversations: a memory per node and follow-ups without the name | Proposed |
 
 ## Rules
 

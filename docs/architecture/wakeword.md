@@ -69,15 +69,20 @@ sequenceDiagram
 ```mermaid
 stateDiagram-v2
     direction LR
+    state "Following up" as F
     [*] --> Listening
     Listening --> Turn: the word, or Enter
     Turn --> Listening: turn_end, the model starts fresh
+    Turn --> F: turn_end with listen
+    F --> Turn: speech within 8 s
+    F --> Listening: silence, or an announcement
 ```
 
 - **Listening:** the mic stays open. The last 2 s of audio stay in memory; nothing is written or sent.
 - **On the word:** the node sends from `pre_roll` before the detection, then live audio until the pause. `pre_roll` reaches 0.3 s before the word's start: the 95th percentile of start-to-detection in the rating's clips, plus 0.3 s, about 1 s.
 - **The pause** counts from speech after the detection. «Феликс… который час» with a breath works; 5 s of silence ends the phrase, as after Enter.
 - **During a turn** the detector is off, and the mic closes once the phrase ends: without echo cancellation, Felix would hear itself.
+- **After an answer** the hub may ask the node to hear the room 8 s more: speech that starts goes up from 0.3 s before it, without the word, as a [follow-up](agent.md#conversation). The detector is off meanwhile: a name at the start counts on the hub.
 - **No sound on a wake** in this version: without echo cancellation, a beep lands in the command. The Mac prints `woke`; a Pi lights an LED, with the Pi node.
 
 ## Rating and baking a word
@@ -302,7 +307,7 @@ model = "felix"        # or the path to a model felix-wakeword wrote
 | Rating voices | Silero · Qwen3-TTS · VoxCPM2 | Silero `v5_cis_base`: MIT, 50× real time on a CPU, so a rating's 58 clips take seconds. Evals use other models, so a word isn't judged by the voices it was rated on |
 | Training voices | Qwen3-TTS and Silero · add Chatterbox · VoxCPM2 | Qwen3-TTS for hundreds of designed voices, Silero for exact stress. VoxCPM2 and CosyVoice3 stay for evals. Chatterbox watermarks its output |
 | Engine | livekit-wakeword v2 · openWakeWord · microWakeWord · Porcupine | livekit-wakeword v2: [0016](../adr/0016-wake-words-baked-and-rated-per-word.md) |
-| What leaves the node | All audio · after the word · from the word's start | From 0.3 s before the word's start, only after a detection: the hub can check the word, and nothing said before it leaves |
+| What leaves the node | All audio · after the word · from the word's start | From 0.3 s before the word's start, only after a detection: the hub can check the word, and nothing said before it leaves. After an answer, also a follow-up ([0017](../adr/0017-conversations-memory-per-node-and-follow-ups.md)) |
 | Who confirms | The node alone · the hub, always · the hub, when the node is unsure | The hub, when unsure: a sure wake doesn't depend on how STT spells a name, and a check costs nothing: the transcript is made anyway |
 | How the hub matches | Edit distance · the word's spellings | Spellings: edit distance 1 takes «Феникс» for «Феликс» |
 | Where spellings live | The hub's config · the model's `.json`, sent with each wake | The model's: one file describes the word, and the hub stays unaware of models |
@@ -331,7 +336,7 @@ model = "felix"        # or the path to a model felix-wakeword wrote
 | Errors: what the user hears, what the logs get | No plugin, or a missing or broken model: the node warns and keeps Enter, as without VAD. The detector fails: the node names it and keeps Enter. A dropped wake: one INFO line on the hub, without words |
 | Offline: what works without internet | Detection: it runs on the node. The turn needs the hub, as before |
 | Users: who asked, what they may do | Anyone in the room. Telling voices apart comes with users |
-| Security: untrusted input, secrets | The mic is always open; the last 2 s stay in memory. Audio leaves only after a detection, from the word's start. At one false alarm an hour, ~25 snippets of a few seconds a day reach the cloud STT. Recordings: consent, outside the repo |
+| Security: untrusted input, secrets | The mic is always open; the last 2 s stay in memory. Audio leaves only after a detection, from the word's start, or as a follow-up: speech that starts within 8 s of an answer. At one false alarm an hour, ~25 snippets of a few seconds a day reach the cloud STT. Recordings: consent, outside the repo |
 | Latency: how long, against which budget | The turn starts ≤ 0.3 s after the word; from then on, as with Enter. The detector takes 0.5 ms per 0.1 s chunk on a Mac; on a Pi it's measured with the Pi node: over 10 ms, it moves to a thread |
 | Config: what is configurable | `node.toml`: `threshold`, `model`, `enabled` in `[plugins.livekit]`. Nothing on the hub |
 | Tests: how we check it, evals included | The node on a fake detector: what it sends, from where, the pause after the word, Enter beside it. The hub's check and stripping on transcripts. The protocol's `wake`. The plugin: its model fires on a short clip of «Феликс» kept in the tests, not on «Феникс». The tool: rating, baking and a few training steps on a tiny untrained encoder; the model it writes streams in onnxruntime. Quality: [evals](#evals) |
@@ -343,7 +348,6 @@ model = "felix"        # or the path to a model felix-wakeword wrote
 - Rating, baking or training from the dashboard, on the hub.
 - A sound on a wake, waking while Felix talks: need echo cancellation.
 - Several words, or a word per user.
-- Follow-up phrases without the name.
 - Telling household voices apart.
 - Words Silero's Russian voices can't say: need another rating voice.
 - The micro tier for microcontrollers.
