@@ -97,12 +97,13 @@ time.sleep(60)
 def test_a_hung_run_is_killed_with_its_children(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    monkeypatch.setattr(clips, "STALLED", 0.3)
+    monkeypatch.setattr(clips, "STARTING", 0.3)
     monkeypatch.setattr(clips, "POLL", 0.05)
-    child = tmp_path / "child"
+    child, out = tmp_path / "child", tmp_path / "clips"
+    out.mkdir()
     run = subprocess.Popen([sys.executable, "-c", HANGS, str(child)], start_new_session=True)
 
-    assert watch(run, tmp_path) < 0, "killed"
+    assert watch(run, out) < 0, "killed"
     ps = ["ps", "-p", child.read_text(), "-o", "stat="]
     assert subprocess.run(ps, capture_output=True, text=True, check=False).stdout.strip() in {
         "",

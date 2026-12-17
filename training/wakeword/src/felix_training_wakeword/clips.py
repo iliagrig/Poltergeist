@@ -37,9 +37,11 @@ DESIGNS = 300
 """Training voices designed for Qwen3-TTS: docs/architecture/wakeword.md#voices."""
 RETRIES = 3
 """Runs of a TTS in a row that make nothing before giving up."""
-STALLED = 20 * 60
-"""Seconds a TTS run may go without a new clip before it counts as hung: Metal hangs at times.
-Long enough for a first run to download its model."""
+STARTING = 60 * 60
+"""Seconds a TTS run may take to its first clip: a first run makes its environment and
+downloads its model."""
+STALLED = 5 * 60
+"""Seconds between clips before a run counts as hung: Metal hangs at times."""
 POLL = 10
 SILERO_SHARE = 0.15
 """Silero's share of training clips: 29 voices, but each says the word with its exact stress."""
@@ -116,15 +118,16 @@ class Script:
 
 
 def watch(run: subprocess.Popen[bytes], out: Path) -> int:
-    """`run`'s exit code, once it ends or makes no file in `out` for `STALLED` seconds."""
-    made, since = _files(out), time.monotonic()
+    """`run`'s exit code, once it ends or hangs: no file in `out` for `STARTING` seconds, then
+    for `STALLED`."""
+    made, since, limit = _files(out), time.monotonic(), STARTING
     try:
         while run.poll() is None:
             time.sleep(POLL)
             if (now := _files(out)) != made:
-                made, since = now, time.monotonic()
-            elif time.monotonic() - since > STALLED:
-                logger.warning("no clip in %d min: killing the run", STALLED // 60)
+                made, since, limit = now, time.monotonic(), STALLED
+            elif time.monotonic() - since > limit:
+                logger.warning("no clip in %d min: killing the run", limit // 60)
                 break
     finally:
         if run.poll() is None:  # hung, or the tool was stopped: Ctrl-C doesn't reach its session
