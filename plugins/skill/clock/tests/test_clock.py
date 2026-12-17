@@ -40,3 +40,19 @@ def test_days_until_counts_either_way(days: int) -> None:
     day = datetime.now(UTC).date() + timedelta(days=days)
     reply = run("clock.days_until", {"day": day.isoformat()})
     assert reply == {"kind": "days_until", "date": day.isoformat(), "days": abs(days)}
+
+
+def test_time_in_a_city_is_now_in_its_zone() -> None:
+    reply = run("clock.time_in", {"zone": "Asia/Tokyo"})
+    assert isinstance(reply, dict)
+    assert reply["zone"] == "Asia/Tokyo"
+    assert isinstance(reply["time"], str)
+    assert abs(datetime.fromisoformat(reply["time"]) - datetime.now(UTC)) < timedelta(seconds=1)
+
+
+def test_time_in_asks_for_a_zone() -> None:
+    schema = plugin.commands["clock.time_in"].spec.args_schema
+    assert schema
+    assert schema["properties"] == {
+        "zone": {"format": "zoneinfo", "title": "Zone", "type": "string"}
+    }
