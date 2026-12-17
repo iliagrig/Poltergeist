@@ -20,7 +20,7 @@ flowchart LR
 | Part | Does | Package | Decided in |
 |---|---|---|---|
 | Node | [Wake word](wakeword.md), voice detection, audio in and out, local devices | `felix-node` | [0001](../adr/0001-hub-and-nodes-are-roles.md) |
-| Hub | The kernel: dialog, agent, commands and jobs, events, config | `felix-hub` | [0002](../adr/0002-microkernel.md) |
+| Hub | The kernel: dialog, agent, commands and [jobs](jobs.md), events, config | `felix-hub` | [0002](../adr/0002-microkernel.md) |
 | Plugins | Everything specific: skills, speech and LLM providers, devices, notifiers | `plugins/<kind>/<name>` | [0002](../adr/0002-microkernel.md) |
 | Runtime | What hub and node set up alike: plugins, the config, logging, state | `felix-runtime` | [node](node.md#decisions) |
 | `sdk` | Plugin API for Python | `felix-sdk` | [0007](../adr/0007-plugins-in-any-language.md) |

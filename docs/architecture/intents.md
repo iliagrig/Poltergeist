@@ -10,7 +10,9 @@ $ uv run felix chat
 It's 2:05 PM.
 > подскажи, который час
 Сейчас 14:05.
-> таймер на час
+> таймер на полтора часа
+Засекаю 1 час 30 минут.
+> поставь таймер
 Не понимаю.
 ```
 
@@ -42,6 +44,45 @@ flowchart LR
     N --> S{"best ≥ threshold<br/>and ahead of the<br/>runner-up by margin?"}
     S -->|yes| C[the command]
     S -->|no| U["not understood<br/>the agent, later"]
+```
+
+## Arguments
+
+A matched command reads its arguments from the phrase, through parsers picked by each argument's JSON Schema ([0012](../adr/0012-intents-by-meaning-agent-fallback.md)):
+
+```mermaid
+flowchart LR
+    T["таймер на<br/>полтора часа"] --> M["matcher:<br/>timers.start"] --> P{"a parser for each<br/>argument's format"}
+    P -->|"every required<br/>one found"| C["timers.start<br/>{duration: PT1H30M}"]
+    P -->|"one missing"| U[not understood]
+```
+
+| Type in the args model | JSON Schema | Reads |
+|---|---|---|
+| `timedelta` | `"format": "duration"` | «5 минут», «двадцать одну минуту», «на полтора часа», "an hour and a half" |
+
+- The parser reads the turn's language. Numbers in words come from number-parser; units and fractions, from the language's word list beside its pack:
+
+```toml
+# packages/hub/src/felix_hub/language/ru.toml: words Felix understands
+[duration.units]
+second = ["секунда", "секунду", "секунды", "секунд", "сек"]
+minute = ["минута", "минуту", "минуты", "минут", "минутку", "мин"]
+hour = ["час", "часа", "часов"]
+
+[duration.fractions]
+"0.5" = ["пол", "половина", "половину", "с половиной"]
+"1.5" = ["полтора", "полторы"]
+```
+
+- A command whose required argument no parser reads stays unmatched, as before.
+- Evals give a command with arguments a table, phrase by phrase; a wrong argument fails like a wrong command:
+
+```toml
+# evals/intents/ru.toml
+["timers.start"]
+"поставь таймер на 5 минут" = { duration = "PT5M" }
+"таймер на полтора часа" = { duration = "PT1H30M" }
 ```
 
 ## Embedding provider
@@ -123,12 +164,16 @@ none = ["который час в Токио", "таймер на час", "ка
 | Several embedders installed | The first · config picks · error | `[providers] embedder` in the [config](config.md) picks; without it, an error naming them |
 | None installed | Fall back to exact matching · error | An error naming the plugin to install: a second matcher would be kept only for this |
 | Vector math | Pure Python · numpy | numpy in the hub (BSD-3-Clause): 500 examples × 768 numbers per phrase |
+| Arguments | The LLM · a regex per command · parsers by JSON Schema | Parsers by schema, as [0012](../adr/0012-intents-by-meaning-agent-fallback.md) says: a plugin writes a type, not a grammar; instant and offline |
+| A required argument missing | The runner-up command · not understood | Not understood: the phrase asked for this command, so another would be a wrong action. The agent tries, later |
+| Numbers in words | Our own tables · number-parser · text2num | number-parser (BSD-3-Clause): Russian and English, «двадцать одну» included, pure Python. No release since 2023, so it stays behind the parser. text2num has no Russian |
+| Duration words | In code · a word list per language beside its pack | Beside the pack: a new language brings what Felix says and what it understands in one folder |
 
 ## Checklist
 
 | Concern | Answer |
 |---|---|
-| Languages: what the user says and hears | Any of the model's ~50 languages on the way in. Evals in `en` and `ru` |
+| Languages: what the user says and hears | Any of the model's ~50 languages on the way in; arguments in those with a word list, `en` and `ru`. Evals in both |
 | Time: zones, daylight saving | Doesn't apply |
 | Errors: what the user hears, what the logs get | Unsure: "I don't understand." No embedder, or the first download fails: the hub doesn't start and says why |
 | Offline: what works without internet | Everything after the model's first download |
@@ -136,13 +181,13 @@ none = ["который час в Токио", "таймер на час", "ка
 | Security: untrusted input, secrets | ONNX files are data, not code, unlike pickled PyTorch weights. Downloaded over HTTPS at a pinned revision. Phrases stay on the hub |
 | Latency: how long, against which budget | About 2 ms per phrase of the 1 s budget, on a worker thread so the event loop keeps serving. Examples embed at start: 500 in 0.5 s |
 | Config: what is configurable | The provider, in `[providers] embedder`; threshold and margin, in `[plugins.fastembed]`. Models cache in `$XDG_CACHE_HOME/felix`, by default `~/.cache/felix` |
-| Tests: how we check it, evals included | The matcher on a fake embedder. Evals with the real model in `poe check`: any wrong action fails, hits are reported. End to end in `en` and `ru`. CI caches the model |
-| Plugin authors: what they have to write | Skills: a few English examples, as today. Providers: one factory with the port as return annotation |
+| Tests: how we check it, evals included | The matcher on a fake embedder. Evals with the real model in `poe check`: any wrong command or argument fails, hits are reported. Each parser on tables of phrases in `en` and `ru`. End to end in `en` and `ru`. CI caches the model |
+| Plugin authors: what they have to write | Skills: a few English examples, as today; an argument typed `timedelta` is read from the phrase. Providers: one factory with the port as return annotation |
 
 ## Out of scope
 
 - Detecting a turn's language: the next branch. lingua picked it right in 72 of 72 phrases, in 0.2 ms.
-- Arguments: commands that require them aren't matched until argument parsers arrive, with timers.
+- Parsers beyond durations, such as numbers, dates, places and devices: with the skills that need them.
 - The agent: wording results without a kind, unsure phrases, learning new examples.
 - Provider fallbacks, health checks, decorators: with the second provider.
 - Catching requests for capabilities nobody provides, beyond the threshold: if evals show the need.
