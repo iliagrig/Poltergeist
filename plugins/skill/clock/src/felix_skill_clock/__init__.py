@@ -1,11 +1,15 @@
-"""Tells the time and the date; counts days. See docs/architecture/intents.md#arguments."""
+"""Tells the time, at home or in a city, and the date; counts days.
+
+See docs/architecture/intents.md#arguments.
+"""
 
 import datetime as dt
 from datetime import UTC, datetime
+from zoneinfo import ZoneInfo
 
 from pydantic import BaseModel
 
-from felix_sdk import Context, CurrentTime, DaysUntil, Plugin, WeekdayOf
+from felix_sdk import Context, CurrentTime, DaysUntil, Plugin, TimeIn, WeekdayOf
 
 plugin = Plugin("clock")
 
@@ -19,10 +23,20 @@ class Until(BaseModel):
     day: dt.date
 
 
+class Place(BaseModel):
+    zone: ZoneInfo
+
+
 @plugin.command(examples=["what time is it", "what's the time", "tell me the time"])
 async def now() -> CurrentTime:
     """Tell the current time."""
     return CurrentTime(time=datetime.now(UTC))
+
+
+@plugin.command(examples=["what time is it in Tokyo", "what's the time in New York"])
+async def time_in(where: Place) -> TimeIn:
+    """Tell the current time in a city or country."""
+    return TimeIn(time=datetime.now(UTC), zone=where.zone)
 
 
 @plugin.command(

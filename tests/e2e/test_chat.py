@@ -39,6 +39,7 @@ def test_felix_answers_each_line_in_its_language(tmp_path: Path) -> None:
         "what's the time now": rf"It's {EN_TIME}\.",
         "make me a sandwich": r"I don't understand\.",
         "подскажи, который час": r"Сейчас \d\d:\d\d\.",
+        "который час в Токио": r"Токио: \d\d:\d\d\.",
         "какое сегодня число": r"Сегодня \w+, \d{1,2} \w+\.",
         "сколько дней до девятого мая": r"(До 9 мая( \d{4} года)? \d+ дн(ей|я|ь)|Это сегодня)\.",
         "сколько осталось": r"Таймеров нет\.",

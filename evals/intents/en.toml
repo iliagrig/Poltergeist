@@ -12,7 +12,7 @@
 
 none = [
     "make me a sandwich",
-    "what time is it in Tokyo",
+    "what time is it on Mars",
     "what time does the store close",
     "wake me up in an hour",
     "will it rain today",
@@ -67,3 +67,10 @@ none = [
 "how many days until May 9" = { day = "2027-05-09" }
 "days until new year's eve" = { day = "2026-12-31" }
 "how long until Friday" = { day = "2026-12-18" }
+
+["clock.time_in"]
+"what time is it in Tokyo" = { zone = "Asia/Tokyo" }
+"what's the time in London" = { zone = "Europe/London" }
+"current time in New York" = { zone = "America/New_York" }
+"what time is it in Japan right now" = { zone = "Asia/Tokyo" }
+"tell me the time in Sydney" = { zone = "Australia/Sydney" }
