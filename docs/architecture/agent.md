@@ -285,11 +285,12 @@ Without its key, the plugin is off with a warning, and a phrase the fast path mi
 "сколько будет 17 на 23" = [{ "calculator.calculate" = { expression = "17 * 23" } }]
 ```
 
-A date is days from the run's today; an expression matches by its value.
+A date is days from the run's today; an expression matches by its value. Arguments a phrase doesn't name keep their defaults: the home's weather has no `zone`.
 
 ```
 $ uv run poe evals-agent        # every provider whose key is set; cents
-agent anthropic ru: 15 phrases, right 15, wrong 0, missed 0, language 15 of 15, speakable 15, first sentence 0.62 s median, at most 1.10
+agent anthropic en: 15 phrases, right 15, wrong 0, missed 0, language 15 of 15, speakable 15, first sentence 1.46 s median, at most 2.24
+agent anthropic ru: 15 phrases, right 15, wrong 0, missed 0, language 15 of 15, speakable 15, first sentence 1.48 s median, at most 2.26
 ```
 
 | Measure | Fails when |
@@ -299,6 +300,7 @@ agent anthropic ru: 15 phrases, right 15, wrong 0, missed 0, language 15 of 15, 
 | Speakable: no markdown, at most two sentences | Any isn't |
 | First sentence: from the request to the first sentence | Never: the network varies |
 
+- The first sentence above is from a Mac, with a command in 10 of 15 phrases: a command adds a step.
 - Every installed provider whose key is set runs, as in `evals/stt`.
 - On demand, like `evals/stt`: it needs keys and costs cents.
 

@@ -1,0 +1,28 @@
+# Phrase → the commands it must run; [] answers in words only.
+# A date is days from the run's today: "+1" is tomorrow. An expression matches by its value.
+
+"who wrote War and Peace" = []
+"why is the sky blue" = []
+"what's the capital of Australia" = []
+"order me a pizza" = []
+"turn on the kitchen lights" = []
+"what time is it in Tokyo" = [{ "clock.time_in" = { zone = "Asia/Tokyo" } }]
+"what time is it in New York and in Paris" = [
+    { "clock.time_in" = { zone = "America/New_York" } },
+    { "clock.time_in" = { zone = "Europe/Paris" } },
+]
+"what's 17 times 23" = [{ "calculator.calculate" = { expression = "17 * 23" } }]
+"what's fifteen percent of eighty" = [
+    { "calculator.calculate" = { expression = "percent_of(15, 80)" } },
+]
+"set a timer for an hour and a half" = [{ "timers.start" = { duration = "PT1H30M" } }]
+"set a ten minute timer and tell me tomorrow's weather" = [
+    { "timers.start" = { duration = "PT10M" } },
+    { "weather.forecast" = { day = "+1" } },
+]
+"will it rain in London the day after tomorrow" = [
+    { "weather.forecast" = { day = "+2", zone = "Europe/London" } },
+]
+"how long is left on my timer" = [{ "timers.left" = {} }]
+"cancel the timer" = [{ "timers.cancel" = {} }]
+"what's the date a week from today" = [{ "clock.date" = { day = "+7" } }]

@@ -17,6 +17,7 @@ Layout, naming and dependency rules: [docs/architecture/repository.md](docs/arch
 | `uv sync` | Install all packages and tools |
 | `uv run poe check` | Everything CI runs: style, types, dependency rules, tests, evals |
 | `uv run poe evals-stt` | Speech evals on FLEURS: needs keys, costs provider minutes |
+| `uv run poe evals-agent` | Agent evals on the installed skills: needs keys, costs cents |
 | `uv run poe fmt` | Format and autofix |
 | `uv run felix hub` | Run the hub: nodes connect to it and Felix answers them |
 | `uv run felix-node` | With the hub running, talk to Felix aloud: Enter, then speak; a pause ends the phrase |

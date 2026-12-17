@@ -27,6 +27,7 @@ uv run felix chat          # try "который час" or "таймер на 5
 uv run felix config check  # checks ~/.config/felix/hub.toml
 uv run poe check            # everything CI runs
 uv run poe evals-stt        # speech evals on FLEURS; needs GLADIA_API_KEY
+uv run poe evals-agent      # agent evals on the installed skills; needs ANTHROPIC_API_KEY
 ```
 
 ## Docs

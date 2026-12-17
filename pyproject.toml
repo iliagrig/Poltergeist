@@ -47,6 +47,10 @@ sequence = ["lint", "types", "arch", "test", "training"]
 help = "Speech evals on FLEURS: needs keys, costs provider minutes"
 cmd = "pytest evals/stt -m live"
 
+[tool.poe.tasks.evals-agent]
+help = "Agent evals on the installed skills: needs keys, costs cents"
+cmd = "pytest evals/agent -m live"
+
 [tool.ruff]
 line-length = 100
 target-version = "py314"
@@ -82,7 +86,7 @@ ignore_missing_imports = true
 [tool.pytest]
 strict = true
 addopts = ["--import-mode=importlib", "-m", "not live", "--ignore=training"]
-markers = ["live: calls paid APIs and downloads data; `poe evals-stt` runs these"]
+markers = ["live: calls paid APIs and downloads data; `poe evals-stt` and `evals-agent` run these"]
 
 # One contract per rule in docs/architecture/repository.md#dependency-rules
 [tool.importlinter]
