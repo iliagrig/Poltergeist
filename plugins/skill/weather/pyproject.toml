@@ -1,0 +1,23 @@
+[project]
+name = "felix-skill-weather"
+version = "0.1.0"
+description = "Felix Home skill: the weather now or on a day, from Open-Meteo"
+authors = [{ name = "Ilia Grigorev" }]
+license = "AGPL-3.0-only"
+requires-python = ">=3.14"
+dependencies = [
+    "felix-sdk",
+    "httpx>=0.29.0",
+    "pydantic>=2.14.4",
+    "tzdata>=2026.6",
+]
+
+[project.entry-points."felix.plugins"]
+weather = "felix_skill_weather:plugin"
+
+[build-system]
+requires = ["uv_build>=0.13.13,<0.14.0"]
+build-backend = "uv_build"
+
+[tool.uv.sources]
+felix-sdk = { workspace = true }

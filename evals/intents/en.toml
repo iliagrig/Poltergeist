@@ -14,22 +14,23 @@ none = [
     "make me a sandwich",
     "what time is it on Mars",
     "when does the train to London leave",
-    "what's the weather in Paris",
     "what time does the store close",
     "wake me up in an hour",
-    "will it rain today",
     "turn off the light",
     "play some music",
     "how old are you",
     "tell me a joke",
     "what is the capital of France",
     "thank you",
-    "what's the weather tomorrow",
     "what's on my calendar for Friday",
     "how many days are in a year",
     "play track number three",
     "call 911",
     "how much is a ticket to Paris",
+    "when is sunrise",
+    "close the window",
+    "turn on the heater",
+    "how much is an umbrella",
 ]
 
 "timers.left" = [
@@ -91,3 +92,18 @@ none = [
 "seven squared" = { expression = "7 ** 2" }
 "what's 9 minus 4" = { expression = "9 - 4" }
 "calculate 18 percent of 64" = { expression = "percent_of(18, 64)" }
+
+["weather.forecast"]
+"what's the weather" = {}
+"what's the weather like" = {}
+"how's the weather outside" = {}
+"is it cold outside" = {}
+"what's the temperature outside" = {}
+"will it rain" = {}
+"will it rain today" = { day = "2026-12-17" }
+"what's the weather tomorrow" = { day = "2026-12-18" }
+"what's the forecast for Saturday" = { day = "2026-12-19" }
+"is it going to snow on Sunday" = { day = "2026-12-20" }
+"what's the weather in Paris" = { zone = "Europe/Paris" }
+"weather in Tokyo" = { zone = "Asia/Tokyo" }
+"what's the weather in London tomorrow" = { day = "2026-12-18", zone = "Europe/London" }
