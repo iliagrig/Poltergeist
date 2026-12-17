@@ -3,6 +3,7 @@ from collections.abc import Mapping
 from datetime import UTC, date, datetime, timedelta, tzinfo
 from decimal import Decimal
 from typing import Protocol
+from zoneinfo import ZoneInfo
 
 from pydantic import JsonValue, ValidationError
 
@@ -19,7 +20,7 @@ KINDS: Mapping[str, type[Reply]] = {
     reply.model_fields["kind"].default: reply for reply in REPLY_KINDS
 }
 
-type Arg = str | int | float | Decimal | datetime | date | timedelta | list[timedelta]
+type Arg = str | int | float | Decimal | datetime | date | timedelta | list[timedelta] | ZoneInfo
 
 
 class LanguagePacks(Protocol):
@@ -79,14 +80,18 @@ class Replies:
     def _say(
         self, language: str | None, message: str, fields: Mapping[str, object] | None = None
     ) -> str:
-        args = {name: self._arg(value) for name, value in (fields or {}).items()}
+        fields = fields or {}
+        zone = fields.get("zone")
+        here = zone if isinstance(zone, ZoneInfo) else self._zone
+        args = {name: self._arg(value, here) for name, value in fields.items()}
         return self._packs.say(self.pack_for(language), message, args)
 
-    def _arg(self, value: object) -> Arg:
+    def _arg(self, value: object, zone: tzinfo | None) -> Arg:
+        """Instants in `zone`: the kind's, else the home's."""
         match value:
             case datetime():
-                return value.astimezone(self._zone)
-            case str() | int() | float() | Decimal() | date() | timedelta():
+                return value.astimezone(zone)
+            case str() | int() | float() | Decimal() | date() | timedelta() | ZoneInfo():
                 return value
             case list() if all(isinstance(item, timedelta) for item in value):
                 return value

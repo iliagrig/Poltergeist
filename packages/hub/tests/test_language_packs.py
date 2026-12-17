@@ -1,6 +1,7 @@
 from datetime import UTC, date, datetime, timedelta, timezone
 from importlib.resources import files
 from pathlib import Path
+from zoneinfo import ZoneInfo
 
 import pytest
 
@@ -15,6 +16,7 @@ from felix_protocol import (
     Reply,
     SoonestTimerCancelled,
     Succeeded,
+    TimeIn,
     TimerCancelled,
     TimerElapsed,
     TimersLeft,
@@ -28,6 +30,7 @@ PACKS = FluentPacks(files("felix_hub") / "language", today=lambda: THURSDAY)
 VIENNA_WINTER = timezone(timedelta(hours=1))
 SAMPLES: dict[type[Reply], Reply] = {
     CurrentTime: CurrentTime(time=datetime(2026, 12, 13, 13, 5, tzinfo=UTC)),
+    TimeIn: TimeIn(time=datetime(2026, 12, 13, 13, 5, tzinfo=UTC), zone=ZoneInfo("Asia/Tokyo")),
     WeekdayOf: WeekdayOf(date=date(2027, 5, 9)),
     DaysUntil: DaysUntil(date=date(2027, 5, 9), days=143),
     TimerStarted: TimerStarted(duration=timedelta(minutes=5)),
@@ -66,6 +69,25 @@ def test_every_kind_renders_in_every_language(language: str, kind: type[Reply]) 
 def test_time_is_said_the_locales_way(language: str, said: str) -> None:
     time = datetime(2026, 12, 13, 14, 5, tzinfo=VIENNA_WINTER)
     assert PACKS.say(language, "current_time", {"time": time}) == said
+
+
+@pytest.mark.parametrize(
+    ("zone", "ru", "en"),
+    [
+        ("Asia/Tokyo", "Токио: 22:05.", "It's 10:05\N{NARROW NO-BREAK SPACE}PM in Tokyo."),
+        (
+            "America/New_York",
+            "Нью-Йорк: 08:05.",
+            "It's 8:05\N{NARROW NO-BREAK SPACE}AM in New York.",
+        ),
+        ("Asia/Kolkata", "Калькутта: 18:35.", "It's 6:35\N{NARROW NO-BREAK SPACE}PM in Kolkata."),
+    ],
+)
+def test_a_citys_time_is_said_there_not_at_home(zone: str, ru: str, en: str) -> None:
+    replies = Replies(PACKS, default="en", zone=VIENNA_WINTER)
+    reply = TimeIn(time=datetime(2026, 12, 17, 13, 5, tzinfo=UTC), zone=ZoneInfo(zone))
+    result = Succeeded(result=reply.model_dump(mode="json"))
+    assert (replies.outcome(result, "ru"), replies.outcome(result, "en")) == (ru, en)
 
 
 @pytest.mark.parametrize(

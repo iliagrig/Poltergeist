@@ -59,7 +59,7 @@ A reply kind is a result the hub knows how to say in every language. Kinds live 
 | Kind | Fields | en | ru |
 |---|---|---|---|
 | `current_time` | `time`: instant with offset | It's 2:05 PM. | Сейчас 14:05. |
-| `time_in` | `time`; `zone`, where it's said | It's 8:05 AM in New York. | Нью-Йорк: 8:05. |
+| `time_in` | `time`; `zone`, where it's said | It's 8:05 AM in New York. | Нью-Йорк: 08:05. |
 | `weekday_of` | `date` | May 9 is a Sunday. Today is Thursday, December 17. | 9 мая будет воскресенье. Сегодня четверг, 17 декабря. |
 | `days_until` | `date`; `days` between it and today | 143 days until May 9. | До 9 мая 143 дня. |
 | `timer_started` | `duration` | Timer set for 5 minutes. | Засекаю 5 минут. |

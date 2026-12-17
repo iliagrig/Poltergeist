@@ -7,6 +7,7 @@ failed = That didn't work.
 ## Reply kinds
 
 current_time = It's { DATETIME($time, timeStyle: "short") }.
+time_in = It's { DATETIME($time, timeStyle: "short") } in { PLACE($zone) }.
 weekday_of = { WHEN($date) ->
         [past] { DATE($date) } was a { WEEKDAY($date) }.
         [today] Today is { WEEKDAY($date) }, { DATE($date) }.
