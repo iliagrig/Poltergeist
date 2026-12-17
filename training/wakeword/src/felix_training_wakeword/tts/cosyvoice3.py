@@ -60,6 +60,8 @@ MODEL_FILES = [
 """What zero-shot inference reads: not the TensorRT files, the batch tokenizer or llm.rl.pt."""
 PROMPT_PREFIX = "You are a helpful assistant.<|endofprompt|>"
 """CosyVoice3 asserts `<|endofprompt|>` in the prompt: the official example's system line."""
+TOO_SHORT = "Kernel size can't be greater than actual input size"
+"""The vocoder's error when the model says a line in a few frames: «Феликс!» at times."""
 
 logger = logging.getLogger("cosyvoice3")
 
@@ -129,6 +131,7 @@ def main(jobs_path: Path, out: Path, model_id: str, revision: str) -> None:
         return
     out.mkdir(parents=True, exist_ok=True)
     ensure_repo()
+    import numpy as np  # noqa: PLC0415
     import soundfile as sf  # noqa: PLC0415
     import torch  # noqa: PLC0415
     from huggingface_hub import snapshot_download  # noqa: PLC0415
@@ -141,16 +144,23 @@ def main(jobs_path: Path, out: Path, model_id: str, revision: str) -> None:
             ref = json.loads(job["voice"])
             speakers[job["voice"]] = f"spk{len(speakers)}"
             model.add_zero_shot_spk(PROMPT_PREFIX + ref["text"], ref["wav"], speakers[job["voice"]])
-        with torch.inference_mode():
-            # its text normalizer knows only Chinese and English
-            chunks = [
-                o["tts_speech"]
-                for o in model.inference_zero_shot(
-                    job["text"], "", "", zero_shot_spk_id=speakers[job["voice"]], stream=False,
-                    text_frontend=False,
-                )
-            ]  # fmt: skip
-        wav = torch.cat(chunks, dim=1).squeeze(0).numpy()
+        try:
+            with torch.inference_mode():
+                # its text normalizer knows only Chinese and English
+                chunks = [
+                    o["tts_speech"]
+                    for o in model.inference_zero_shot(
+                        job["text"], "", "", zero_shot_spk_id=speakers[job["voice"]],
+                        stream=False, text_frontend=False,
+                    )
+                ]  # fmt: skip
+            wav = torch.cat(chunks, dim=1).squeeze(0).numpy()
+        except RuntimeError as error:
+            if TOO_SHORT not in str(error):
+                raise
+            # silence: Whisper hears nothing in it, so the clip is dropped, and a rerun skips it
+            logger.warning("cosyvoice3: %r came out too short: silence instead", job["text"])
+            wav = np.zeros(model.sample_rate // 2, np.float32)
         partial = out / f"{job['id']}.partial.wav"
         sf.write(partial, wav, model.sample_rate)
         partial.replace(out / f"{job['id']}.wav")
