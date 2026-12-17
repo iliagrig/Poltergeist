@@ -3,8 +3,8 @@ docs/architecture/intents.md#arguments.
 """
 
 import re
-from collections.abc import Mapping, Sequence
-from typing import Final
+from collections.abc import Mapping
+from typing import Final, NamedTuple
 
 from pydantic import BaseModel
 
@@ -23,7 +23,18 @@ class Inflection(BaseModel, extra="forbid", frozen=True):
 
 def words(text: str) -> list[str]:
     """Lowercase, «ё» without its dots, hyphenated names kept whole."""
-    return _WORDS.findall(text.casefold().replace("ё", "\u0435"))
+    return [_word(word) for word in _WORDS.findall(text)]
+
+
+def _word(said: str) -> str:
+    return said.casefold().replace("ё", "\u0435")
+
+
+class Found[T](NamedTuple):
+    value: T
+    start: int
+    """Where in the phrase the name is said: `text[start:end]`."""
+    end: int
 
 
 class Names[T]:
@@ -35,14 +46,15 @@ class Names[T]:
         )
         self._inflection = inflection
 
-    def find(self, said: Sequence[str]) -> T | None:
-        """In `said`, a phrase's `words`."""
+    def find(self, text: str) -> Found[T] | None:
+        spans = list(_WORDS.finditer(text))
+        said = [_word(span.group()) for span in spans]
         for name, value in self._names:
             size = len(name)
             for start in range(len(said) - size + 1):
                 *exact, last = said[start : start + size]
                 if exact == name[:-1] and self._forms(last, name[-1]):
-                    return value
+                    return Found(value, spans[start].start(), spans[start + size - 1].end())
         return None
 
     def _forms(self, said: str, name: str) -> bool:

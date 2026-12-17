@@ -5,7 +5,7 @@ from pathlib import Path
 import pytest
 
 from felix_hub.adapters.dates import Dates
-from felix_hub.adapters.names import Inflection, Names, words
+from felix_hub.adapters.names import Found, Inflection, Names
 
 THURSDAY = date(2026, 12, 17)
 DATES = Dates(files("felix_hub") / "language", today=lambda: THURSDAY)
@@ -84,17 +84,17 @@ RU = Inflection(drop=frozenset({"а", "я"}), endings=frozenset({"е", "ы", "у
 @pytest.mark.parametrize(
     ("said", "found"),
     [
-        ("в Москве", "Москва"),
-        ("до пятницы", "пятница"),
-        ("в нью-йорке", "Нью-Йорк"),
+        ("в Москве", Found("Москва", 2, 8)),
+        ("до пятницы!", Found("пятница", 3, 10)),
+        ("в нью-йорке", Found("Нью-Йорк", 2, 11)),
         ("в Москворечье", None),
     ],
 )
-def test_a_names_last_word_matches_in_any_case(said: str, found: str | None) -> None:
+def test_a_names_last_word_matches_in_any_case(said: str, found: Found[str] | None) -> None:
     names = Names({name: name for name in ["Москва", "пятница", "Нью-Йорк"]}, RU)
-    assert names.find(words(said)) == found
+    assert names.find(said) == found
 
 
 def test_the_longest_name_wins() -> None:
     names = Names({"York": "England", "New York": "USA"}, Inflection())
-    assert names.find(words("what time is it in New York")) == "USA"
+    assert names.find("what time is it in New York") == Found("USA", 19, 27)
