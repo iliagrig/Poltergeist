@@ -12,7 +12,8 @@ from pathlib import Path
 logger = logging.getLogger(__name__)
 
 CACHE = Path(os.environ.get("XDG_CACHE_HOME") or Path.home() / ".cache") / "felix" / "wakeword"
-HUGGING_FACE = "https://huggingface.co/datasets/"
+HUGGING_FACE = "https://huggingface.co/"
+DATASETS = HUGGING_FACE + "datasets/"
 
 
 class UnknownSourceError(LookupError):
@@ -32,8 +33,15 @@ class Source:
     @property
     def repo(self) -> str:
         """The Hugging Face dataset, for a source hosted there."""
-        if not self.url.startswith(HUGGING_FACE):
-            raise ValueError(f"{self.name} isn't on Hugging Face: {self.url}")
+        if not self.url.startswith(DATASETS):
+            raise ValueError(f"{self.name} isn't a Hugging Face dataset: {self.url}")
+        return self.url.removeprefix(DATASETS)
+
+    @property
+    def model(self) -> str:
+        """The Hugging Face model, for a model hosted there."""
+        if not self.url.startswith(HUGGING_FACE) or self.url.startswith(DATASETS):
+            raise ValueError(f"{self.name} isn't a Hugging Face model: {self.url}")
         return self.url.removeprefix(HUGGING_FACE)
 
 

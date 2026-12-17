@@ -32,12 +32,12 @@ class Silero:
 
     def say(self, word: str) -> list[np.ndarray]:
         return [
-            self._say(text.format(word=word), speaker)
+            self.say_as(text.format(word=word), speaker)
             for speaker in self.speakers
             for text in TEXTS
         ]
 
-    def _say(self, text: str, speaker: str) -> np.ndarray:
+    def say_as(self, text: str, speaker: str) -> np.ndarray:
         audio = self._model.apply_tts(text=text, speaker=speaker, sample_rate=SILERO_RATE)
         clip: np.ndarray = soxr.resample(audio.numpy(), SILERO_RATE, SAMPLE_RATE)
         return clip.astype(np.float32)

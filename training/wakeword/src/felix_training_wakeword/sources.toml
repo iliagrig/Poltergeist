@@ -34,3 +34,31 @@ license = "CC-BY-4.0, files public domain or CC-BY-3.0"
 url = "https://huggingface.co/datasets/FluidInference/musan"
 revision = "3edcfdf89b56dbe6a395ff29f9c29489e03d1321"
 use = "Calibration: noise"
+
+[qwen3_tts]
+what = "Qwen3-TTS 1.7B VoiceDesign: voices designed from descriptions"
+license = "Apache-2.0"
+url = "https://huggingface.co/Qwen/Qwen3-TTS-12Hz-1.7B-VoiceDesign"
+revision = "5ecdb67327fd37bb2e042aab12ff7391903235d3"
+use = "Training voices"
+
+[voxcpm2]
+what = "VoxCPM2: voices designed from descriptions"
+license = "Apache-2.0"
+url = "https://huggingface.co/openbmb/VoxCPM2"
+revision = "7936080b41163874f38610f46f438e2c0757f9fd"
+use = "Eval voices: another model than training's"
+
+[faster_whisper]
+what = "Whisper large-v3-turbo for CTranslate2, converted by Dropbox"
+license = "MIT"
+url = "https://huggingface.co/dropbox-dash/faster-whisper-large-v3-turbo"
+revision = "0a363e9161cbc7ed1431c9597a8ceaf0c4f78fcf"
+use = "Whether a clip says its word, and where the word ends"
+
+[cosyvoice3]
+what = "Fun-CosyVoice3 0.5B: cloned voices. Its code: github.com/FunAudioLLM/CosyVoice, Apache-2.0, pinned in tts/cosyvoice3.py"
+license = "Apache-2.0"
+url = "https://huggingface.co/FunAudioLLM/Fun-CosyVoice3-0.5B-2512"
+revision = "29e01c4e8d000f4bcd70751be16fa94bf3d85a18"
+use = "Eval voices: clones of VoxCPM2's, a second decoder"
