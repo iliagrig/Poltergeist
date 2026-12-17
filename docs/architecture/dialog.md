@@ -66,7 +66,7 @@ A reply kind is a result the hub knows how to say in every language. Kinds live 
 | `cannot_calculate` | `reason`: `division_by_zero`, `too_big` over 10¹⁵, or `not_real` | You can't divide by zero. | На ноль делить нельзя. |
 | `weather_now` | `temperature`, °C; `condition`; today's `precipitation_chance`, %; `zone`, none at home | It's 3°C, overcast, 80% chance of precipitation. | Сейчас 3 °C, пасмурно, вероятность осадков 80%. |
 | `weather_on` | `date`; `low`, `high`, °C; `condition`; `precipitation_chance`; `zone` | Tomorrow: 2 to 7°C, rain, 60% chance of precipitation. | Завтра от 2 до 7 °C, дождь, вероятность осадков 60%. |
-| `no_forecast` | `date`: past, or over 16 days ahead | There's no forecast for May 9. | На 9 мая прогноза нет. |
+| `no_forecast` | `date`: past, or beyond the forecast | There's no forecast for May 9. | На 9 мая прогноза нет. |
 | `timer_started` | `duration` | Timer set for 5 minutes. | Засекаю 5 минут. |
 | `timer_elapsed` | `duration`: as set | The timer for 5 minutes is done. | Таймер на 5 минут закончился. |
 | `timers_left` | `left`: durations, soonest first | 4 minutes 52 seconds left. | Ещё 4 минуты 52 секунды. |

@@ -2,7 +2,7 @@
 
 Self-hosted voice assistant platform. Say "Felix" and ask for a timer, the weather, music or the lights.
 
-**Status:** early development. Felix tells the time here or in a city and the date, counts days to a date, calculates, and sets, checks and cancels timers, typed or spoken through a node. The hub runs beside the node or in Docker on a server, amd64 or arm64.
+**Status:** early development. Felix tells the time here or in a city and the date, counts days to a date, calculates, tells the weather, and sets, checks and cancels timers, typed or spoken through a node. The hub runs beside the node or in Docker on a server, amd64 or arm64.
 
 ```mermaid
 flowchart LR
@@ -39,3 +39,5 @@ uv run poe evals-stt        # speech evals on FLEURS; needs GLADIA_API_KEY
 ## License
 
 [AGPL-3.0](LICENSE), except the plugin contracts `sdk` and `protocol`: [Apache-2.0](packages/sdk/LICENSE). [Why](docs/adr/0011-agpl-platform-apache-contracts.md).
+
+Weather data by [Open-Meteo.com](https://open-meteo.com), [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
