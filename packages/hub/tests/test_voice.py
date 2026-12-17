@@ -8,7 +8,7 @@ from felix_hub.application.commands import CommandRegistry
 from felix_hub.application.intents import Intent
 from felix_hub.application.jobs import InMemory, Jobs
 from felix_hub.application.replies import Arg, Replies
-from felix_hub.application.voice import Voice, VoiceError, whole_samples
+from felix_hub.application.voice import Voice, VoiceError, sentences, whole_samples
 from felix_protocol import Actor
 from felix_sdk import Plugin, Transcript
 
@@ -63,8 +63,10 @@ class Mouth:
 
     def __init__(self, fails: bool = False) -> None:
         self.fails = fails
+        self.log: list[str] = []
 
     async def synthesize(self, text: str, language: str) -> AsyncIterator[bytes]:
+        self.log.append(f"synthesize {text}")
         if self.fails:
             raise RuntimeError("quota exceeded")
         for word in f"{language}|{text}".split():
@@ -117,6 +119,45 @@ def test_speech_reaches_the_speaker_in_whole_samples(
     recorded: list[bytes], pieces: list[bytes]
 ) -> None:
     assert collected(whole_samples(chunks(*recorded))) == pieces
+
+
+async def written(*pieces: str) -> AsyncIterator[str]:
+    for piece in pieces:
+        await asyncio.sleep(0)
+        yield piece
+
+
+@pytest.mark.parametrize(
+    ("pieces", "said"),
+    [
+        (
+            ["Токио: сейчас", " 22:05. Там", " уже вечер."],
+            ["Токио: сейчас 22:05.", "Там уже вечер."],
+        ),
+        (["It's 3.5 km! Far", "? Yes… ok"], ["It's 3.5 km!", "Far?", "Yes…", "ok"]),
+        (["One\n", "\nTwo.  "], ["One", "Two."]),
+        (["", " "], []),
+    ],
+)
+def test_sentences_end_at_a_mark_before_a_space_a_line_break_or_the_texts_end(
+    pieces: list[str], said: list[str]
+) -> None:
+    async def read() -> list[str]:
+        return [sentence async for sentence in sentences(written(*pieces))]
+
+    assert asyncio.run(read()) == said
+
+
+def test_a_written_answer_is_spoken_a_sentence_at_a_time_and_a_packs_at_once() -> None:
+    mouth = Mouth()
+    turn, _ = voice(mouth=mouth)
+    streamed = Answer(written("Ok. ", "Done."), "en")
+    collected(turn.speak(streamed, ready=lambda sentence: mouth.log.append(f"ready {sentence}")))
+    assert mouth.log == ["ready Ok.", "synthesize Ok.", "ready Done.", "synthesize Done."]
+    assert streamed.said == "Ok. Done."
+    mouth.log.clear()
+    collected(turn.speak(Answer("Ok. Done.", "en")))
+    assert mouth.log == ["synthesize Ok. Done."]
 
 
 def test_a_failing_stage_is_named() -> None:

@@ -355,7 +355,9 @@ class _Session:
             _say(f"{self._name} > {transcript.text}")
             answer = await self._voice.answer(transcript, actor=Actor(node=self._name))
             if Capability.AUDIO_OUT in self._capabilities:
-                first_audio = await self._speak(answer, phrase)
+                first_sentence, first_audio = await self._speak(answer, phrase)
+                if first_sentence is not None:
+                    timings.append(f"first sentence in {first_sentence:.2f} s")
                 if first_audio is not None:
                     timings.append(f"first audio in {first_audio:.2f} s")
             else:
@@ -391,16 +393,22 @@ class _Session:
                     await self._connection.send(AnnounceEnd().model_dump_json())
         return True
 
-    async def _speak(self, answer: Answer, phrase: _Phrase) -> float | None:
-        """Sends the answer's audio; returns when its first frame went, after the phrase ended."""
+    async def _speak(self, answer: Answer, phrase: _Phrase) -> tuple[float | None, float | None]:
+        """Sends the answer's audio; returns when, after the phrase ended, its first sentence
+        was written and its first audio went."""
+        first_sentence = first_audio = None
+
+        def ready(_: str) -> None:
+            nonlocal first_sentence
+            first_sentence = phrase.since_end if first_sentence is None else first_sentence
+
         async with self._speaking:
             speak = Speak(turn=phrase.turn, sample_rate=self._voice.sample_rate)
             await self._connection.send(speak.model_dump_json())
-            first_audio = None
-            async for chunk in self._voice.speak(answer):
+            async for chunk in self._voice.speak(answer, ready=ready):
                 await self._send_audio(chunk)
                 first_audio = phrase.since_end if first_audio is None else first_audio
-            return first_audio
+            return first_sentence, first_audio
 
     async def _send_audio(self, chunk: bytes) -> None:
         for start in range(0, len(chunk), LARGEST_FRAME):

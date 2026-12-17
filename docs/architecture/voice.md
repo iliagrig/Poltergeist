@@ -93,11 +93,12 @@ Live, the whole turn on recorded phrases: text 0.76–0.91 s, first audio 0.95�
 Each turn logs its timings, counted from `phrase_end` on each side's own clock:
 
 ```
-hub   mac: turn 1: text in 0.31 s, first audio in 0.52 s, round trip 41 ms
+hub   mac: turn 1: text in 0.31 s, first sentence in 0.31 s, first audio in 0.52 s, round trip 41 ms
 node  turn 1: first audio in 0.58 s
 ```
 
 - The node's `first audio in` is what the user waits; minus the hub's, it's the link.
+- `first sentence`: when the answer's first sentence was written; later than the text only for the [agent](agent.md#flow).
 - Add the pause and Silero's lag, 0.55–0.7 s, for the time from the last word.
 - `round trip`: the hub's last ping to the node, every 10 s; missing until the first.
 - A turn that fails logs its error instead.
@@ -274,7 +275,6 @@ Enter: talk, Enter again: done, Ctrl-D: quit
 - Answering before the pause ends, on a turn-end model or the STT's finals: after `evals/stt` counts cut-off phrases.
 - Checking a phrase's speaking rate against made-up text: once an STT makes text up again. The made-up "Продолжение следует" ran at 99–687 characters a second, speech at 15–24, but one real short utterance at 52; confidence and VAD didn't tell them apart. `evals/stt` shows a return in WER.
 - Barge-in, filler phrases, acting on partials: need echo cancellation.
-- Streaming LLM sentences into TTS: with the [agent](agent.md).
 - Listing a provider's voices from `felix`: its website lists them.
 - Caching spoken phrases: when credits run short.
 - Local providers and fallback chains: with a second provider per port.

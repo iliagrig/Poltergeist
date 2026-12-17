@@ -21,6 +21,8 @@ class Answer:
     def __init__(self, text: str | AsyncIterable[str], language: str) -> None:
         self.language = language
         """Of the pack the text comes from, so speech says it in that language."""
+        self.whole = isinstance(text, str)
+        """Written at once, as a pack's message is: spoken in one go."""
         self.said = ""
         self._pieces = _whole(text) if isinstance(text, str) else aiter(text)
 

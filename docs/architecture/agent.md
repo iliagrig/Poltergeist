@@ -239,6 +239,7 @@ The answer becomes a stream; a pack's message is one piece:
 class Answer:
     language: str
     said: str  # what has been read so far, for the log
+    whole: bool  # a pack's message: spoken at once, not a sentence at a time
 
     def __aiter__(self) -> AsyncIterator[str]: ...  # the text as it's written; read once
 ```
