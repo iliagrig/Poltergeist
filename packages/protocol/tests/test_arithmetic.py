@@ -55,9 +55,8 @@ def test_anything_but_arithmetic_is_refused(expression: str) -> None:
         Sum(expression=expression)
 
 
-def test_the_schema_names_its_format() -> None:
-    assert Sum.model_json_schema()["properties"]["expression"] == {
-        "format": "arithmetic",
-        "title": "Expression",
-        "type": "string",
-    }
+def test_the_schema_names_its_format_and_syntax() -> None:
+    schema = Sum.model_json_schema()["properties"]["expression"]
+    assert schema["format"] == "arithmetic"
+    assert "sqrt(x)" in schema["description"]
+    assert "percent_of(p, x)" in schema["description"]
