@@ -26,7 +26,7 @@ from felix_protocol.nodes import (
     TurnEnd,
     Welcome,
 )
-from felix_protocol.replies import REPLY_KINDS, CurrentTime, Reply
+from felix_protocol.replies import REPLY_KINDS, CurrentTime, Reply, TimerElapsed, TimerStarted
 
 __all__ = [
     "LARGEST_FRAME",
@@ -51,6 +51,8 @@ __all__ = [
     "Reply",
     "Speak",
     "Succeeded",
+    "TimerElapsed",
+    "TimerStarted",
     "Turn",
     "TurnEnd",
     "Welcome",

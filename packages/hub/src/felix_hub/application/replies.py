@@ -1,6 +1,6 @@
 import logging
 from collections.abc import Mapping
-from datetime import datetime, tzinfo
+from datetime import datetime, timedelta, tzinfo
 from decimal import Decimal
 from typing import Protocol
 
@@ -19,7 +19,7 @@ KINDS: Mapping[str, type[Reply]] = {
     reply.model_fields["kind"].default: reply for reply in REPLY_KINDS
 }
 
-type Arg = str | int | float | Decimal | datetime
+type Arg = str | int | float | Decimal | datetime | timedelta
 
 
 class LanguagePacks(Protocol):
@@ -81,7 +81,7 @@ class Replies:
         match value:
             case datetime():
                 return value.astimezone(self._zone)
-            case str() | int() | float() | Decimal():
+            case str() | int() | float() | Decimal() | timedelta():
                 return value
             case _:
                 raise TypeError(f"a message can't say a {type(value).__name__}")

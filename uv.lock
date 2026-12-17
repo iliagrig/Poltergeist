@@ -359,6 +359,7 @@ name = "felix-hub"
 version = "0.1.0"
 source = { editable = "packages/hub" }
 dependencies = [
+    { name = "babel" },
     { name = "felix-protocol" },
     { name = "felix-runtime" },
     { name = "felix-sdk" },
@@ -371,6 +372,7 @@ dependencies = [
 
 [package.metadata]
 requires-dist = [
+    { name = "babel", specifier = ">=2.19.0" },
     { name = "felix-protocol", editable = "packages/protocol" },
     { name = "felix-runtime", editable = "packages/runtime" },
     { name = "felix-sdk", editable = "packages/sdk" },
