@@ -17,7 +17,10 @@ async def chat(assistant: Assistant, jobs: Jobs, *, actor: Actor) -> None:
         async for line in _lines(prompt):
             if line.strip():
                 answer = await assistant.answer(line, actor=actor)
-                sys.stdout.write(answer.text + "\n")
+                async for piece in answer:
+                    sys.stdout.write(piece)
+                    sys.stdout.flush()
+                sys.stdout.write("\n")
     finally:
         announcing.cancel()
 
@@ -29,8 +32,9 @@ class _Printer:
         self._prompt = prompt
 
     async def announce(self, node: str, answer: Answer, *, within: float) -> bool:  # noqa: ARG002 - the port's signature
+        text = await answer.text()
         # Over the prompt the user sees, which then comes back.
-        sys.stdout.write(f"\r{answer.text}\n{self._prompt}" if self._prompt else answer.text + "\n")
+        sys.stdout.write(f"\r{text}\n{self._prompt}" if self._prompt else text + "\n")
         sys.stdout.flush()
         return True
 

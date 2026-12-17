@@ -35,8 +35,9 @@ class Voice:
 
     async def speak(self, answer: Answer) -> AsyncIterator[bytes]:
         """The answer's audio as it's synthesized, in whole samples."""
+        text = await answer.text()
         with _stage("text to speech"):
-            async for chunk in whole_samples(self._tts.synthesize(answer.text, answer.language)):
+            async for chunk in whole_samples(self._tts.synthesize(text, answer.language)):
                 yield chunk
 
 

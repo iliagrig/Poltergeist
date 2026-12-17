@@ -115,7 +115,7 @@ class NodeServer:
             _error(f"{node}: can't announce: {error}")
             return False
         if said:
-            _say(f"{node} < {answer.text}")
+            _say(f"{node} < {answer.said}")
         return said
 
     async def _session(self, node: str) -> _Session:
@@ -354,11 +354,13 @@ class _Session:
         if transcript.text:
             _say(f"{self._name} > {transcript.text}")
             answer = await self._voice.answer(transcript, actor=Actor(node=self._name))
-            _say(f"{self._name} < {answer.text}")
             if Capability.AUDIO_OUT in self._capabilities:
                 first_audio = await self._speak(answer, phrase)
                 if first_audio is not None:
                     timings.append(f"first audio in {first_audio:.2f} s")
+            else:
+                await answer.text()
+            _say(f"{self._name} < {answer.said}")
         else:
             _say(f"{self._name} > (nothing heard)")
         if round_trip := self._connection.latency:  # 0 until the first pong

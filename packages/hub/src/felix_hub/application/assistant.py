@@ -1,4 +1,5 @@
 import logging
+from collections.abc import AsyncIterable, AsyncIterator
 from dataclasses import dataclass
 from datetime import tzinfo
 from typing import Protocol
@@ -26,11 +27,32 @@ class TurnContext:
     zone: tzinfo
 
 
-@dataclass(frozen=True)
 class Answer:
-    text: str
-    language: str
-    """Of the pack the text comes from, so speech says it in that language."""
+    """What Felix says, as it's written: a pack's message comes in one piece.
+
+    Read it once, `async for piece in answer`; `said` keeps what has been read.
+    """
+
+    def __init__(self, text: str | AsyncIterable[str], language: str) -> None:
+        self.language = language
+        """Of the pack the text comes from, so speech says it in that language."""
+        self.said = ""
+        self._pieces = _whole(text) if isinstance(text, str) else aiter(text)
+
+    async def __aiter__(self) -> AsyncIterator[str]:
+        async for piece in self._pieces:
+            self.said += piece
+            yield piece
+
+    async def text(self) -> str:
+        """All of it, once written."""
+        async for _ in self:
+            pass
+        return self.said
+
+
+async def _whole(text: str) -> AsyncIterator[str]:
+    yield text
 
 
 class Assistant:

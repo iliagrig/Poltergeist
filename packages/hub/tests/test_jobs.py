@@ -44,7 +44,7 @@ class Nodes:
         await asyncio.sleep(self.delay)
         if node not in self.connected:
             return False
-        self.said.append((node, answer.text, answer.language))
+        self.said.append((node, await answer.text(), answer.language))
         return True
 
 

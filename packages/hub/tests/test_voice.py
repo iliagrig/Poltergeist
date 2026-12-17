@@ -98,7 +98,7 @@ def test_a_phrase_is_heard_among_the_packs_languages() -> None:
 def test_the_answer_is_in_the_heard_language_and_spoken_in_the_answers() -> None:
     turn, _ = voice()
     answer = asyncio.run(turn.answer(Transcript("tick", "ru"), actor=ANN))
-    assert answer == Answer("ru done", "ru")
+    assert (answer.language, asyncio.run(answer.text())) == ("ru", "ru done")
     audio = collected(turn.speak(Answer("ru done", "de")))
     assert b"".join(audio) == b"de|ru.done", "the half sample at the end is dropped"
     assert turn.sample_rate == 24_000
