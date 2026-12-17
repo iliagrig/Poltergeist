@@ -31,6 +31,7 @@ from felix_protocol.nodes import (
 from felix_protocol.replies import (
     REPLY_KINDS,
     CurrentTime,
+    DaysUntil,
     NoSuchTimer,
     NoTimers,
     Reply,
@@ -39,6 +40,7 @@ from felix_protocol.replies import (
     TimerElapsed,
     TimersLeft,
     TimerStarted,
+    WeekdayOf,
     WhichTimer,
 )
 
@@ -54,6 +56,7 @@ __all__ = [
     "Capability",
     "CommandSpec",
     "CurrentTime",
+    "DaysUntil",
     "ErrorCode",
     "Failed",
     "Hello",
@@ -76,6 +79,7 @@ __all__ = [
     "TimersLeft",
     "Turn",
     "TurnEnd",
+    "WeekdayOf",
     "Welcome",
     "WhichTimer",
 ]

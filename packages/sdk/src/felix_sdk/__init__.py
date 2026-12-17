@@ -4,6 +4,7 @@ from felix_protocol import (
     SAMPLE_RATE,
     Actor,
     CurrentTime,
+    DaysUntil,
     NoSuchTimer,
     NoTimers,
     Reply,
@@ -12,6 +13,7 @@ from felix_protocol import (
     TimerElapsed,
     TimersLeft,
     TimerStarted,
+    WeekdayOf,
     WhichTimer,
 )
 from felix_sdk.commands import Command, CommandError
@@ -35,6 +37,7 @@ __all__ = [
     "CommandError",
     "Context",
     "CurrentTime",
+    "DaysUntil",
     "Embedder",
     "Job",
     "Jobs",
@@ -52,6 +55,7 @@ __all__ = [
     "TimersLeft",
     "Transcript",
     "VoiceActivityDetector",
+    "WeekdayOf",
     "WhichTimer",
     "secret",
 ]

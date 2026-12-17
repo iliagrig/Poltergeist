@@ -60,8 +60,7 @@ A reply kind is a result the hub knows how to say in every language. Kinds live 
 |---|---|---|---|
 | `current_time` | `time`: instant with offset | It's 2:05 PM. | Сейчас 14:05. |
 | `time_in` | `time`; `zone`, where it's said | It's 8:05 AM in New York. | Нью-Йорк: 8:05. |
-| `today` | `date` | Today is Wednesday, December 17. | Сегодня среда, 17 декабря. |
-| `weekday_of` | `date` | May 9 is a Sunday. | 9 мая будет воскресенье. |
+| `weekday_of` | `date` | May 9 is a Sunday. Today is Thursday, December 17. | 9 мая будет воскресенье. Сегодня четверг, 17 декабря. |
 | `days_until` | `date`; `days` between it and today | 143 days until May 9. | До 9 мая 143 дня. |
 | `timer_started` | `duration` | Timer set for 5 minutes. | Засекаю 5 минут. |
 | `timer_elapsed` | `duration`: as set | The timer for 5 minutes is done. | Таймер на 5 минут закончился. |
@@ -107,13 +106,13 @@ unit_minute = { $case ->
     }
 ```
 
-- `DATE` says a day and month, plus the year if it isn't this one, through the pack's `date_with_year`: «9 мая», «1 января 2026 года». `WEEKDAY`: «воскресенье».
+- `DATE` says a day and month, plus the year if it's over half a year off, through the pack's `date_with_year`: «9 мая», «1 января 2026 года». `WEEKDAY`: «воскресенье»; with `as: "number"`, 1 to 7 from Monday, for words that agree with the day.
 - `WHEN` tells a date `past`, `today` or `future` at home, so a pack picks the tense:
 
 ```ftl
 weekday_of = { WHEN($date) ->
-        [past] { DATE($date) } было { WEEKDAY($date) }.
-        [today] Сегодня { WEEKDAY($date) }.
+        [past] { DATE($date) } { WEEKDAY($date, as: "number") -> [3] была  *[other] был } { WEEKDAY($date) }.
+        [today] Сегодня { WEEKDAY($date) }, { DATE($date) }.
        *[future] { DATE($date) } будет { WEEKDAY($date) }.
     }
 time_in = { PLACE($zone) }: { DATETIME($time, timeStyle: "short") }.

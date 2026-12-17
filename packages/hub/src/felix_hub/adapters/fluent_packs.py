@@ -1,9 +1,10 @@
 from collections.abc import Callable, Mapping, Sequence
-from datetime import timedelta
+from datetime import date, timedelta
 from importlib.resources.abc import Traversable
-from typing import Final
+from typing import Any, Final, cast
 
 from babel import Locale
+from babel.dates import format_date, format_skeleton
 from babel.lists import format_list
 from fluent.runtime import FluentBundle, FluentResource
 from fluent.runtime.types import FluentType
@@ -13,6 +14,10 @@ from felix_hub.application.replies import Arg
 
 UNIT_MESSAGES: Final = frozenset({"unit_hour", "unit_minute", "unit_second"})
 """Each pack's words for the units `DURATION` says a duration in."""
+DATE_WITH_YEAR: Final = "date_with_year"
+"""Each pack's words for a date `DATE` says with its year: «9 мая 2027 года»."""
+WITHOUT_YEAR: Final = timedelta(days=182)
+"""Within half a year of today, a date needs no year: «до 9 мая» in December."""
 NOMINATIVE: Final = "nominative"
 
 
@@ -21,10 +26,15 @@ class FluentPacks:
 
     `DURATION($duration, case: "accusative")` says a duration in the pack's `unit_*` messages,
     joined as CLDR joins units: «1 час 30 минут»; a list of them, as CLDR joins a list:
-    «4 минуты и 12 минут». See docs/architecture/dialog.md#language-packs.
+    «4 минуты и 12 минут». `DATE` says a day and month, and the year if it's over half a year off;
+    `WEEKDAY`, its weekday, or with `as: "number"` its ISO number for a pack to pick a word by:
+    «в среду была», 3. `WHEN`, whether it's `past`, `today` or `future`.
+    See docs/architecture/dialog.md#language-packs.
     """
 
-    def __init__(self, directory: Traversable) -> None:
+    def __init__(self, directory: Traversable, *, today: Callable[[], date] = date.today) -> None:
+        """`today`: the home's."""
+        self._today = today
         self._bundles: dict[str, FluentBundle] = {}
         self._messages: dict[str, frozenset[str]] = {}
         for file in directory.iterdir():
@@ -36,7 +46,7 @@ class FluentPacks:
                 raise ValueError(f"{file.name}: {junk[0].annotations[0].message}")
             # Isolation marks keep mixed-direction text apart on screens; speech would read them.
             bundle = FluentBundle(
-                [language], functions={"DURATION": _duration}, use_isolating=False
+                [language], functions=self._functions(language), use_isolating=False
             )
             bundle.add_resource(resource)
             self._bundles[language] = bundle
@@ -68,6 +78,26 @@ class FluentPacks:
         if errors:
             raise ExceptionGroup(f"{language}.ftl: can't say {message}", errors)
         return str(text)
+
+    def _functions(self, language: str) -> dict[str, Callable[[Any], FluentType]]:
+        def say_date(day: date) -> str:
+            said = format_skeleton("MMMMd", day, locale=language)
+            if abs(day - self._today()) <= WITHOUT_YEAR:
+                return said
+            return self._format(language, DATE_WITH_YEAR, {"date": said, "year": str(day.year)})
+
+        def weekday(day: date, **options: object) -> str | int:
+            if options.get("as") == "number":
+                return day.isoweekday()
+            return format_date(day, "EEEE", locale=language)
+
+        def when(day: date) -> str:
+            today = self._today()
+            return "past" if day < today else "today" if day == today else "future"
+
+        functions = {"DURATION": _duration, "DATE": say_date, "WEEKDAY": weekday, "WHEN": when}
+        # fluent.runtime's types ask for FluentType, yet it takes strings and numbers as well.
+        return cast("dict[str, Callable[[Any], FluentType]]", functions)
 
     def _duration(self, language: str, duration: timedelta, case: str) -> str:
         """In whole seconds, without the units that are 0: «1 час 30 минут», «0 секунд»."""
