@@ -139,6 +139,17 @@ def test_a_place_is_masked_in_the_languages_given(languages: list[str], heard: s
     assert ARGUMENTS.masked("time in London?", languages) == heard
 
 
+def test_every_part_a_parser_tells_is_masked() -> None:
+    class Digits:
+        def read(self, text: str, language: str) -> JsonValue | None:  # noqa: ARG002 - unread
+            return None
+
+        def where(self, text: str, language: str) -> list[tuple[int, int]]:  # noqa: ARG002
+            return [(at, at + 1) for at, char in enumerate(text) if char.isdigit()]
+
+    assert Arguments({"arithmetic": Digits()}).masked("what's 2 + 3?", ["en"]) == "what's X + X?"
+
+
 def test_a_command_whose_argument_no_parser_reads_is_left_out() -> None:
     """Its examples don't even compete: the timer has no runner-up."""
     assert match("set a timer for 5 minutes", [TIMER, STOPWATCH]) == Intent(

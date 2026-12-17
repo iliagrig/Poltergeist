@@ -18,3 +18,18 @@ hour = ["hour", "hours", "hr", "hrs"]
 "12-24" = ["christmas eve"]
 "12-25" = ["christmas", "christmas day"]
 "12-31" = ["new year's eve", "new years eve"]
+
+# Arithmetic: between numbers, before one or after it. "7 times 8", "square root of 144".
+[arithmetic]
+"+" = ["plus"]
+"-" = ["minus", "negative", "take away"]
+"*" = ["times", "multiplied by"]
+"/" = ["divided by", "over"]
+"**" = ["to the power of", "to the power"]
+percent_of = ["percent of", "% of"]
+sqrt = ["square root of", "root of"]
+squared = ["squared"]
+cubed = ["cubed"]
+
+[arithmetic.decimals]  # "2 point 5"
+point = ["point"]
