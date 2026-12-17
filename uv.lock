@@ -15,6 +15,7 @@ members = [
     "felix-protocol",
     "felix-runtime",
     "felix-sdk",
+    "felix-skill-calculator",
     "felix-skill-clock",
     "felix-skill-timers",
     "felix-stt-gladia",
@@ -479,6 +480,21 @@ dependencies = [
 [package.metadata]
 requires-dist = [
     { name = "felix-protocol", editable = "packages/protocol" },
+    { name = "pydantic", specifier = ">=2.14.4" },
+]
+
+[[package]]
+name = "felix-skill-calculator"
+version = "0.1.0"
+source = { editable = "plugins/skill/calculator" }
+dependencies = [
+    { name = "felix-sdk" },
+    { name = "pydantic" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "felix-sdk", editable = "packages/sdk" },
     { name = "pydantic", specifier = ">=2.14.4" },
 ]
 

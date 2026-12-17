@@ -7,6 +7,7 @@ ARG PACKAGES="\
     --package felix-hub \
     --package felix-embedding-fastembed \
     --package felix-langid-lingua \
+    --package felix-skill-calculator \
     --package felix-skill-clock \
     --package felix-skill-timers \
     --package felix-stt-gladia \
