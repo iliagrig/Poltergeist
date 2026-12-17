@@ -6,22 +6,22 @@ When the fast path isn't sure, an LLM answers: in words, or by running commands 
 
 ```
 $ uv run felix chat
-> который час
-Сейчас 14:05.                  # the fast path: no LLM
-> а который час в Токио
-В Токио сейчас 22:05.          # the agent: the home's time is in its prompt
+> который час в Токио
+В Токио сейчас 22:05.          # the fast path: clock.time_in, no LLM
 > кто написал «Войну и мир»
-Лев Толстой.
-> поставь таймер на час
-Таймеры я пока не умею.
+Лев Толстой.                   # the agent, in words
+> поставь таймер на 10 минут и скажи, какая завтра погода
+Поставил таймер на 10 минут. Завтра от −2 до +3, облачно.   # the agent: two commands
+> включи свет на кухне
+Светом я пока не управляю.     # the agent: no command fits
 ```
 
 By voice, the hub logs when the first sentence was ready:
 
 ```
-mac > а который час в Токио
-mac < В Токио сейчас 22:05.
-mac: turn 4: text in 0.31 s, first sentence in 0.80 s, first audio in 1.02 s
+mac > кто написал «Войну и мир»
+mac < Лев Толстой.
+mac: turn 4: text in 0.31 s, first sentence in 0.92 s, first audio in 1.60 s
 ```
 
 ## Flow
@@ -41,8 +41,8 @@ sequenceDiagram
     M-->>A: none
     A->>G: text, language, actor
     G->>L: prompt, tools
-    L-->>G: call lights-off
-    G->>C: invoke lights.off
+    L-->>G: call timers-start
+    G->>C: invoke timers.start
     C-->>G: succeeded
     G->>L: the result
     L-->>G: text, as it's written
@@ -98,13 +98,14 @@ sequenceDiagram
 
 | Part | Holds | Changes |
 |---|---|---|
-| System | Who Felix is. Speech, not text: one or two short sentences, no markdown, lists or links. Act only through tools; say so when none fits, never pretend. Never ask back: the node doesn't listen after a reply | Never |
+| System | Who Felix is. Speech, not text: one or two short sentences, no markdown, lists or links; only the answer, no working out. Act only through tools; say so when none fits, never pretend. Compute through tools: arithmetic, the time elsewhere, days between dates. Never ask back: the node doesn't listen after a reply | Never |
 | Tools | Every command: `clock-now`, its docstring, its arguments' JSON Schema | When plugins change |
 | Message | The phrase, the language to answer in, the home's time and zone: `Thursday 2026-12-17 14:05, Europe/Vienna` | Every turn |
 
 - The system prompt is the hub's, in English. The reply language is a fact in the message, so the prompt stays one.
 - Unchanging parts come first, so providers cache them.
 - The agent words the whole reply itself, reply kinds included: it combines several results and the user's own words.
+- An argument type the LLM can't guess says its syntax in its JSON Schema: `Arithmetic` describes Python's, with `sqrt` and `percent_of`.
 
 ## Limits
 
@@ -112,20 +113,36 @@ sequenceDiagram
 |---|---|---|
 | LLM steps per turn | 4 | Two rounds of tools and an answer; more means a loop |
 | Time per turn | 10 s | Longer is silence on a speaker; long work is a background job, later |
-| Output per step | 300 tokens | A spoken reply needs ~60; the rest is room for tool calls |
+| Output per step | 1,000 tokens | Thinking included: the longest step measured took 140 |
 
 A limit cancels the run. The user hears the text written so far, or the `failed` message if there is none.
 
 ## LLM provider
 
-Published numbers, from Artificial Analysis on 2026-12-17, don't decide it: they average prompts of 1k to 100k tokens, are timed from the US, and have no thinking-off figures for Claude. So [evals](#evals) time the shortlist from the Hetzner VPS on our own prompt, before this design is approved.
+Claude Haiku 5.5, adaptive thinking at effort `low`: no wrong command in 200 turns, the first sentence in 0.6 s for an answer in words and 1.2 s with a command, $0.0001 a turn.
 
-| Model | Per 1M tokens, in / out | First answer token, published | EU hosting | Trains on API data | On the list for |
+Measured from the Hetzner VPS on 2026-12-17: our prompt, 3.3k tokens, cached; 10 phrases per language, half needing commands faked as lights, timers, weather and music; 10 rounds, the variants alternating.
+
+| Thinking | Language | First sentence, words | First sentence, command | Commands right | Speakable |
 |---|---|---|---|---|---|
-| Claude Haiku 5.5, thinking off | $0.10 / $0.50 | 8.1 s with thinking at low; off: not measured | No: global or US | No | Tool use; caches prompts from 512 tokens |
-| OpenAI gpt-6-luna, no reasoning | $0.10 / $0.50 | 1.65 s | Through sales, +10% | No | Price; tool use |
-| Cerebras gpt-oss-120b, low reasoning | $0.35 / $0.75, unofficial | 0.57 s | No | Keeps no prompts | The fastest published |
-| Mistral Small 4 | $0.15 / $0.60 | 1.54 s | Yes, by default | Opt-out | EU hosting |
+| Off | ru | 0.66 / 0.84 / 1.03 | 0.96 / 1.18 / 1.46 | 100 of 100 | 57 of 100 |
+| Off | en | 0.63 / 0.78 / 1.13 | 1.25 / 1.58 / 2.18 | 100 of 100 | 79 of 100 |
+| Adaptive, low | ru | 0.60 / 0.92 / 2.61 | 1.26 / 1.61 / 3.12 | 100 of 100 | 91 of 100 |
+| Adaptive, low | en | 0.60 / 1.17 / 1.46 | 1.21 / 1.44 / 1.55 | 100 of 100 | 96 of 100 |
+
+Seconds from the request: median / p90 / worst. A command takes two steps: the call, then the reply.
+
+- Thinking off, the model thinks aloud: «Vienna in December is UTC+1. Tokyo is UTC+9… В Токио сейчас 22:05.», or says the call before making it.
+- Adaptive thinks in 1 turn of 6. Its unspeakable replies all come from turns where it didn't think: 17 × 23 worked out aloud in 9 of 10.
+- By voice, an agent turn is the fast path's ~1.0 s ([voice](voice.md#latency)) plus 0.6 s, or 1.2 s with a command: past the ~1.5 s [0004](../adr/0004-commands-run-as-jobs.md) lets voice hold. Accepted, for replies that aren't templates.
+
+Not measured, for lack of keys; each needs a plugin first:
+
+| Model | Per 1M tokens, in / out | First answer token, published | EU hosting | On the list for |
+|---|---|---|---|---|
+| OpenAI gpt-6-luna, no reasoning | $0.10 / $0.50 | 1.65 s | Through sales, +10% | Price; tool use |
+| Cerebras gpt-oss-120b, low reasoning | $0.35 / $0.75, unofficial | 0.57 s | No | The fastest published |
+| Mistral Small 4 | $0.15 / $0.60 | 1.54 s | Yes, by default | EU hosting |
 
 Out:
 
@@ -137,13 +154,11 @@ Out:
 | A local model on the VPS | Its 4 cores read a 1,500-token prompt in ~35 s. Belongs on a home hub with a GPU |
 | OpenAI realtime, speech to speech | One vendor for the whole turn ([0005](../adr/0005-streaming-voice-pipeline.md)); $10 / $20 for audio |
 
-Russian quality isn't published for any of them: `evals/agent` in `ru` measures it. The pick, in order:
+A new provider is picked as Claude was:
 
 1. No wrong command in `en` or `ru`.
 2. The fastest first sentence from the VPS: median, then the worst.
 3. Price, then EU hosting.
-
-An agent turn takes the fast path's ~1.0 s ([voice](voice.md#latency)) plus the LLM's time to its first sentence: one step for an answer in words, two with a command. At 0.5 s a step that's 1.5 and 2 s; [0004](../adr/0004-commands-run-as-jobs.md) lets voice hold about 1.5 s.
 
 ## API
 
@@ -172,31 +187,42 @@ class ToolResult:
 
 
 @dataclass(frozen=True)
+class Replay:
+    """The step as its provider needs it back, such as its thinking. The hub doesn't read it."""
+
+    content: JsonValue
+
+
+@dataclass(frozen=True)
 class Message:
     role: Literal["user", "assistant"]
     text: str = ""
     calls: Sequence[ToolCall] = ()  # the assistant's
     results: Sequence[ToolResult] = ()  # the user's, answering them
+    replay: Replay | None = None  # the assistant's, sent back unchanged
 
 
 @runtime_checkable
 class LanguageModel(Protocol):
     def respond(
         self, system: str, messages: Sequence[Message], tools: Sequence[Tool]
-    ) -> AsyncIterator[str | ToolCall]:
-        """One step: text as it's written, then the tools it calls.
+    ) -> AsyncIterator[str | ToolCall | Replay]:
+        """One step: text as it's written, the tools it calls, then its replay, if any.
 
         `system` and `tools` stay the same from turn to turn: a provider may cache them.
         """
         ...
 ```
 
-A provider plugin, as for any port; Anthropic's, if Claude wins:
+Claude needs its thinking back with the results of the calls it thought about, signed; another provider may need nothing, or its own reasoning items.
+
+A provider plugin, as for any port, `plugins/llm/anthropic`:
 
 ```python
 class AnthropicConfig(BaseModel):
     api_key: SecretStr = secret("ANTHROPIC_API_KEY")
     model: str = "claude-haiku-5-5"
+    effort: Literal["low", "medium", "high"] = "low"
 
 
 plugin = Plugin("anthropic", config=AnthropicConfig)
@@ -237,25 +263,31 @@ language_model = ["anthropic"]   # only when several are installed
 
 [plugins.anthropic]
 model = "claude-haiku-5-5"
+effort = "low"
 ```
 
 Without its key, the plugin is off with a warning, and a phrase the fast path misses gets "Не понимаю." as today.
 
 ## Evals
 
-`evals/agent` runs the agent on ~10 typical commands, faked as in [intents](intents.md#embedding-provider): lights, timers, weather, music.
+`evals/agent` runs the agent alone, without the fast path, on what it gets in use: questions in words, several commands in one phrase, commands no plugin has, arithmetic and dates said oddly. The tools are the installed skills' commands, run for real: weather asks Open-Meteo.
 
 ```toml
 # evals/agent/ru.toml: phrase → the commands it must run; [] answers in words only
-"выключи свет на кухне" = [{ "lights.off" = { room = "kitchen" } }]
-"который час в Токио" = []
-"поставь таймер на час" = [{ "timers.start" = { duration = "PT1H" } }]
 "кто написал «Войну и мир»" = []
+"включи свет на кухне" = []
+"поставь таймер на 10 минут и скажи, какая завтра погода" = [
+    { "timers.start" = { duration = "PT10M" } },
+    { "weather.forecast" = { day = "+1" } },
+]
+"сколько будет 17 на 23" = [{ "calculator.calculate" = { expression = "17 * 23" } }]
 ```
+
+A date is days from the run's today; an expression matches by its value.
 
 ```
 $ uv run poe evals-agent        # every provider whose key is set; cents
-agent anthropic ru: 30 phrases, right 29, wrong 0, missed 1, language 30 of 30, speakable 30, first sentence 0.62 s median, at most 1.10
+agent anthropic ru: 15 phrases, right 15, wrong 0, missed 0, language 15 of 15, speakable 15, first sentence 0.62 s median, at most 1.10
 ```
 
 | Measure | Fails when |
@@ -273,17 +305,18 @@ agent anthropic ru: 30 phrases, right 29, wrong 0, missed 1, language 30 of 30, 
 | Question | Options | Choice, and why |
 |---|---|---|
 | Where the loop runs | The hub · the provider · a framework | The hub, as 0006 says: limits, events and cancellation work alike for every provider |
-| Port shape | Our own messages and stream · OpenAI's chat format · each vendor's types | Our own, small: a vendor maps to it in one plugin and keeps caching and thinking settings to itself. OpenAI's format is a vendor's, and its fields drift |
+| Port shape | Our own messages and stream · OpenAI's chat format · each vendor's types | Our own, small: a vendor maps to it in one plugin and keeps caching and thinking settings to itself; what it needs back travels as a `Replay`. OpenAI's format is a vendor's, and its fields drift |
 | Tool names | `clock.now` · `clock-now` | `clock-now`: vendors allow only letters, digits, `_` and `-`. Command names have no `-`, so the mapping is reversible |
 | Which commands are tools | Every one · those the actor may run · the nearest by meaning | Every one: a handful now. The actor's, with permissions; the nearest, past ~30 commands |
-| Who words the reply | The LLM · packs, for kinds | The LLM: it joins results and the user's words. Packs stay the fast path's |
-| The time | In the message · only through `clock.now` | In the message: "what's the date" and "in Tokyo" need no step. Its cost: learning from such phrases waits |
+| Who words the reply | The LLM · packs, for kinds | The LLM: it joins results and the user's words, and isn't a template. Packs stay the fast path's. Costs a step, ~0.6 s, after each command |
+| The time | In the message · only through `clock.now` | In the message: «завтра» becomes a date for `weather.forecast` without a step |
+| Who computes | The LLM · commands | Commands: calculator, clock. Computing, the LLM thinks first or thinks aloud, and may differ from what the fast path says |
 | Follow-ups | History per node · each turn alone | Each turn alone: the node doesn't listen after a reply, so "а в Лондоне?" needs the wake word and a conversation anyway |
 | Answer | Text · a stream of text | A stream: chat prints as the LLM writes, voice speaks the first sentence early. The fast path yields one piece |
 | Sentence splitter | pysbd · our own rule | Our own: it cuts a stream as it arrives; pysbd takes whole texts. The prompt asks for plain sentences, so abbreviations are rare |
 | Limits | Configured · constants | Constants, until someone needs another value |
-| Thinking | On · off | Off: it comes before the first word. The provider's setting; evals show whether tool choice holds without it |
-| First plugin | The winner's own SDK · one plugin for OpenAI-compatible APIs | Depends on the winner. gpt-6-luna, Cerebras and Mistral all take the OpenAI format: one plugin with a `base_url` serves them and, later, a local llama.cpp server. Claude gets its own: the compatible endpoint drops caching and thinking settings |
+| Thinking | Off · adaptive | Adaptive at effort `low`: off, the model thinks aloud in the reply ([LLM provider](#llm-provider)). The provider's setting |
+| First plugin | Anthropic's SDK · one plugin for OpenAI-compatible APIs | Anthropic's SDK: the compatible endpoint drops caching and thinking settings. gpt-6-luna, Cerebras, Mistral and a local llama.cpp server take the OpenAI format: one plugin with a `base_url`, when one of them is needed |
 | No LLM | An error · as today | As today: misses get `not_understood`; a missing key warns, as for any plugin |
 
 ## Checklist
@@ -307,6 +340,6 @@ agent anthropic ru: 30 phrases, right 29, wrong 0, missed 1, language 30 of 30, 
 - Conversations: follow-ups, questions back, listening after a reply.
 - Learning phrases as examples ([0012](../adr/0012-intents-by-meaning-agent-fallback.md)): "который час в Токио" may run `clock.now`, but must not become its example. It needs a rule for when a phrase means exactly its command.
 - Wording a fast-path result without a kind: with the first plugin that returns one.
-- A filler phrase while the agent works: if evals show agent turns past 1.5 s.
+- A filler phrase while the agent works: if waiting ~2.2 s for a command bothers users.
 - Fallbacks to a second provider and a local model: with them.
 - Confirming risky commands, such as unlocking a door: with permissions.
