@@ -49,7 +49,8 @@ exclude = ["src/felix_training_wakeword/tts/"]  # each runs in its own environme
 
 [[tool.mypy.overrides]]
 module = [
-    "faster_whisper", "onnxruntime", "pyarrow.*", "pyroomacoustics", "soundfile", "soxr",
+    "faster_whisper", "livekit_wakeword_bench.*", "onnxruntime", "pyarrow.*", "pyroomacoustics",
+    "soundfile", "soxr",
 ]  # no types
 ignore_missing_imports = true
 

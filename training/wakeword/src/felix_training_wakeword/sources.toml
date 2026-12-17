@@ -15,25 +15,25 @@ sha256 = "ba41b18f6a707ad93605a162998865e7c087153d2e010a26dd02229dab0e672a"
 use = "The voices a word is rated on"
 
 [fleurs]
-what = "FLEURS, validation: ru_ru, en_us"
+what = "FLEURS: validation ru_ru and en_us; train in 16 languages"
 license = "CC-BY-4.0"
 url = "https://huggingface.co/datasets/google/fleurs"
 revision = "70bb2e84b976b7e960aa89f1c648e09c59f894dd"
-use = "Calibration: speech that isn't the word"
+use = "Calibration: speech that isn't the word. Training: background speech, train only"
 
 [common_voice]
-what = "Mozilla Common Voice 17.0, validation: ru. Mirrored by fixie-ai"
+what = "Mozilla Common Voice 17.0: validation ru; train in 14 languages. Mirrored by fixie-ai"
 license = "CC0-1.0"
 url = "https://huggingface.co/datasets/fixie-ai/common_voice_17_0"
 revision = "34f78a43893414e7b6e271ba94c1d5e05f18b239"
-use = "Calibration: speech that isn't the word"
+use = "Calibration: speech that isn't the word. Training: background speech, train only"
 
 [librispeech]
-what = "LibriSpeech: dev and test"
+what = "LibriSpeech: train-clean-100, train-other-500; dev and test"
 license = "CC-BY-4.0"
 url = "https://huggingface.co/datasets/openslr/librispeech_asr"
 revision = "71cacbfb7e2354c4226d01e70d77d5fca3d04ba1"
-use = "Evals: speech that isn't the word"
+use = "Training: background speech, train splits. Evals: speech that isn't the word, dev and test"
 
 [musan_noise]
 what = "MUSAN noise: Free Sound files in the public domain, Sound Bible files in the public domain or CC BY 3.0"

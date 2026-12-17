@@ -22,7 +22,7 @@ Layout, naming and dependency rules: [docs/architecture/repository.md](docs/arch
 | `uv run felix hub` | Run the hub: nodes connect to it and Felix answers them |
 | `uv run felix-node` | With the hub running, talk to Felix aloud: Enter, then speak; a pause ends the phrase |
 | `uv run felix chat` | Talk to Felix in text, one phrase per line |
-| `cd training/wakeword && uv run felix-wakeword rate Ф+еликс` | Rate a wake word; `bake` writes its model |
+| `cd training/wakeword && uv run felix-wakeword rate Ф+еликс` | Rate a wake word; `bake` writes its model, `train` fine-tunes it |
 
 ## Design before code
 

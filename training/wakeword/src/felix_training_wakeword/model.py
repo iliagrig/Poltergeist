@@ -2,6 +2,7 @@
 
 import copy
 import json
+from collections.abc import Mapping
 from pathlib import Path
 
 from livekit.wakeword_train.export import calibrate, export_streaming
@@ -12,9 +13,13 @@ from .spelling import bare
 
 
 def write(
-    det: Detector, rating: Rating, name: str, out: Path, spellings: list[str]
+    det: Detector, rating: Rating, name: str, out: Path, about: Mapping[str, object]
 ) -> tuple[Path, Path]:
-    """`<name>.onnx` and `<name>.json` in `out`: a score of 0.5 is the rating's threshold."""
+    """`<name>.onnx` and `<name>.json` in `out`: a score of 0.5 is the rating's threshold.
+
+    `about`: the rest of the JSON, the spellings at least. With `evals`, a trained word's: its
+    rating on the Silero voices it trained on means nothing.
+    """
     out.mkdir(parents=True, exist_ok=True)
     det = calibrate(copy.deepcopy(det).cpu(), rating.calibration.threshold, TEMPERATURE)
     model = export_streaming(
@@ -29,8 +34,10 @@ def write(
         "threshold": 0.5,
         "sure": rating.sure,
         "pre_roll": rating.pre_roll,
-        "spellings": list(dict.fromkeys(spellings)),
+        **about,
     }
+    if "evals" in about:
+        del description["rating"]
     meta = out / f"{name}.json"
     meta.write_text(json.dumps(description, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     return model, meta
