@@ -66,6 +66,17 @@ class TurnEnd(BaseModel, frozen=True):
     """The hub couldn't answer aloud."""
 
 
+class Announce(BaseModel, frozen=True):
+    """Between turns, unasked, such as a timer's end: its audio follows, until `AnnounceEnd`."""
+
+    type: Literal["announce"] = "announce"
+    sample_rate: int = Field(gt=0)
+
+
+class AnnounceEnd(BaseModel, frozen=True):
+    type: Literal["announce_end"] = "announce_end"
+
+
 class Welcome(BaseModel, frozen=True):
     """To a node that joined with an invite: the token it shows from now on. Then the hub
     closes the connection."""
@@ -75,4 +86,6 @@ class Welcome(BaseModel, frozen=True):
 
 
 type NodeMessage = Annotated[Hello | PhraseStart | PhraseEnd, Field(discriminator="type")]
-type HubMessage = Annotated[Speak | TurnEnd | Welcome, Field(discriminator="type")]
+type HubMessage = Annotated[
+    Speak | TurnEnd | Announce | AnnounceEnd | Welcome, Field(discriminator="type")
+]

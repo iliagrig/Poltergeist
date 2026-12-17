@@ -61,15 +61,24 @@ class Link:
         self.find: Callable[[], HubKey | None] = lambda: None
         self.hello: Hello | None = None
         self.joined = False
+        self.speaker: object = None
         self.tried = asyncio.Event()
 
     def __call__(
-        self, find: Callable[[], HubKey | None], hello: Hello, *, joined: bool = False
+        self,
+        find: Callable[[], HubKey | None],
+        hello: Hello,
+        *,
+        joined: bool = False,
+        speaker: object = None,
     ) -> Link:
-        self.find, self.hello, self.joined = find, hello, joined
+        self.find, self.hello, self.joined, self.speaker = find, hello, joined, speaker
         return self
 
     online = True
+
+    async def quiet(self) -> None:
+        pass
 
     async def run(self) -> NoReturn:
         if self.refused:

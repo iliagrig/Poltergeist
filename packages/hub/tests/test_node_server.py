@@ -16,7 +16,7 @@ from felix_hub.adapters import node_server
 from felix_hub.adapters.node_server import NodeServer
 from felix_hub.adapters.state_files import StateFiles
 from felix_hub.application.access import INVITE_FOR, Access
-from felix_hub.application.assistant import Assistant
+from felix_hub.application.assistant import Answer, Assistant
 from felix_hub.application.commands import CommandRegistry
 from felix_hub.application.intents import Intent
 from felix_hub.application.replies import Arg, Replies
@@ -26,6 +26,8 @@ from felix_protocol import (
     LONGEST_PHRASE,
     SAMPLE_RATE,
     SUBPROTOCOL,
+    Announce,
+    AnnounceEnd,
     Capability,
     Hello,
     HubMessage,
@@ -106,6 +108,7 @@ class Hub(NamedTuple):
     token: str
     """The local one: it admits a node by any name."""
     access: Access
+    server: NodeServer
 
 
 def run[T](
@@ -116,8 +119,10 @@ def run[T](
     async def main() -> T:
         voice = Voice(assistant(), ears or Ears(), mouth or Mouth())
         access = Access(StateFiles(directory()))
-        async with NodeServer(voice, access).serving("127.0.0.1", 0) as url:
-            return await asyncio.wait_for(test(Hub(url, access.local_token, access)), timeout=5)
+        server = NodeServer(voice, access)
+        async with server.serving("127.0.0.1", 0) as url:
+            hub = Hub(url, access.local_token, access, server)
+            return await asyncio.wait_for(test(hub), timeout=5)
 
     return asyncio.run(main())
 
@@ -221,6 +226,69 @@ def test_speech_to_text_hears_at_most_the_longest_phrase() -> None:
     seconds = int(LONGEST_PHRASE) + 2
     run(lambda hub: turn(hub, *[SECOND] * seconds), ears)
     assert len(ears.audio) == len(SECOND) * LONGEST_PHRASE
+
+
+TIMER = Answer("timer is done", "en")  # even: Mouth's audio is whole samples
+ANNOUNCED = [Announce(sample_rate=24_000), b"en|timer is done", AnnounceEnd()]
+
+
+async def received(connection: ClientConnection, count: int) -> list[HubMessage | bytes]:
+    frames = [await connection.recv() for _ in range(count)]
+    return [
+        frame if isinstance(frame, bytes) else from_hub.validate_json(frame) for frame in frames
+    ]
+
+
+def test_an_announcement_plays_on_its_node(capsys: pytest.CaptureFixture[str]) -> None:
+    async def announce(hub: Hub) -> tuple[bool, list[HubMessage | bytes]]:
+        async with await node(hub, "kitchen") as connection:
+            said = await hub.server.announce("kitchen", TIMER, within=1)
+            return said, await received(connection, 3)
+
+    assert run(announce) == (True, ANNOUNCED)
+    assert "kitchen < timer is done\n" in capsys.readouterr().out
+
+
+def test_an_announcement_waits_for_its_node_to_connect() -> None:
+    async def announce(hub: Hub) -> tuple[bool, list[HubMessage | bytes]]:
+        saying = asyncio.create_task(hub.server.announce("kitchen", TIMER, within=1))
+        await asyncio.sleep(0.05)
+        async with await node(hub, "kitchen") as connection:
+            return await saying, await received(connection, 3)
+
+    assert run(announce) == (True, ANNOUNCED)
+
+
+def test_an_announcement_whose_node_doesnt_come_is_not_said() -> None:
+    async def announce(hub: Hub) -> bool:
+        async with await node(hub, "bedroom"):
+            return await hub.server.announce("kitchen", TIMER, within=0.05)
+
+    assert run(announce) is False
+
+
+def test_an_announcement_waits_for_the_turn_to_end() -> None:
+    async def announce(hub: Hub) -> list[HubMessage | bytes]:
+        async with await node(hub, "kitchen") as connection:
+            await connection.send(PhraseStart(turn=1).model_dump_json())
+            await asyncio.sleep(0.05)  # the turn is on
+            saying = asyncio.create_task(hub.server.announce("kitchen", TIMER, within=1))
+            await asyncio.sleep(0.05)
+            await connection.send(PhraseEnd(turn=1).model_dump_json())
+            got = await answer(connection)
+            await saying
+            return got + await received(connection, 3)
+
+    answered = [Speak(turn=1, sample_rate=24_000), b"ru|ru done", TurnEnd(turn=1)]
+    assert run(announce) == [*answered, *ANNOUNCED]
+
+
+def test_a_node_without_audio_out_gets_no_announcement() -> None:
+    async def announce(hub: Hub) -> bool:
+        async with await node(hub, "kitchen", capabilities=[Capability.AUDIO_IN]):
+            return await hub.server.announce("kitchen", TIMER, within=1)
+
+    assert run(announce) is False
 
 
 def test_a_lost_node_stops_its_turn() -> None:

@@ -97,10 +97,11 @@ async def _run(plugins: Sequence[Plugin], config: Config) -> None:
 
     _warn(config, *without)
     hello = Hello(node=config.node.name, capabilities=frozenset(Capability))
+    speaker = audio.Speaker()
     if joined := read_key(directory() / JOINED_HUB):
-        link = HubLink(lambda: joined, hello, joined=True)
+        link = HubLink(lambda: joined, hello, joined=True, speaker=speaker)
     else:
-        link = HubLink(lambda: read_key(directory() / LOCAL_HUB), hello)
+        link = HubLink(lambda: read_key(directory() / LOCAL_HUB), hello, speaker=speaker)
     listener = Listener(vad, pause=config.voice.pause)
     linking = asyncio.create_task(link.run())
     tried = asyncio.create_task(link.tried.wait())
@@ -108,7 +109,7 @@ async def _run(plugins: Sequence[Plugin], config: Config) -> None:
         # "connected" comes before the prompt, and a node the hub refuses doesn't prompt.
         await asyncio.wait([linking, tried], return_when=asyncio.FIRST_COMPLETED)
         if not linking.done():
-            talking = asyncio.create_task(talk(link, listener, audio.Speaker(), audio.Recording))
+            talking = asyncio.create_task(talk(link, listener, speaker, audio.Recording))
             done, _ = await asyncio.wait([linking, talking], return_when=asyncio.FIRST_COMPLETED)
             talking.cancel()
             if talking in done:
