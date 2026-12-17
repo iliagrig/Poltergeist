@@ -120,9 +120,10 @@ The bands are a start: they move once live recordings show how synthetic ratings
 
 | Data | Sources | Use |
 |---|---|---|
-| Rating voices | Silero `v5_cis_base`, MIT: 29 Russian voices | Rating, `pre_roll` |
-| Eval voices | Qwen3-TTS 1.7B VoiceDesign, VoxCPM2: designed voices, also played through a speaker in a room | Evals: other models than the rating's, so they don't share its quirks |
-| Confusables | The eval voices: «Феникс», «Алекс», «Филипп», «рефлекс», «эффект», … | Evals |
+| Rating voices | Silero `v5_cis_base`, MIT: 29 Russian voices | Rating, `pre_roll`, training |
+| Training voices | Qwen3-TTS 1.7B VoiceDesign, Apache-2.0: designed voices; and Silero's | [Training](#voices) |
+| Eval voices | VoxCPM2: designed voices; CosyVoice3 cloning them. Also played through a speaker in a room | Evals: other models than training's, so they don't share its quirks |
+| Confusables | «Феникс», «Алекс», «Филипп», «рефлекс», «эффект», …, in the training voices and, apart, the eval voices | Training, evals |
 | Live | The household at 0.5, 2 and 4 m: the word and its confusables. Private | Evals, later training |
 | Speech | Calibration: FLEURS ru and en, Common Voice 17 ru. Evals add LibriSpeech, Russian LibriSpeech, SOVA RuDevices, M-AILABS | Calibration, evals |
 | Noise, music | Calibration: MUSAN noise, public domain and CC BY. Evals add FSD50K and FMA: only their CC0, public-domain and CC BY files | Calibration, evals |
@@ -132,14 +133,77 @@ The bands are a start: they move once live recordings show how synthetic ratings
 - Left out: ElevenLabs and LiveKit Inference, whose terms forbid it; Piper, a GPL engine with two Russian voices; Golos, CHiME, DEMAND, share-alike; OpenSTT, ESC-50, WHAM!, non-commercial; AudioSet, MIT's room survey and DNS noise, unclear licenses. livekit-wakeword calibrates on the last two by default: the tool brings its own pools.
 - Live recordings live in `~/.local/share/felix/recordings`, outside the repo.
 
-## Training, later
+## Training
 
-When a word rates poorly or live misses beat the targets, training fine-tunes the same model: the node and the hub don't change.
+The baked model knows «Феликс» said alone. People run a command into it, and there it misses:
 
-- livekit-wakeword's trainer fine-tunes the top two encoder blocks and the head, from the baked model.
-- Positives from designed TTS voices and household recordings; confusables and each round's false alarms as negatives.
-- A round: ~45 min on the Mac's GPU, 6–8 h on the server's 4 CPU cores.
-- Designed in this doc when a word needs it.
+| Said | Caught at 0.5 |
+|---|---|
+| «Феликс!», Silero's 29 voices | 29 |
+| «Феликс, включи свет на кухне», the same voices | 22 |
+| «Феликс, который час?», the same voices | 10 |
+| Live on the Mac: 9 wakes | All 9 scored 0.53–0.62, just above 0.5; other times «Феликс» didn't wake it at all |
+
+Training fine-tunes the baked model on many voices saying the word, alone and run into a command, so it fires with a margin. The node and the hub don't change: a new `felix.onnx` and `felix.json` replace the old.
+
+```
+$ cd training/wakeword
+$ uv run felix-wakeword train Ф+еликс --name felix
+clips: 3000 of «Феликс», 1500 of its confusables; ASR dropped 140 that didn't say them
+training: 5000 steps on mps, 43 min
+evals: misses 3.9% at 1 false alarm an hour, baked 31%: felix.onnx, felix.json
+```
+
+The numbers above are the shape of the output, not results.
+
+```mermaid
+flowchart LR
+    T["texts: the word alone,<br/>run into commands; confusables"] --> V[training voices]
+    V --> A["ASR: says it?<br/>where does the word end?"]
+    A --> L["livekit-wakeword's trainer:<br/>top 2 encoder blocks and head"]
+    P["background speech,<br/>our noise and rooms"] --> L
+    L --> C[calibrate on our pools]
+    C --> E{"evals: fewer misses<br/>at 1 false alarm an hour?"}
+    E -->|yes| M["felix.onnx, felix.json"]
+    E -->|no| K[keep the baked model]
+```
+
+| Clips | What | How many |
+|---|---|---|
+| Positives | «Феликс» alone; run into a command with no pause, «Феликс, который час»; after a filler, «ну, Феликс, …» | 3,000 |
+| Confusables | «Феникс», «Алекс», «Филипп», «рефлекс», «эффект», «фикус», … alone and in sentences. Not «Феликса» or «Феликсу»: they name it too | 1,500 |
+| Background speech | livekit-wakeword's stream: LibriSpeech, FLEURS and Common Voice train splits, 16 languages | Streamed |
+| Noise, rooms | Calibration's pools: MUSAN's clean files, 300 simulated rooms | Calibration's |
+
+- **Commands** come from `evals/intents` and a list of everyday ones, in Russian and English, so the word runs into the sounds users will put after it.
+- **Where the word ends:** the training voices say the whole phrase, and an ASR model's word timestamps find the end. The trainer counts frames up to 0.5 s after it as positive and ignores the 0.25 s before it, so ±0.1 s is enough. Clips where the ASR doesn't hear the word, or a confusable, are dropped.
+- **Steps:** livekit-wakeword's defaults: 5,000 steps of 256 windows of 2.56 s, the encoder's top 2 blocks at a 10× lower rate than the head.
+- **Ships** only if the evals improve: fewer node misses at the same false alarms on held-out voices, with system false alarms within the target. Otherwise the baked model stays.
+
+### Voices
+
+Training and evals use different TTS models, so a trained model is judged on voices it never heard:
+
+| Use | Model, license | Voices | Stress |
+|---|---|---|---|
+| Training | Qwen3-TTS 1.7B VoiceDesign, Apache-2.0 | ~300, designed from descriptions: age, gender, timbre, pace, mood | Not controllable: a sample is checked by ear |
+| Training | Silero `v5_cis_base`, MIT | 29 | Exact, `Ф+еликс`: it says the confusables right too |
+| Evals | VoxCPM2, Apache-2.0 | Designed, as Qwen's are | Checked by ear |
+| Evals | CosyVoice3 0.5B, Apache-2.0 | Clones of VoxCPM2's voices: a second decoder, no timbre from training | Checked by ear |
+
+- Silero now trains too, so its rating no longer measures a trained word: a trained word reports its evals.
+- Out: Chatterbox Multilingual, MIT, watermarks every clip, a shortcut a detector could learn, and is unmaintained since August 2026. Fish Speech, F5-TTS, XTTS-v2, MMS-TTS and IndexTTS2 forbid commercial use or training on their output. Only Silero's `v5_cis_base` is MIT; its other Russian models are CC BY-NC.
+
+### Where it runs
+
+| Where | One round | Generating the clips | Notes |
+|---|---|---|---|
+| The Mac, M6 | 43 min: 0.52 s a step, measured | Measured on the first 1% | The default |
+| A rented GPU, RTX 4090 | ~10–15 min, estimated | ~30 min: 2.5 h of clips at Qwen3-TTS's published 4× real time | ~$0.50 an hour on vast.ai. `uv sync --extra cuda` |
+| The VPS, 4 cores | 6–8 h, estimated | Too slow | |
+
+- A rented machine gets only synthetic clips and public data: no household recordings, no keys.
+- Background speech streams from Hugging Face during training: it needs the network.
 
 ## Evals
 
@@ -217,7 +281,8 @@ model = "felix"        # or the path to a model felix-wakeword baked
 | The word | «Полтэр» · «Феликс» · another name | «Феликс»: it rates 88%, «Полтэр» 69%, and few people around share it |
 | Per word | Train each word · bake it untrained and rate it, train later | Bake and rate: a word works in minutes, and the rating steers people to words that work. Training waits for a word that needs it |
 | Where the tool runs | On the hub · `training/wakeword`, on any machine with torch | `training/wakeword`: torch and Silero would add about 1 GB to the hub's image. The dashboard may run it on the hub later |
-| Rating voices | Silero · Qwen3-TTS · VoxCPM2 | Silero `v5_cis_base`: MIT, 50× real time on a CPU, so a rating's 58 clips take seconds. Evals use the other two, so a word isn't judged by the voices it was rated on |
+| Rating voices | Silero · Qwen3-TTS · VoxCPM2 | Silero `v5_cis_base`: MIT, 50× real time on a CPU, so a rating's 58 clips take seconds. Evals use other models, so a word isn't judged by the voices it was rated on |
+| Training voices | Qwen3-TTS and Silero · add Chatterbox · VoxCPM2 | Qwen3-TTS for hundreds of designed voices, Silero for exact stress. VoxCPM2 and CosyVoice3 stay for evals. Chatterbox watermarks its output |
 | Engine | livekit-wakeword v2 · openWakeWord · microWakeWord · Porcupine | livekit-wakeword v2: [0016](../adr/0016-wake-words-baked-and-rated-per-word.md) |
 | What leaves the node | All audio · after the word · from the word's start | From 0.3 s before the word's start, only after a detection: the hub can check the word, and nothing said before it leaves |
 | Who confirms | The node alone · the hub, always · the hub, when the node is unsure | The hub, when unsure: a sure wake doesn't depend on how STT spells a name, and a check costs nothing: the transcript is made anyway |
@@ -228,6 +293,13 @@ model = "felix"        # or the path to a model felix-wakeword baked
 | livekit-wakeword's internals | Fork · a wrapper on a pinned version | A wrapper on `==2.2.0`: it reuses baking, augmentation and export, and calibrates by livekit-wakeword's method on our pools. A fork if an upgrade moves them |
 | Tier | Standard · micro | Standard: a Pi runs ONNX. Micro is for an ESP32, later |
 | Model in git | In the plugin · downloaded on first start | In the plugin: 7 MB, and no download at first start |
+| How to train | livekit-wakeword's `setup` and `train` · our clips through its `train` | Ours: its `setup` makes speech with LiveKit Inference, which [0016](../adr/0016-wake-words-baked-and-rated-per-word.md) rules out, and its default noise and rooms have unclear licenses. The tool writes clips in its bench format and swaps in our pools, as calibration does |
+| What to fine-tune | The head · the top 2 encoder blocks and the head · everything | The top 2 and the head, livekit-wakeword's default: enough to learn the word run into speech, while the rest keeps what it learned from far more voices |
+| Where the word ends in a phrase | Say the word and the command apart and join them · the whole phrase, timed by ASR | The whole phrase: a join sounds unlike anyone, and the model could learn it. The same ASR pass drops clips that don't say the word |
+| Timing ASR | faster-whisper · a wav2vec2 CTC aligner | faster-whisper `large-v3-turbo`, MIT: word timestamps and a transcript to check, in one pass. Its timing error is measured on clips of the word alone, where silence marks the end; the labels' 0.25 s gap absorbs ±0.1 s |
+| Confusables | livekit-wakeword's · our own per word | Our own: livekit-wakeword makes them only for English. `--confusable` adds more |
+| When a trained model ships | Always · if evals improve | If evals improve: fewer misses at the same false alarms, on voices it never heard |
+| CUDA on Linux | CPU wheels only · an extra | An extra, `cuda`: CI keeps CPU wheels, a rented GPU runs `uv sync --extra cuda` |
 
 ## Checklist
 
@@ -241,13 +313,13 @@ model = "felix"        # or the path to a model felix-wakeword baked
 | Security: untrusted input, secrets | The mic is always open; the last 2 s stay in memory. Audio leaves only after a detection, from the word's start. At one false alarm an hour, ~25 snippets of a few seconds a day reach the cloud STT. Recordings: consent, outside the repo |
 | Latency: how long, against which budget | The turn starts ≤ 0.3 s after the word; from then on, as with Enter. The detector's CPU on a Pi is measured with the Pi node: if it takes over 10 ms per 0.1 s chunk, it moves to a thread |
 | Config: what is configurable | `node.toml`: `threshold`, `model`, `enabled` in `[plugins.livekit]`. Nothing on the hub |
-| Tests: how we check it, evals included | The node on a fake detector: what it sends, from where, the pause after the word, Enter beside it. The hub's check and stripping on transcripts. The protocol's `wake`. The plugin: its model fires on a short clip of «Феликс» kept in the tests, not on «Феникс». The tool: rating and baking on a tiny untrained encoder; the model it writes streams in onnxruntime. Quality: [evals](#evals) |
+| Tests: how we check it, evals included | The node on a fake detector: what it sends, from where, the pause after the word, Enter beside it. The hub's check and stripping on transcripts. The protocol's `wake`. The plugin: its model fires on a short clip of «Феликс» kept in the tests, not on «Феникс». The tool: rating, baking and a few training steps on a tiny untrained encoder; the model it writes streams in onnxruntime. Quality: [evals](#evals) |
 | Plugin authors: what they have to write | A wake word plugin: `word` and `listen`, like VAD's `listen` |
 
 ## Out of scope
 
-- Training a word: [later](#training-later).
-- Rating or baking from the dashboard, on the hub.
+- Household recordings in training: once everyone consents, per [0016](../adr/0016-wake-words-baked-and-rated-per-word.md).
+- Rating, baking or training from the dashboard, on the hub.
 - A sound on a wake, waking while Felix talks: need echo cancellation.
 - Several words, or a word per user.
 - Follow-up phrases without the name.
