@@ -108,6 +108,7 @@ def load(model_dir: str):
     sys.modules["cosyvoice.cli.cosyvoice"].tqdm = lambda it, **_: it  # no bar per sentence
     model = cosyvoice3(model_dir)  # CUDA or CPU only: moved to the Apple GPU below
     logging.getLogger().setLevel(logging.WARNING)  # the repo sets the root logger to DEBUG
+    logger.setLevel(logging.INFO)
     if torch.backends.mps.is_available():
         device = torch.device("mps")
         model.model.llm.to(device)
