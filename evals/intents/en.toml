@@ -15,8 +15,6 @@ none = [
     "what time is it in Tokyo",
     "what time does the store close",
     "wake me up in an hour",
-    "which date is it",
-    "what day of the week is it",
     "will it rain today",
     "turn off the light",
     "play some music",
@@ -24,6 +22,9 @@ none = [
     "tell me a joke",
     "what is the capital of France",
     "thank you",
+    "what's the weather tomorrow",
+    "what's on my calendar for Friday",
+    "how many days are in a year",
 ]
 
 "timers.left" = [
@@ -49,3 +50,20 @@ none = [
 "cancel the 5 minute timer" = { duration = "PT5M" }
 "cancel the timer for half an hour" = { duration = "PT30M" }
 "stop the ten minute timer" = { duration = "PT10M" }
+
+["clock.date"]
+"which date is it" = {}
+"what day of the week is it" = {}
+"what's today's date" = {}
+"what is the date" = {}
+"tell me today's date" = {}
+"which day of the week is May 9" = { day = "2027-05-09" }
+"what weekday is the 4th of July" = { day = "2027-07-04" }
+"what day of the week was January 1, 2026" = { day = "2026-01-01" }
+"what day is Christmas this year" = { day = "2026-12-25" }
+
+["clock.days_until"]
+"how many days left until Christmas" = { day = "2026-12-25" }
+"how many days until May 9" = { day = "2027-05-09" }
+"days until new year's eve" = { day = "2026-12-31" }
+"how long until Friday" = { day = "2026-12-18" }

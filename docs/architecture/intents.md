@@ -197,6 +197,7 @@ none = ["таймер на час", "который час в Урюпинске
 | Case forms of names | pymorphy3 · endings beside the pack | Endings: pymorphy's Russian dictionary is CC BY-SA, and names need only a few endings |
 | A place argument | `ZoneInfo` · a place type in the sdk | `ZoneInfo`: all the clock needs. Weather's places bring a type with coordinates |
 | A date without a year | This year's · the nearest today or later | The nearest: «сколько дней до 9 мая» in December counts to next May |
+| Today's date and a date's weekday | Two commands · one, today by default | One, `clock.date`: the model hears them alike, and two sent «какой день недели был 1 января» to today, a wrong answer |
 
 ## Checklist
 
