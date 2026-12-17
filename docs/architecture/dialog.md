@@ -63,6 +63,8 @@ A reply kind is a result the hub knows how to say in every language. Kinds live 
 | `timer_elapsed` | `duration`: as set | The timer for 5 minutes is done. | Таймер на 5 минут закончился. |
 | `timers_left` | `left`: durations, soonest first | 4 minutes 52 seconds left. | Ещё 4 минуты 52 секунды. |
 | `timer_cancelled` | `duration`: as set | Timer for 5 minutes cancelled. | Отменил таймер на 5 минут. |
+| `soonest_timer_cancelled` | `duration`: as set | Soonest timer for 5 minutes cancelled. | Отменил ближайший таймер на 5 минут. |
+| `no_such_timer` | `duration`: as said | There's no timer for 10 minutes. | Таймера на 10 минут нет. |
 | `no_timers` | | There are no timers. | Таймеров нет. |
 | `which_timer` | | There are several timers: say which, by its duration. | Таймеров несколько: скажите, на сколько тот, что отменить. |
 

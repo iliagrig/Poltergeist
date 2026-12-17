@@ -70,11 +70,12 @@ flowchart LR
 |---|---|---|---|
 | `timers.start` | `duration`, 1 s to 24 h | поставь таймер на 5 минут | `timer_started` |
 | `timers.left` | | сколько осталось на таймере | `timers_left`, soonest first; `no_timers` |
-| `timers.cancel` | `duration`, optional | отмени таймер | `timer_cancelled`, `no_timers`, `which_timer` |
+| `timers.cancel` | `duration`, optional | отмени таймер | `timer_cancelled`, `soonest_timer_cancelled`, `no_such_timer`, `no_timers`, `which_timer` |
 | A timer's end | | | `timer_elapsed` |
 
 - A phrase sees its node's timers only.
 - `cancel` without a duration cancels the node's only timer. Among several, it cancels none: `which_timer` asks for the duration.
+- With a duration, `cancel` cancels the timer set for it. Of several set for it, the soonest, and says so: `soonest_timer_cancelled`. None set for it: `no_such_timer`.
 - Arguments come from the phrase: [intents](intents.md#arguments). The replies' words: [dialog](dialog.md#reply-kinds).
 
 ## API
@@ -126,6 +127,8 @@ The store is a port in the hub's application layer: a JSON file for `felix hub`,
 | How it sounds | Words · a chime, then words · ringing until «стоп» | Words, once. Ringing needs «стоп» heard while the speaker plays |
 | Whose timers a phrase sees | Its node's · the home's | Its node's: «сколько осталось» in the kitchen means the kitchen's timer, as on other smart speakers |
 | Cancel among several | All · the soonest · none | None, and `which_timer` asks for the duration: cancelling the wrong timer is worse than a second phrase |
+| Cancel a duration no timer has | The only timer · none | None, and `no_such_timer` says so: the same reason |
+| Cancel a duration several timers have | Ask · all · the soonest | The soonest, and the reply says so: asking again can't tell them apart |
 | Timer replies | Reply kinds · the LLM words them | Kinds: instant and offline. They belong to timers, not to this plugin: a Home Assistant timer plugin returns the same |
 | Longest timer | None · 24 h | 24 h: anything longer is an alarm or a reminder |
 
