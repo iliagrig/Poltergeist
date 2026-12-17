@@ -218,7 +218,7 @@ raise CommandError("no_alarm", "no alarm is set")
 | Detect among | Every language · the packs' languages | The packs': among all, short phrases come out wrong or unsure, and Felix can't answer in a language without a pack |
 | Detector | lingua · py3langid · fastText lid.176 · langdetect · script only | lingua (Apache-2.0): the fewest mistakes where languages share a script, can say "unsure", 3 MB in memory. It installs 304 MB, as its wheel holds every language. fastText's model is CC-BY-SA-3.0; a script check can't tell English from German |
 | Where it runs | A hub adapter · a provider plugin | Plugin `plugins/langid/lingua`: a capability with alternatives, as [0008](../adr/0008-providers-with-fallbacks.md) says. Uninstalled or `enabled = false`: every typed turn is in `hub.language`, a spoken one in STT's |
-| Unsure | `hub.language` · the conversation's last language | STT's with voice, else `hub.language`, the home's usual language. Conversations don't exist yet. The plugin is unsure below a minimum relative distance of 0.2: an unsure answer falls back to the likely language, a wrong one doesn't |
+| Unsure | `hub.language` · the conversation's last language | STT's with voice, else `hub.language`, the home's usual language. The plugin is unsure below a minimum relative distance of 0.2: an unsure answer falls back to the likely language, a wrong one doesn't |
 | Mixed scripts | The whole phrase · Latin words in another script are names | Names: artists and apps keep their Latin spelling in Russian. lingua alone says "включи Spotify" is English |
 | `chat --language` | Keep · remove | Remove: detection replaces it |
 | Saying durations | babel's CLDR units · units in the pack | In the pack: Russian needs the case, «засекаю 1 минуту», and babel reads no cases from CLDR |
@@ -247,7 +247,7 @@ raise CommandError("no_alarm", "no alarm is set")
 
 - Wording results without a kind with the LLM: with the first plugin that returns one, [agent](agent.md#out-of-scope).
 - The language STT hears: [voice](voice.md).
-- Remembering a conversation's language for an unsure turn: with conversations.
+- Taking an unsure turn's language from its [conversation](agent.md#conversation): if unsure turns go wrong.
 - Limiting detection to the languages a home speaks: once two packs share a script.
 - Error kinds such as `not_found`: once a failure needs words of its own. «Таймеров нет» is a result, `no_timers`.
 - Per-user language and a 12- or 24-hour preference: with users.

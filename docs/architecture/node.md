@@ -90,7 +90,8 @@ node → hub  binary: 16-bit mono PCM at 16 kHz, 0.1 s a frame
 node → hub  {"type": "phrase_end", "turn": 1}
 hub → node  {"type": "speak", "turn": 1, "sample_rate": 24000}
 hub → node  binary: 16-bit mono PCM at that rate
-hub → node  {"type": "turn_end", "turn": 1, "failed": false}
+hub → node  {"type": "turn_end", "turn": 1, "failed": false, "listen": 8}
+node → hub  {"type": "phrase_start", "turn": 2, "follow_up": true}
 hub → node  {"type": "announce", "sample_rate": 24000}   # between turns, unasked
 hub → node  binary: 16-bit mono PCM at that rate
 hub → node  {"type": "announce_end"}
@@ -100,6 +101,7 @@ hub → node  {"type": "welcome", "token": "…"}   # only to a node that joins,
 - The node connects; the hub never dials a node. A hub on a VPS reaches a home node through NAT, with no ports open at home.
 - The node numbers turns, one at a time: the next `phrase_start` waits for `turn_end`.
 - `phrase_start` carries `wake` when the [wake word](wakeword.md#api) started the phrase.
+- `listen`: seconds the node hears the room once the answer has played. Speech that starts within them goes up with `follow_up`: [conversation](agent.md#conversation). A node without VAD ignores it.
 - Binary frames belong to the open phrase, `speak` or `announce`. Nothing heard: `turn_end` without `speak`.
 - The hub announces only between turns. Enter or the wake word during an announcement waits for its end, and the phrase starts there: without the audio from before the word.
 - `failed`: the hub couldn't answer aloud. The node says so its own way: a message on the Mac, a beep on a Pi.
@@ -115,7 +117,7 @@ stateDiagram-v2
     [*] --> Connecting
     Connecting --> Ready: hello
     Connecting --> Connecting: refused, again in 1 s doubling to 10 s
-    Ready --> Turn: Enter
+    Ready --> Turn: Enter, the word, or a follow-up
     Turn --> Ready: turn_end
     Ready --> Announcing: announce
     Announcing --> Ready: announce_end
@@ -241,6 +243,7 @@ url = "wss://felix.example.com"  # what felix invite tells nodes; default: from 
 | WebSocket library | websockets · aiohttp · an ASGI server | websockets (BSD-3-Clause): Gladia's plugin already uses it, it serves and connects, and its client reconnects with backoff. Compression off: deflate costs CPU and barely shrinks audio. An ASGI server comes with the admin panel |
 | Where the phrase ends | Node · hub | Node: the mic and VAD are there, as [0005](../adr/0005-streaming-voice-pipeline.md) says |
 | What the hub sends back | Text, language and audio · audio and the end of the turn | Audio and the end of the turn: a speaker doesn't read. A node with a screen will declare `text` |
+| Who opens a follow-up | The node, after every answer · the hub, through `turn_end` | The hub: it knows whether the answer was spoken and whether an agent runs to judge a follow-up |
 | Turn numbers | None · the node's counter | The node's: logs match an answer to its phrase, and barge-in will cancel by number |
 | Same name connects twice | Refuse · replace | Replace: a restarted node reconnects before the old link times out |
 | Liveness | Own heartbeat messages · WebSocket ping and pong | Ping and pong: part of WebSocket itself, so every library answers them, microcontrollers' too. Every 10 s, not websockets' 20: a silent drop is found in 20 s, for a few bytes a second |

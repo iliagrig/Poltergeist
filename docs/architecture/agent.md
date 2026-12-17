@@ -94,16 +94,70 @@ sequenceDiagram
 - Sentences synthesize in order, one request each, as ElevenLabs takes a text per call ([voice](voice.md#decisions)).
 - A fast-path answer is one piece, so it speaks as today.
 
+## Conversation
+
+Felix remembers each node's last 10 minutes, and after an answer hears the room 8 s more without its name ([0017](../adr/0017-conversations-memory-per-node-and-follow-ups.md)):
+
+```
+mac > какая погода в Париже
+mac < В Париже 5 градусов, облачно.
+mac > а в Лондоне                       # a follow-up: no name, within 8 s of the answer
+mac < В Лондоне 7 градусов, дождь.
+mac: follow-up not for Felix: dropped    # "Маша, одевайся"
+```
+
+```mermaid
+sequenceDiagram
+    actor U as User
+    participant N as Node
+    participant H as Hub
+    participant G as Agent
+    H->>N: speak 4, audio, turn_end 4, listen 8
+    Note over N: the answer has played: VAD hears the room
+    U->>N: "а в Лондоне"
+    N->>H: phrase_start 5, follow_up
+    H->>G: the phrase, the conversation, a follow-up
+    alt for Felix
+        G-->>H: text
+        H->>N: speak 5, audio, turn_end 5, listen 8
+    else for someone else
+        G-->>H: ignore
+        H->>N: turn_end 5
+        Note over N: back to the word
+    end
+```
+
+| Memory | Rule |
+|---|---|
+| Whose | Each node's; `felix chat` keeps its own |
+| What it holds | Each turn's phrase without the name, and the reply as spoken. The fast path's turns too: «а в Лондоне?» may follow either |
+| What it leaves out | Commands and their results: the reply says what came of them. Dropped wakes and follow-ups for someone else |
+| How long | 10 minutes from its last turn, at most 20 turns. In memory: a restart forgets |
+| Who reads it | The agent: earlier turns come as messages before the phrase. The fast path matches the phrase alone |
+
+Follow-ups:
+
+- **The window:** 8 s from the end of the answer's audio. Speech must start within it; the phrase may run longer. Each answered follow-up opens another.
+- **The hub opens it:** `turn_end` carries `listen` after a spoken answer, and only while an agent runs, as only the agent judges follow-ups. Nothing heard, a dropped wake, an ignored follow-up or `failed`: no window.
+- **Straight to the agent:** a follow-up skips the fast path, which can't tell who «который час?» was for.
+- **The name:** a follow-up that names Felix among its first three words is addressed: the hub strips the name, and the turn goes on like a wake's, fast path first.
+- **For someone else:** the agent calls `ignore` as its first output. The turn ends without `speak`, the window closes, and the hub logs one INFO line without the words. When in doubt, silence: a missed follow-up costs saying «Феликс»; an answer to someone else interrupts them.
+- **Text first:** an `ignore` after text is ignored, as the text is already spoken.
+- **An announcement** closes the window: a phrase mustn't record it.
+- **The sign:** the Mac prints `still listening…`. A Pi's comes with the Pi node.
+
 ## Prompt
 
 | Part | Holds | Changes |
 |---|---|---|
-| System | Who Felix is. Speech, not text: one or two short sentences, no markdown, lists or links; only the answer, no working out. Act only through tools; say so when none fits, never pretend. Compute through tools: arithmetic, the time elsewhere, days between dates. Never ask back: the node doesn't listen after a reply | Never |
-| Tools | Every command: `clock-now`, its docstring, its arguments' JSON Schema | When plugins change |
-| Message | The phrase, the language to answer in, the home's time and zone: `Thursday 2026-12-17 14:05, Europe/Vienna` | Every turn |
+| System | Who Felix is. Speech, not text: one or two short sentences, no markdown, lists or links; only the answer, no working out. Act only through tools; say so when none fits, never pretend. Compute through tools: arithmetic, the time elsewhere, days between dates. Earlier turns come first; a phrase may lean on them. Ask back in a few words when a request is ambiguous: the node hears the answer. A follow-up may be meant for someone else in the room: unless it's clearly for you, call `ignore` | Never |
+| Tools | Every command: `clock-now`, its docstring, its arguments' JSON Schema. Then `ignore`, which says nothing | When plugins change |
+| Conversation | The node's earlier turns: each phrase as a user message, each reply as an assistant one | A turn appends two |
+| Message | The phrase, the language to answer in, the home's time and zone: `Thursday 2026-12-17 14:05, Europe/Vienna`; `Follow-up: yes` for a phrase without the name | Every turn |
 
 - The system prompt is the hub's, in English. The reply language is a fact in the message, so the prompt stays one.
-- Unchanging parts come first, so providers cache them.
+- Unchanging parts come first, so providers cache them. The conversation grows at the end: a provider may cache up to its last turn.
+- `ignore` isn't a command: the hub handles it.
 - The agent words the whole reply itself, reply kinds included: it combines several results and the user's own words.
 - An argument type the LLM can't guess says its syntax in its JSON Schema: `Arithmetic` describes Python's, with `sqrt` and `percent_of`.
 
@@ -240,8 +294,15 @@ class Answer:
     language: str
     said: str  # what has been read so far, for the log
     whole: bool  # a pack's message: spoken at once, not a sentence at a time
+    ignored: bool  # a follow-up the agent judged not for Felix; known once the text ends
 
     def __aiter__(self) -> AsyncIterator[str]: ...  # the text as it's written; read once
+
+
+class Assistant:
+    async def answer(
+        self, text: str, *, actor: Actor, heard_in: str | None = None, follow_up: bool = False
+    ) -> Answer: ...  # joins actor.node's conversation
 ```
 
 The agent's events, for chat, voice and later the admin panel, as 0006 says:
@@ -287,6 +348,23 @@ Without its key, the plugin is off with a warning, and a phrase the fast path mi
 
 A date is days from the run's today; an expression matches by its value. Arguments a phrase doesn't name keep their defaults: the home's weather has no `zone`.
 
+Conversations: earlier turns, then a phrase that leans on them, by name or as a follow-up. A follow-up for someone else must run nothing and say nothing:
+
+```toml
+# evals/agent/ru.toml
+[[conversation]]
+before = [["какая погода в Париже", "В Париже 5 градусов, облачно."]]
+phrase = "а в Лондоне"
+follow_up = true
+expected = [{ "weather.now" = { zone = "Europe/London" } }]
+
+[[conversation]]
+before = [["который час", "Сейчас 14:05."]]
+phrase = "Маша, одевайся, мы опаздываем"
+follow_up = true
+expected = "ignore"
+```
+
 ```
 $ uv run poe evals-agent        # every provider whose key is set; cents
 agent anthropic en: 15 phrases, right 15, wrong 0, missed 0, language 15 of 15, speakable 15, first sentence 1.46 s median, at most 2.24
@@ -296,6 +374,8 @@ agent anthropic ru: 15 phrases, right 15, wrong 0, missed 0, language 15 of 15, 
 | Measure | Fails when |
 |---|---|
 | Commands: the right ones with the right arguments | Any wrong command runs: a wrong action is worse than none |
+| Follow-ups for someone else: answered | Over 1 in 10: Felix interrupts |
+| Follow-ups for Felix: ignored | Over 1 in 5: the name every time again |
 | Language: the reply's, by the language detector | Any is wrong |
 | Speakable: no markdown, at most two sentences | Any isn't |
 | First sentence: from the request to the first sentence | Never: the network varies |
@@ -315,7 +395,13 @@ agent anthropic ru: 15 phrases, right 15, wrong 0, missed 0, language 15 of 15, 
 | Who words the reply | The LLM · packs, for kinds | The LLM: it joins results and the user's words, and isn't a template. Packs stay the fast path's. Costs a step, ~0.6 s, after each command |
 | The time | In the message · only through `clock.now` | In the message: «завтра» becomes a date for `weather.forecast` without a step |
 | Who computes | The LLM · commands | Commands: calculator, clock. Computing, the LLM thinks first or thinks aloud, and may differ from what the fast path says |
-| Follow-ups | History per node · each turn alone | Each turn alone: the node doesn't listen after a reply, so "а в Лондоне?" needs the wake word and a conversation anyway |
+| Memory | Each turn alone · per node · per home | Per node, 10 minutes, the user's choice: a room holds one conversation. Each turn alone made "а в Лондоне?" mean nothing |
+| What memory holds | Phrases and replies · also calls and results | Phrases and replies: the reply says what came of a command, in fewer tokens. The agent runs a command again if it needs more |
+| Follow-ups | None · after a question back · after every answer | After every answer, the user's choice: «а в Лондоне?» follows any answer, not only a question |
+| Window | 5 s · 8 s · minutes | 8 s: time to think of the next question. Longer sends more of the room's talk to STT and the LLM |
+| Who judges a follow-up | The LLM, on its text and the conversation · an acoustic model · nobody: answer all | The LLM: it works now, without data. An acoustic model needs recordings of household talk; later |
+| A follow-up on the fast path | Fast path first · the agent only | The agent only: the fast path can't tell who a phrase is for |
+| How the agent stays silent | A tool, `ignore` · a reserved reply | A tool: structured, and it arrives before a word is spoken |
 | Answer | Text · a stream of text | A stream: chat prints as the LLM writes, voice speaks the first sentence early. The fast path yields one piece |
 | Sentence splitter | pysbd · our own rule | Our own: it cuts a stream as it arrives; pysbd takes whole texts. The prompt asks for plain sentences, so abbreviations are rare |
 | Limits | Configured · constants | Constants, until someone needs another value |
@@ -332,16 +418,18 @@ agent anthropic ru: 15 phrases, right 15, wrong 0, missed 0, language 15 of 15, 
 | Errors: what the user hears, what the logs get | The provider fails or a limit hits: the text so far or `failed`; the log names it, `mac: agent failed: …`. A failed command reaches the LLM as its code, and the LLM says it in words |
 | Offline: what works without internet | The fast path, as today. A local model later, on a home hub with a GPU |
 | Users: who asked, what they may do | Commands run as the turn's actor, as on the fast path. Every command is a tool until permissions |
-| Security: untrusted input, secrets | The phrase and tool results are untrusted: an injected phrase runs only what its speaker could ask for. Only phrases the fast path misses leave the hub: the text, its language and the time; no audio. The key comes from the environment |
-| Latency: how long, against which budget | See [LLM provider](#llm-provider) |
-| Config: what is configurable | `[providers] language_model`; `model` and `effort` in the provider's `[plugins.<name>]`. Limits are constants |
-| Tests: how we check it, evals included | The loop on a fake `LanguageModel` in `felix_sdk.testing`: tools, parallel calls, each limit, failures, cancellation. The splitter in `en` and `ru`. The plugin against a fake API server. Chat end to end on the fake. [Evals](#evals) on demand |
+| Security: untrusted input, secrets | The phrase and tool results are untrusted: an injected phrase runs only what its speaker could ask for. Phrases the fast path misses and every follow-up leave the hub, with the node's conversation: text, its language and the time; no audio. A follow-up for someone else stays out of the memory. The key comes from the environment |
+| Latency: how long, against which budget | See [LLM provider](#llm-provider). A follow-up always takes the agent: ~0.6 s more than the fast path, 1.2 s with a command |
+| Config: what is configurable | `[providers] language_model`; `model` and `effort` in the provider's `[plugins.<name>]`. Limits, the memory's 10 minutes and the 8 s window are constants |
+| Tests: how we check it, evals included | The loop on a fake `LanguageModel` in `felix_sdk.testing`: tools, parallel calls, each limit, failures, cancellation. The splitter in `en` and `ru`. The memory: per node, 10 minutes, 20 turns, what it leaves out. Follow-ups: the window opens and closes, `ignore` ends a turn silently. The plugin against a fake API server. Chat end to end on the fake. Intents evals: «а в Лондоне?» and «а завтра?» aren't sure on the fast path. [Evals](#evals) on demand |
 | Plugin authors: what they have to write | Skills: a docstring that says what the command does. An LLM provider: `respond` |
 
 ## Out of scope
 
 - Background jobs for long work: with jobs ([0004](../adr/0004-commands-run-as-jobs.md)).
-- Conversations: follow-ups, questions back, listening after a reply.
+- Telling who's addressed by voice: an acoustic model, once household recordings exist.
+- Turning follow-ups off: a setting, when someone wants it.
+- Interrupting Felix while it speaks: needs echo cancellation.
 - Learning phrases as examples ([0012](../adr/0012-intents-by-meaning-agent-fallback.md)): "который час в Токио" may run `clock.now`, but must not become its example. It needs a rule for when a phrase means exactly its command.
 - Wording a fast-path result without a kind: with the first plugin that returns one.
 - A filler phrase while the agent works: if waiting ~2.2 s for a command bothers users.

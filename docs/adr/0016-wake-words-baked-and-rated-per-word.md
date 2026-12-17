@@ -25,7 +25,7 @@
 | Voices | Open TTS models that allow commercial use. No commercial TTS output, no cloned voices of corpus speakers |
 | Every other dataset | Allows commercial use, with no share-alike. A manifest names each one's license and URL; a run that uses a source missing from it fails |
 | Live recordings | Of consenting household members. They never enter git or a published dataset. A model trained on them ships only with everyone's consent |
-| What leaves the node | Nothing until the word is detected. Then audio from the word's start, minus 0.3 s |
+| What leaves the node | Nothing until the word is detected. Then audio from the word's start, minus 0.3 s. After an answer, also a follow-up ([0017](0017-conversations-memory-per-node-and-follow-ups.md)) |
 | Who decides | The node detects. Below a score no negative reached, the hub also checks that the transcript names the word ([how](../architecture/wakeword.md#two-stages)) |
 
 We accept one risk: LiveKit hasn't said what data pretrained its encoders. They are licensed under Apache-2.0, but we can't audit everything they learned from. If that becomes a problem, we train from scratch on microWakeWord's architecture with clean data.
