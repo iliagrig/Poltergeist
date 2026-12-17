@@ -62,6 +62,8 @@ A reply kind is a result the hub knows how to say in every language. Kinds live 
 | `time_in` | `time`; `zone`, where it's said | It's 8:05 AM in New York. | Нью-Йорк: 08:05. |
 | `weekday_of` | `date` | May 9 is a Sunday. Today is Thursday, December 17. | 9 мая будет воскресенье. Сегодня четверг, 17 декабря. |
 | `days_until` | `date`; `days` between it and today | 143 days until May 9. | До 9 мая 143 дня. |
+| `calculated` | `expression`; `result`, rounded to 2 places, or to 2 significant digits below 0.01; `approximate` if it was | 25 plus 17 is 42. 100 divided by 3 is about 33.33. | 25 плюс 17 — 42. 100 разделить на 3 — примерно 33,33. |
+| `cannot_calculate` | `reason`: `division_by_zero`, `too_big` over 10¹⁵, or `not_real` | You can't divide by zero. | На ноль делить нельзя. |
 | `timer_started` | `duration` | Timer set for 5 minutes. | Засекаю 5 минут. |
 | `timer_elapsed` | `duration`: as set | The timer for 5 minutes is done. | Таймер на 5 минут закончился. |
 | `timers_left` | `left`: durations, soonest first | 4 minutes 52 seconds left. | Ещё 4 минуты 52 секунды. |
@@ -119,6 +121,19 @@ time_in = { PLACE($zone) }: { DATETIME($time, timeStyle: "short") }.
 ```
 
 - Instants are said in the home time zone, or in the kind's `zone`. `PLACE` names a zone by its city, from CLDR: «Токио».
+- `EXPRESSION` says an [arithmetic expression](intents.md#arguments) through the pack's `expression_*` messages, its numbers as the language writes them:
+
+```ftl
+calculated = { EXPRESSION($expression) } — { $approximate ->
+        [true] примерно { $result }
+       *[false] { $result }
+    }.
+expression_percent_of = { $a }% от { $b }
+expression_sqrt = корень из { $a }
+```
+
+- A decimal is said with every digit it has, as the plugin rounded it. A yes-or-no field selects as `true` or `false`.
+- A reply starts with a capital letter, as an expression may open it: "The square root of 144 is 12."
 - The languages Felix speaks are the packs that exist: `en` and `ru` to start.
 
 ## Language of a turn
@@ -205,6 +220,8 @@ raise CommandError("no_alarm", "no alarm is set")
 | Saying durations | babel's CLDR units · units in the pack | In the pack: Russian needs the case, «засекаю 1 минуту», and babel reads no cases from CLDR |
 | Saying dates | Fluent's `DATETIME` · our `DATE` and `WEEKDAY` | Ours: fluent.runtime's `DATETIME` takes only `dateStyle` and `timeStyle`, and those say «9 мая 2027 г.» |
 | Tense | One wording · the pack picks with `WHEN` | `WHEN`: «9 мая будет воскресенье», «было» |
+| Saying a result | The result alone · the expression too | The expression too: Felix may hear «пятьдесят» for «пятнадцать», and the user can't see what it heard |
+| Who rounds | The plugin · the hub | The plugin: precision is part of the answer. The hub says every digit it gets |
 | Naming a place | The zone's city · as the user said it · not at all | The zone's city: repeating it confirms what was heard. In the nominative, «Токио: 22:05», as CLDR has no locative for «в Токио». «в Японии» gets Tokyo, its zone's city |
 
 ## Checklist
