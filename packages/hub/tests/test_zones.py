@@ -65,5 +65,6 @@ def test_a_language_without_a_word_list_has_cldrs_names(tmp_path: Path) -> None:
     ],
 )
 def test_tells_where_the_place_is_said(text: str, language: str, said: str | None) -> None:
-    span = ZONES.where(text, language)
-    assert (text[span[0] : span[1]] if span else None) == said
+    assert [text[start:end] for start, end in ZONES.where(text, language)] == (
+        [said] if said else []
+    )

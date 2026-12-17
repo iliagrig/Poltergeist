@@ -47,9 +47,9 @@ class Cities:
         city = self._said(text, language)
         return self.ZONES[city] if city else None
 
-    def where(self, text: str, language: str) -> tuple[int, int] | None:
+    def where(self, text: str, language: str) -> list[tuple[int, int]]:
         city = self._said(text, language)
-        return (text.index(city), text.index(city) + len(city)) if city else None
+        return [(text.index(city), text.index(city) + len(city))] if city else []
 
     def _said(self, text: str, language: str) -> str | None:
         return next((c for c in self.ZONES if c in text and language == "en"), None)

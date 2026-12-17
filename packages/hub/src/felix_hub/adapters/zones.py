@@ -59,10 +59,10 @@ class Zones:
         found = self._find(text, language)
         return found.value if found else None
 
-    def where(self, text: str, language: str) -> tuple[int, int] | None:
+    def where(self, text: str, language: str) -> list[tuple[int, int]]:
         """Where the place is said, for the matcher to hear it as X."""
         found = self._find(text, language)
-        return (found.start, found.end) if found else None
+        return [(found.start, found.end)] if found else []
 
     def _find(self, text: str, language: str) -> Found[str] | None:
         if language not in self._names:
