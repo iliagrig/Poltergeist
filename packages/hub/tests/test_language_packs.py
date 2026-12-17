@@ -6,7 +6,16 @@ import pytest
 
 from felix_hub.adapters.fluent_packs import UNIT_MESSAGES, FluentPacks
 from felix_hub.application.replies import HUB_MESSAGES, KINDS, Replies
-from felix_protocol import REPLY_KINDS, CurrentTime, Reply, Succeeded, TimerElapsed, TimerStarted
+from felix_protocol import (
+    REPLY_KINDS,
+    CurrentTime,
+    NoTimers,
+    Reply,
+    Succeeded,
+    TimerElapsed,
+    TimersLeft,
+    TimerStarted,
+)
 
 PACKS = FluentPacks(files("felix_hub") / "language")
 VIENNA_WINTER = timezone(timedelta(hours=1))
@@ -14,6 +23,8 @@ SAMPLES: dict[type[Reply], Reply] = {
     CurrentTime: CurrentTime(time=datetime(2026, 12, 13, 13, 5, tzinfo=UTC)),
     TimerStarted: TimerStarted(duration=timedelta(minutes=5)),
     TimerElapsed: TimerElapsed(duration=timedelta(minutes=5)),
+    TimersLeft: TimersLeft(left=[timedelta(minutes=4, seconds=52)]),
+    NoTimers: NoTimers(),
 }
 
 
@@ -71,6 +82,20 @@ def test_a_duration_is_said_in_the_case_the_message_asks_for(
 )
 def test_units_join_the_locales_way(duration: timedelta, said: str) -> None:
     assert PACKS.say("en", "timer_started", {"duration": duration}) == said
+
+
+@pytest.mark.parametrize(
+    ("language", "said"),
+    [
+        ("en", "4 minutes 52 seconds and 12 minutes left."),
+        ("ru", "Ещё 4 минуты 52 секунды и 12 минут."),
+    ],
+)
+def test_durations_are_said_as_a_list(language: str, said: str) -> None:
+    left = [timedelta(minutes=4, seconds=52), timedelta(minutes=12)]
+    replies = Replies(PACKS, default="en", zone=UTC)
+    result = TimersLeft(left=left).model_dump(mode="json")
+    assert replies.outcome(Succeeded(result=result), language) == said
 
 
 def test_only_a_duration_can_be_said_as_one() -> None:

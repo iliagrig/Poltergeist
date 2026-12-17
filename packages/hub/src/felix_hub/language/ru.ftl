@@ -9,6 +9,8 @@ failed = Не получилось.
 current_time = Сейчас { DATETIME($time, timeStyle: "short") }.
 timer_started = Засекаю { DURATION($duration, case: "accusative") }.
 timer_elapsed = Таймер на { DURATION($duration, case: "accusative") } закончился.
+timers_left = Ещё { DURATION($left) }.
+no_timers = Таймеров нет.
 
 ## Units for DURATION: $n of the unit, in $case
 

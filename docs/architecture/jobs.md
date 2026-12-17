@@ -8,7 +8,7 @@ A command can leave a reply for later: the hub keeps it across restarts and, onc
 $ uv run felix chat
 > поставь таймер на 5 минут
 Засекаю 5 минут.
-> сколько осталось на таймере
+> сколько осталось
 Ещё 4 минуты 52 секунды.
 > set a timer for an hour and a half
 Timer set for 1 hour 30 minutes.
@@ -69,7 +69,7 @@ flowchart LR
 | Command | Arguments | Example | Reply kind |
 |---|---|---|---|
 | `timers.start` | `duration`, 1 s to 24 h | поставь таймер на 5 минут | `timer_started` |
-| `timers.left` | | сколько осталось на таймере | `timers_left`, soonest first; `no_timers` |
+| `timers.left` | | сколько осталось | `timers_left`, soonest first; `no_timers` |
 | `timers.cancel` | `duration`, optional | отмени таймер | `timer_cancelled`, `soonest_timer_cancelled`, `no_such_timer`, `no_timers`, `which_timer` |
 | A timer's end | | | `timer_elapsed` |
 

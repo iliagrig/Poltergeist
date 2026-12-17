@@ -1,6 +1,15 @@
 """Plugin API for Felix Home."""
 
-from felix_protocol import SAMPLE_RATE, Actor, CurrentTime, Reply, TimerElapsed, TimerStarted
+from felix_protocol import (
+    SAMPLE_RATE,
+    Actor,
+    CurrentTime,
+    NoTimers,
+    Reply,
+    TimerElapsed,
+    TimersLeft,
+    TimerStarted,
+)
 from felix_sdk.commands import Command, CommandError
 from felix_sdk.context import Context
 from felix_sdk.jobs import Job, Jobs
@@ -26,12 +35,14 @@ __all__ = [
     "Job",
     "Jobs",
     "LanguageDetector",
+    "NoTimers",
     "Plugin",
     "Reply",
     "SpeechToText",
     "TextToSpeech",
     "TimerElapsed",
     "TimerStarted",
+    "TimersLeft",
     "Transcript",
     "VoiceActivityDetector",
     "secret",

@@ -1,4 +1,4 @@
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Mapping, Sequence
 from datetime import timedelta
 from importlib.resources.abc import Traversable
 from typing import Final
@@ -20,7 +20,8 @@ class FluentPacks:
     """Language packs in [Fluent](https://projectfluent.org): one `<language>.ftl` each.
 
     `DURATION($duration, case: "accusative")` says a duration in the pack's `unit_*` messages,
-    joined as CLDR joins units: «1 час 30 минут». See docs/architecture/dialog.md#language-packs.
+    joined as CLDR joins units: «1 час 30 минут»; a list of them, as CLDR joins a list:
+    «4 минуты и 12 минут». See docs/architecture/dialog.md#language-packs.
     """
 
     def __init__(self, directory: Traversable) -> None:
@@ -51,13 +52,11 @@ class FluentPacks:
         return self._messages[language]
 
     def say(self, language: str, message: str, args: Mapping[str, Arg]) -> str:
-        def said(duration: timedelta, case: str) -> str:
-            return self._duration(language, duration, case)
+        def said(durations: Sequence[timedelta], case: str) -> str:
+            words = [self._duration(language, duration, case) for duration in durations]
+            return format_list(words, locale=language)
 
-        values = {
-            name: _Duration(value, said) if isinstance(value, timedelta) else value
-            for name, value in args.items()
-        }
+        values = {name: _durations(value, said) for name, value in args.items()}
         return self._format(language, message, values)
 
     def _format(self, language: str, message: str, args: Mapping[str, object]) -> str:
@@ -80,21 +79,32 @@ class FluentPacks:
         return format_list(words, style="unit-narrow", locale=language)
 
 
-class _Duration(FluentType):
-    """A duration in a message: Fluent itself takes only strings, numbers and dates."""
+type _Said = Callable[[Sequence[timedelta], str], str]
 
-    def __init__(
-        self, value: timedelta, said: Callable[[timedelta, str], str], case: str = NOMINATIVE
-    ) -> None:
-        self.value = value
+
+class _Durations(FluentType):
+    """Durations in a message: Fluent itself takes only strings, numbers and dates."""
+
+    def __init__(self, values: Sequence[timedelta], said: _Said, case: str = NOMINATIVE) -> None:
+        self.values = values
         self.said = said
         self.case = case
 
     def format(self, locale: Locale) -> str:  # noqa: ARG002 - the pack's language says it
-        return self.said(self.value, self.case)
+        return self.said(self.values, self.case)
 
 
-def _duration(duration: object, case: object = NOMINATIVE) -> FluentType:
-    if not isinstance(duration, _Duration):
-        raise TypeError(f"DURATION takes a duration, not {type(duration).__name__}")
-    return _Duration(duration.value, duration.said, str(case))
+def _durations(value: Arg, said: _Said) -> object:
+    match value:
+        case timedelta():
+            return _Durations([value], said)
+        case list():
+            return _Durations(value, said)
+        case _:
+            return value
+
+
+def _duration(durations: object, case: object = NOMINATIVE) -> FluentType:
+    if not isinstance(durations, _Durations):
+        raise TypeError(f"DURATION takes durations, not {type(durations).__name__}")
+    return _Durations(durations.values, durations.said, str(case))

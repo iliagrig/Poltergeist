@@ -3,7 +3,7 @@
 from datetime import timedelta
 from typing import Final, Literal
 
-from pydantic import AwareDatetime, BaseModel
+from pydantic import AwareDatetime, BaseModel, Field
 
 
 class Reply(BaseModel, frozen=True):
@@ -36,4 +36,23 @@ class TimerElapsed(Reply, frozen=True):
     duration: timedelta
 
 
-REPLY_KINDS: Final[tuple[type[Reply], ...]] = (CurrentTime, TimerStarted, TimerElapsed)
+class TimersLeft(Reply, frozen=True):
+    """How long each running timer has left, soonest first."""
+
+    kind: Literal["timers_left"] = "timers_left"
+    left: list[timedelta] = Field(min_length=1)
+
+
+class NoTimers(Reply, frozen=True):
+    """No timer is running."""
+
+    kind: Literal["no_timers"] = "no_timers"
+
+
+REPLY_KINDS: Final[tuple[type[Reply], ...]] = (
+    CurrentTime,
+    TimerStarted,
+    TimerElapsed,
+    TimersLeft,
+    NoTimers,
+)

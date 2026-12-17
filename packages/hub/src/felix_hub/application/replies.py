@@ -19,7 +19,7 @@ KINDS: Mapping[str, type[Reply]] = {
     reply.model_fields["kind"].default: reply for reply in REPLY_KINDS
 }
 
-type Arg = str | int | float | Decimal | datetime | timedelta
+type Arg = str | int | float | Decimal | datetime | timedelta | list[timedelta]
 
 
 class LanguagePacks(Protocol):
@@ -82,6 +82,8 @@ class Replies:
             case datetime():
                 return value.astimezone(self._zone)
             case str() | int() | float() | Decimal() | timedelta():
+                return value
+            case list() if all(isinstance(item, timedelta) for item in value):
                 return value
             case _:
                 raise TypeError(f"a message can't say a {type(value).__name__}")

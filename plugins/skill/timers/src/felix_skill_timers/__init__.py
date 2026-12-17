@@ -4,7 +4,7 @@ from datetime import UTC, datetime, timedelta
 
 from pydantic import BaseModel, Field
 
-from felix_sdk import Context, Plugin, TimerElapsed, TimerStarted
+from felix_sdk import Context, NoTimers, Plugin, TimerElapsed, TimersLeft, TimerStarted
 
 plugin = Plugin("timers")
 
@@ -30,3 +30,21 @@ async def start(timer: Timer, ctx: Context) -> TimerStarted:
     ending = TimerElapsed(duration=timer.duration)
     await ctx.jobs.schedule(datetime.now(UTC) + timer.duration, announce=ending)
     return TimerStarted(duration=timer.duration)
+
+
+@plugin.command(
+    examples=[
+        "how much time is left",
+        "how long until the timer is done",
+        # More «таймер» in Russian ones pulls «поставь таймер на…» here.
+        "сколько ещё осталось",
+        "скоро таймер закончится?",
+    ]
+)
+async def left(ctx: Context) -> TimersLeft | NoTimers:
+    """Say how long the timers set here have left."""
+    timers = await ctx.jobs.scheduled()
+    if not timers:
+        return NoTimers()
+    now = datetime.now(UTC)
+    return TimersLeft(left=[max(timer.at - now, timedelta(0)) for timer in timers])

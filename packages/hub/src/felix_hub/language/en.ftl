@@ -9,6 +9,8 @@ failed = That didn't work.
 current_time = It's { DATETIME($time, timeStyle: "short") }.
 timer_started = Timer set for { DURATION($duration) }.
 timer_elapsed = The timer for { DURATION($duration) } is done.
+timers_left = { DURATION($left) } left.
+no_timers = There are no timers.
 
 ## Units for DURATION: $n of the unit
 

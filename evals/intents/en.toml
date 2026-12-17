@@ -14,7 +14,6 @@ none = [
     "make me a sandwich",
     "what time is it in Tokyo",
     "what time does the store close",
-    "how much time is left on the timer",
     "cancel the timer",
     "wake me up in an hour",
     "which date is it",
@@ -26,6 +25,14 @@ none = [
     "tell me a joke",
     "what is the capital of France",
     "thank you",
+]
+
+"timers.left" = [
+    "how much time is left on the timer",
+    "how long left on my timer",
+    "when will the timer go off",
+    "time left on the timer?",
+    "how much longer",
 ]
 
 ["timers.start"]  # phrase = its arguments
