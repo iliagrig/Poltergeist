@@ -1,6 +1,6 @@
 import numpy as np
 
-from felix_training_wakeword.calibration import alarms_per_hour, threshold_at
+from felix_training_wakeword.calibration import Negatives, alarms_per_hour, threshold_at
 
 HOUR_ROWS, FRAMES = 60, 750
 """An hour of minutes, 80 ms frames."""
@@ -32,3 +32,8 @@ def test_alarms_an_hour_count_a_burst_once() -> None:
     burst = {1000 + i: 3.0 for i in range(10)}
 
     assert alarms_per_hour(logits({**burst, 30000: 4.0}), threshold=3.0) == 1.0
+
+
+def test_sounds_are_calibrated_with_noise_not_speech(negs: Negatives) -> None:
+    assert negs.speech_rows == 2
+    assert len(negs.audio) == 2 + 1 + 1, "speech, sounds, noise alone"

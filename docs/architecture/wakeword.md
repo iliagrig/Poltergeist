@@ -23,10 +23,10 @@ mac: woke at 0.64, but nobody named Felix: dropped
 ```
 $ cd training/wakeword
 $ uv run felix-wakeword rate Ф+еликс П+олтэр      # + marks the stress
-Феликс     as feliks     catches 88% at 1 false alarm an hour: works; the hub's check carries more
-Полтэр     as полтэр     catches 69% at 1 false alarm an hour: poor, pick another word
+Феликс     as felix      catches 84% at 1 false alarm an hour: works; the hub's check carries more
+Полтэр     as полтэр     catches 62% at 1 false alarm an hour: poor, pick another word
 $ uv run felix-wakeword bake Ф+еликс --name felix --spelling felix
-felix.onnx, felix.json: catches 88%, sure above 0.59
+felix.onnx, felix.json: catches 84%, sure above 0.64
 ```
 
 ## Two stages
@@ -86,16 +86,16 @@ stateDiagram-v2
 flowchart LR
     W["a word: Ф+еликс"] --> S["Silero: 29 voices, alone and before a command"]
     W --> B["LiveKit's encoder, baked for each spelling"]
-    N["speech and noise: clean pools"] --> C["calibrate: 0.5 = one false alarm an hour"]
+    N["speech, sounds, noise: clean pools"] --> C["calibrate: 0.5 = one false alarm an hour"]
     B --> C
     S --> R["rating: share caught at 0.5"]
     C --> R
     C --> M["felix.onnx, felix.json"]
 ```
 
-- **Bake:** livekit-wakeword's phrase encoder turns the word into scales and shifts, folded into the detector's weights. No training: a spelling takes about 20 s on the Mac's GPU, most of it calibration.
-- **Spelling:** the phrase encoder reads any text, but each spelling rates differently. The tool bakes the word as written and its transliterations, up to 8 in all, and keeps the best. Spelling matters: «Полтэр» catches 69% as written, 3% as `polter`; «Феликс» 88% as `feliks`, 50% as written.
-- **Calibrate:** livekit-wakeword's method on our pools: 2 h of speech and 40 min of noise alone, through simulated rooms, noise and codecs. The result folds into the head, so 0.5 gives about one false alarm an hour.
+- **Bake:** livekit-wakeword's phrase encoder turns the word into scales and shifts, folded into the detector's weights. No training: a spelling takes about 75 s on the Mac's GPU, most of it calibration.
+- **Spelling:** the phrase encoder reads any text, but each spelling rates differently. The tool bakes the word as written and its transliterations, up to 8 in all, and keeps the best. Spelling matters: «Полтэр» catches 62% as written, 3% as `polter`; «Феликс» 84% as `felix`, 41% as written.
+- **Calibrate:** livekit-wakeword's method on our pools: 8 h of speech, 2 h of sounds and music, 40 min of noise alone, through simulated rooms, noise and codecs. The threshold allows one false alarm an hour on the speech, and on the rest. It folds into the head, so 0.5 is that threshold.
 - **Rate:** Silero `v5_cis_base` says the word in its 29 Russian voices, alone and before a command. `+` marks the stress, «Ф+еликс»; without it Silero guesses. The rating is the share of those 58 clips scoring 0.5 or more.
 
 | Rating | Means |
@@ -107,7 +107,7 @@ flowchart LR
 The bands are a start: they move once live recordings show how synthetic ratings compare.
 
 ```json
-{"word": "Феликс", "baked": "feliks", "rating": 0.88, "threshold": 0.5, "sure": 0.59, "pre_roll": 1.18, "spellings": ["феликс", "feliks", "felix"]}
+{"word": "Феликс", "baked": "felix", "rating": 0.84, "threshold": 0.5, "sure": 0.64, "pre_roll": 1.21, "spellings": ["феликс", "felix"]}
 ```
 
 - `spellings`: the word lowercased, the baked spelling if it's Latin, and any given with `--spelling`. System evals show what STT really writes.
@@ -125,8 +125,8 @@ The bands are a start: they move once live recordings show how synthetic ratings
 | Eval voices | VoxCPM2: designed voices; CosyVoice3 cloning them. Also played through a speaker in a room | Evals: other models than training's, so they don't share its quirks |
 | Confusables | «Феникс», «Алекс», «Филипп», «рефлекс», «эффект», …, in the training voices and, apart, the eval voices | Training, evals |
 | Live | The household at 0.5, 2 and 4 m: the word and its confusables. Private | Evals, later training |
-| Speech | Calibration: FLEURS ru and en, Common Voice 17 ru. Evals add LibriSpeech dev and test, Russian LibriSpeech, SOVA RuDevices | Calibration, evals |
-| Noise, music | Calibration: MUSAN noise, public domain and CC BY. Evals add FSD50K and FMA: only their CC0, public-domain and CC BY files | Calibration, evals |
+| Speech | FLEURS ru and en, Common Voice 17 ru. LibriSpeech, Russian LibriSpeech, SOVA RuDevices: a train shard each for calibration, other files, mostly test and dev, for evals | Calibration, evals |
+| Noise, music | MUSAN noise, public domain and CC BY. FSD50K and FMA, only their CC0, public-domain and CC BY files: FSD50K's dev split and an FMA shard for calibration, its eval split and another shard for evals | Calibration, evals |
 | Rooms | Calibration: 300 rooms simulated with pyroomacoustics. Evals add BUT ReverbDB: 9 real rooms | Calibration, evals |
 
 - `sources.toml` names each dataset and model with its license, URL and use. A run that uses a source missing from it fails.
@@ -290,7 +290,7 @@ model = "felix"        # or the path to a model felix-wakeword baked
 
 | Question | Options | Choice, and why |
 |---|---|---|
-| The word | «Полтэр» · «Феликс» · another name | «Феликс»: it rates 88%, «Полтэр» 69%, and few people around share it |
+| The word | «Полтэр» · «Феликс» · another name | «Феликс»: it rates 84%, «Полтэр» 62%, and few people around share it |
 | Per word | Train each word · bake it untrained and rate it, train later | Bake and rate: a word works in minutes, and the rating steers people to words that work. Training waits for a word that needs it |
 | Where the tool runs | On the hub · `training/wakeword`, on any machine with torch | `training/wakeword`: torch and Silero would add about 1 GB to the hub's image. The dashboard may run it on the hub later |
 | Rating voices | Silero · Qwen3-TTS · VoxCPM2 | Silero `v5_cis_base`: MIT, 50× real time on a CPU, so a rating's 58 clips take seconds. Evals use other models, so a word isn't judged by the voices it was rated on |
@@ -311,6 +311,7 @@ model = "felix"        # or the path to a model felix-wakeword baked
 | Timing ASR | faster-whisper · a wav2vec2 CTC aligner | faster-whisper `large-v3-turbo`, MIT: word timestamps and a transcript to check, in one pass. Its ends, moved to where the sound stops |
 | Where each TTS runs | One environment with the tool · a uv script each | A script each: their pins clash with the tool's and each other's. The tool reads only WAV files |
 | Eval voices from training's model | None · a diagnostic row | A diagnostic row: it shows what training learned of Qwen3-TTS itself, but a model judged on its training model's voices would look better than it is |
+| Calibration negatives | livekit-wakeword's 2 h of speech · also other files of the eval sets | Also the eval sets' other files: on 2.7 h, the trained «Феликс» fired 5 times an hour on the evals' 61 h at its threshold. Evals keep files calibration doesn't read |
 | Confusables | livekit-wakeword's · our own per word | Our own: livekit-wakeword makes them only for English. `--confusable` adds more |
 | When a trained model ships | Always · if evals improve | If evals improve: fewer misses at the same false alarms, on voices it never heard |
 | CUDA on Linux | CPU wheels only · an extra | An extra, `cuda`: CI keeps CPU wheels, a rented GPU runs `uv sync --extra cuda` |
