@@ -1,18 +1,27 @@
 import logging
 from dataclasses import dataclass
+from typing import Protocol
 
 from felix_hub.application.commands import CommandRegistry
 from felix_hub.application.intents import IntentMatcher
 from felix_hub.application.replies import Replies
 from felix_protocol import Actor
-from felix_sdk import LanguageDetector
+from felix_sdk import Jobs, LanguageDetector
 
 log = logging.getLogger(__name__)
+
+
+class Scheduler(Protocol):
+    def of(self, plugin: str, actor: Actor, language: str) -> Jobs:
+        """A command call's jobs: its plugin's, from its actor's node, said in the turn's
+        language."""
+        ...
 
 
 @dataclass(frozen=True)
 class TurnContext:
     actor: Actor
+    jobs: Jobs
 
 
 @dataclass(frozen=True)
@@ -30,11 +39,13 @@ class Assistant:
         matcher: IntentMatcher,
         commands: CommandRegistry,
         replies: Replies,
+        jobs: Scheduler,
         detector: LanguageDetector | None = None,
     ) -> None:
         self._matcher = matcher
         self._commands = commands
         self._replies = replies
+        self._jobs = jobs
         self._detector = detector
 
     @property
@@ -51,7 +62,9 @@ class Assistant:
         intent = await self._matcher.match(text, language)
         if intent is None:
             return Answer(self._replies.not_understood(language), language)
-        outcome = await self._commands.invoke(intent.command, intent.args, TurnContext(actor))
+        plugin, _, _ = intent.command.partition(".")
+        context = TurnContext(actor, self._jobs.of(plugin, actor, language))
+        outcome = await self._commands.invoke(intent.command, intent.args, context)
         return Answer(self._replies.outcome(outcome, language), language)
 
 

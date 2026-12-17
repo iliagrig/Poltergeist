@@ -77,7 +77,7 @@ def test_a_node_joins_by_invite_and_its_phrase_is_answered_aloud(
     ears, speaker = Ears(), Speaker()
 
     async def hub_and_node() -> None:
-        assistant = await build_assistant(plugins, read_config(plugins, None))
+        assistant, _ = await build_assistant(plugins, read_config(plugins, None))
         access = Access(StateFiles(directory()))
         voice = Voice(assistant, ears, Mouth())
         async with NodeServer(voice, access).serving("127.0.0.1", 0) as url:

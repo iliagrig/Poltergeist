@@ -45,6 +45,17 @@ async def now() -> CurrentTime:
 
 Plugins write no words. Return a reply kind such as `CurrentTime` when one fits, and Felix says it in the user's language; for any other result it says "Done." How: [dialog](../architecture/dialog.md).
 
+## Later
+
+A command can leave a reply for later, such as a timer's end. Felix says it on the node that asked, in the turn's language, even after a restart:
+
+```python
+ending = TimerElapsed(duration=timer.duration)
+await ctx.jobs.schedule(datetime.now(UTC) + timer.duration, announce=ending)
+```
+
+`ctx.jobs.scheduled()` lists the plugin's jobs from that node, soonest first; `ctx.jobs.cancel(job)` cancels one. How: [jobs](../architecture/jobs.md).
+
 ## Settings
 
 ```python
@@ -72,7 +83,7 @@ The hub calls the factory only if it picks this plugin, so load models there, no
 
 ## Test
 
-Handlers stay plain functions, so call them directly. `FakeContext` from `felix_sdk.testing` stands in for the hub.
+Handlers stay plain functions, so call them directly. `FakeContext` from `felix_sdk.testing` stands in for the hub; its `jobs` keep what a command schedules.
 
 ```python
 def test_now_is_aware() -> None:

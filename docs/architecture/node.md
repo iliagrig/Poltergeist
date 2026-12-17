@@ -181,6 +181,7 @@ What each side keeps, in `$XDG_STATE_HOME/felix/`, `~/.local/state/felix` by def
 |---|---|---|
 | `nodes.json` | Each joined node's name and its token's SHA-256 | The hub on a join; `felix nodes remove` |
 | `invites.json` | Each code's SHA-256 until it's used or 10 minutes pass | `felix invite`; the hub on a join |
+| `jobs.json` | Replies left for later, such as a timer's end: [jobs](jobs.md) | The hub |
 | `local-hub.json` | The hub's URL and a token for nodes on its machine; its user's eyes only | The hub, at each start |
 | `joined-hub.json` | The joined hub's URL and this node's token; its user's eyes only | `felix-node join`; `felix-node leave` deletes it |
 
