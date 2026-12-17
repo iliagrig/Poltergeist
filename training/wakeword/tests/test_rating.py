@@ -2,7 +2,7 @@ import numpy as np
 from livekit.wakeword_train.encoders import PretrainedEncoder
 
 from felix_training_wakeword.calibration import Negatives
-from felix_training_wakeword.pools import SAMPLE_RATE
+from felix_training_wakeword.corpora import SAMPLE_RATE
 from felix_training_wakeword.rating import PRE_ROLL_MARGIN, rate, speech_start
 from felix_training_wakeword.voices import Voices
 

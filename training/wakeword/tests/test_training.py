@@ -9,8 +9,9 @@ from livekit.wakeword_train.encoders import PretrainedEncoder
 
 from felix_training_wakeword import training
 from felix_training_wakeword.clips import Clip
+from felix_training_wakeword.corpora import ROW, SAMPLE_RATE
 from felix_training_wakeword.dataset import write
-from felix_training_wakeword.pools import ROW, SAMPLE_RATE, Pools, simulate_rooms
+from felix_training_wakeword.pools import Pools, simulate_rooms
 
 
 class Babble:

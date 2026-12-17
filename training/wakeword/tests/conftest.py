@@ -13,8 +13,9 @@ from livekit.wakeword_train.nn import Detector, Encoder, Head
 from felix_training_wakeword import clips
 from felix_training_wakeword.calibration import Negatives, negatives
 from felix_training_wakeword.clips import Job, Order
+from felix_training_wakeword.corpora import ROW, SAMPLE_RATE
 from felix_training_wakeword.hearing import Word, _speech
-from felix_training_wakeword.pools import ROW, SAMPLE_RATE, Pools, simulate_rooms
+from felix_training_wakeword.pools import Pools, simulate_rooms
 from felix_training_wakeword.voices import Voices
 
 

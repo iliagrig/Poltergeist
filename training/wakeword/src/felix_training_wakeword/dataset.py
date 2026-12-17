@@ -7,8 +7,8 @@ from pathlib import Path
 from livekit_wakeword_bench.dataset import ShardWriter
 
 from .clips import Clip
+from .corpora import SAMPLE_RATE
 from .hearing import utterance
-from .pools import SAMPLE_RATE
 from .spelling import bare
 
 CATEGORY = {"positive": "positive", "confusable": "adversarial", "speech": "speech"}

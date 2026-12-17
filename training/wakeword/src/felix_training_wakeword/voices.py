@@ -7,7 +7,7 @@ import numpy as np
 import soxr
 from torch.package.package_importer import PackageImporter
 
-from .pools import SAMPLE_RATE
+from .corpora import SAMPLE_RATE
 from .sources import CACHE, download, source
 
 TEXTS = ("{word}!", "{word}, включ+и св+ет на к+ухне.")

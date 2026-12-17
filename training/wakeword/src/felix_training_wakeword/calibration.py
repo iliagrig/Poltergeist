@@ -11,7 +11,8 @@ import torch
 from livekit.wakeword_train.augment import AugConfig, GpuNoise, augment
 from livekit.wakeword_train.nn import FRAME, Detector
 
-from .pools import ROW, SAMPLE_RATE, Pools
+from .corpora import ROW, SAMPLE_RATE
+from .pools import Pools
 
 FALSE_ALARMS = 1.0
 """An hour: what `threshold` allows on the negatives."""

@@ -1,7 +1,6 @@
 """Calibration audio: speech and noise from `sources.toml`, rooms simulated. Cached once built."""
 
 import fnmatch
-import io
 import logging
 from collections.abc import Callable, Iterator
 from dataclasses import dataclass
@@ -10,10 +9,9 @@ from pathlib import Path
 import numpy as np
 import pyarrow.parquet as pq
 import pyroomacoustics as pra
-import soundfile as sf
-import soxr
 from huggingface_hub import HfApi, constants, hf_hub_download
 
+from .corpora import ROW, SAMPLE_RATE, SILENT, decode
 from .sources import CACHE, Source, source
 
 logger = logging.getLogger(__name__)
@@ -21,9 +19,6 @@ logger = logging.getLogger(__name__)
 # Xet downloads stall at 0 bytes on some networks; plain HTTP is slower but finishes.
 constants.HF_HUB_DISABLE_XET = True
 
-SAMPLE_RATE = 16000
-ROW = 60 * SAMPLE_RATE
-"""Calibration audio comes in rows of a minute."""
 SPEECH = (
     ("fleurs", "parquet-data/ru_ru/validation-00000-of-00001.parquet", 40),
     ("common_voice", "ru/validation-00000-of-00008.parquet", 40),
@@ -33,8 +28,6 @@ SPEECH = (
 NOISE_EVERY = 5
 """Every fifth MUSAN noise file: about an hour."""
 ROOMS = 300
-SILENT = 1e-5
-"""RMS below which a noise file is silence."""
 
 
 @dataclass(frozen=True)
@@ -92,15 +85,7 @@ def _utterances(src: Source, file: str) -> Iterator[np.ndarray]:
     path = hf_hub_download(src.repo, file, repo_type="dataset", revision=src.revision)
     for batch in pq.ParquetFile(path).iter_batches(batch_size=64, columns=["audio"]):
         for row in batch.column("audio").to_pylist():
-            yield _decode(row["bytes"])
-
-
-def _decode(data: bytes) -> np.ndarray:
-    audio, rate = sf.read(io.BytesIO(data), dtype="float32", always_2d=True)
-    mono: np.ndarray = audio.mean(axis=1)
-    if rate != SAMPLE_RATE:
-        mono = soxr.resample(mono, rate, SAMPLE_RATE)
-    return mono.astype(np.float32)
+            yield decode(row["bytes"])
 
 
 def _noise() -> np.ndarray:
@@ -111,7 +96,7 @@ def _noise() -> np.ndarray:
     parts = []
     for name in picked:
         path = hf_hub_download(src.repo, name, repo_type="dataset", revision=src.revision)
-        audio = _decode(Path(path).read_bytes())
+        audio = decode(Path(path).read_bytes())
         rms = float(np.sqrt(np.mean(audio**2)))
         if rms > SILENT:
             parts.append((audio / rms * 0.1).astype(np.float16))
