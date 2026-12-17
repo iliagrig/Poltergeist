@@ -15,6 +15,7 @@ from urllib.parse import urlsplit
 from felix_hub.adapters.cli import chat
 from felix_hub.adapters.dates import Dates
 from felix_hub.adapters.durations import Durations
+from felix_hub.adapters.expressions import Expressions
 from felix_hub.adapters.fluent_packs import FluentPacks
 from felix_hub.adapters.job_file import JOBS, JobFile
 from felix_hub.adapters.node_server import RECHECK_EVERY, NodeServer
@@ -76,6 +77,7 @@ async def build_assistant(
         "duration": Durations(PACKS),
         "date": Dates(PACKS, today=today),
         "zoneinfo": Zones(PACKS),
+        "arithmetic": Expressions(PACKS),
     }
     arguments = Arguments(parsers)
     matcher = await SemanticMatcher.create(
