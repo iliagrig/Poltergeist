@@ -2,6 +2,7 @@
 
 from datetime import date, timedelta
 from typing import Final, Literal
+from zoneinfo import ZoneInfo
 
 from pydantic import AwareDatetime, BaseModel, Field
 
@@ -20,6 +21,14 @@ class CurrentTime(Reply, frozen=True):
 
     kind: Literal["current_time"] = "current_time"
     time: AwareDatetime
+
+
+class TimeIn(Reply, frozen=True):
+    """The time now in `zone`, named by its city."""
+
+    kind: Literal["time_in"] = "time_in"
+    time: AwareDatetime
+    zone: ZoneInfo
 
 
 class WeekdayOf(Reply, frozen=True):
@@ -93,6 +102,7 @@ class WhichTimer(Reply, frozen=True):
 
 REPLY_KINDS: Final[tuple[type[Reply], ...]] = (
     CurrentTime,
+    TimeIn,
     WeekdayOf,
     DaysUntil,
     TimerStarted,

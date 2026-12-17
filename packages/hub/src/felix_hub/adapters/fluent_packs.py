@@ -2,9 +2,10 @@ from collections.abc import Callable, Mapping, Sequence
 from datetime import date, timedelta
 from importlib.resources.abc import Traversable
 from typing import Any, Final, cast
+from zoneinfo import ZoneInfo
 
 from babel import Locale
-from babel.dates import format_date, format_skeleton
+from babel.dates import format_date, format_skeleton, get_timezone_location
 from babel.lists import format_list
 from fluent.runtime import FluentBundle, FluentResource
 from fluent.runtime.types import FluentType
@@ -28,7 +29,8 @@ class FluentPacks:
     joined as CLDR joins units: «1 час 30 минут»; a list of them, as CLDR joins a list:
     «4 минуты и 12 минут». `DATE` says a day and month, and the year if it's over half a year off;
     `WEEKDAY`, its weekday, or with `as: "number"` its ISO number for a pack to pick a word by:
-    «в среду была», 3. `WHEN`, whether it's `past`, `today` or `future`.
+    «в среду была», 3. `WHEN`, whether it's `past`, `today` or `future`. `PLACE` names a zone by its
+    city, from CLDR: «Токио».
     See docs/architecture/dialog.md#language-packs.
     """
 
@@ -66,7 +68,7 @@ class FluentPacks:
             words = [self._duration(language, duration, case) for duration in durations]
             return format_list(words, locale=language)
 
-        values = {name: _durations(value, said) for name, value in args.items()}
+        values = {name: _fluent(value, said) for name, value in args.items()}
         return self._format(language, message, values)
 
     def _format(self, language: str, message: str, args: Mapping[str, object]) -> str:
@@ -95,7 +97,16 @@ class FluentPacks:
             today = self._today()
             return "past" if day < today else "today" if day == today else "future"
 
-        functions = {"DURATION": _duration, "DATE": say_date, "WEEKDAY": weekday, "WHEN": when}
+        def place(zone: str) -> str:
+            return get_timezone_location(zone, locale=language, return_city=True)
+
+        functions = {
+            "DURATION": _duration,
+            "DATE": say_date,
+            "WEEKDAY": weekday,
+            "WHEN": when,
+            "PLACE": place,
+        }
         # fluent.runtime's types ask for FluentType, yet it takes strings and numbers as well.
         return cast("dict[str, Callable[[Any], FluentType]]", functions)
 
@@ -124,8 +135,11 @@ class _Durations(FluentType):
         return self.said(self.values, self.case)
 
 
-def _durations(value: Arg, said: _Said) -> object:
+def _fluent(value: Arg, said: _Said) -> object:
+    """In a type Fluent takes: durations wrapped, a zone as its name."""
     match value:
+        case ZoneInfo():
+            return value.key
         case timedelta():
             return _Durations([value], said)
         case list():

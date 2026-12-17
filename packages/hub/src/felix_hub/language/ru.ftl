@@ -7,6 +7,7 @@ failed = Не получилось.
 ## Reply kinds
 
 current_time = Сейчас { DATETIME($time, timeStyle: "short") }.
+time_in = { PLACE($zone) }: { DATETIME($time, timeStyle: "short") }.
 weekday_of = { WHEN($date) ->
         [past] { DATE($date) } { WEEKDAY($date, as: "number") ->
             [3] была
