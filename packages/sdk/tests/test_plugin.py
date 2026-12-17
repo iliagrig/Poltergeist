@@ -2,7 +2,7 @@ import asyncio
 from datetime import UTC, datetime, timedelta
 
 import pytest
-from pydantic import BaseModel
+from pydantic import BaseModel, TypeAdapter
 
 from felix_protocol import Actor, ErrorCode
 from felix_sdk import CommandError, Context, Plugin
@@ -15,6 +15,10 @@ class Start(BaseModel):
 
 class Started(BaseModel):
     ends_at: datetime
+
+
+class Busy(BaseModel):
+    timers: int
 
 
 NOON = datetime(2026, 12, 13, 12, tzinfo=UTC)
@@ -36,6 +40,10 @@ def timers() -> Plugin:
     async def clear() -> None:
         pass
 
+    @plugin.command()
+    async def restart() -> Started | Busy:
+        return Busy(timers=2)
+
     return plugin
 
 
@@ -44,6 +52,12 @@ def test_spec_comes_from_the_function() -> None:
     assert (spec.description, spec.examples) == ("Start a countdown.", ("set a timer",))
     assert spec.args_schema == Start.model_json_schema()
     assert spec.result_schema == Started.model_json_schema()
+
+
+def test_a_command_may_return_one_of_several_models() -> None:
+    command = timers().commands["timers.restart"]
+    assert command.spec.result_schema == TypeAdapter(Started | Busy).json_schema()
+    assert asyncio.run(command.run(FakeContext(), None)) == {"timers": 2}
 
 
 def test_run_takes_and_returns_json() -> None:
@@ -95,7 +109,13 @@ async def returns_text() -> str:
     return "done"
 
 
-@pytest.mark.parametrize("handler", [not_async, unknown_param, returns_text])
+async def returns_text_or_a_model() -> str | Started:
+    return "done"
+
+
+@pytest.mark.parametrize(
+    "handler", [not_async, unknown_param, returns_text, returns_text_or_a_model]
+)
 def test_bad_handlers_fail_at_registration(handler: object) -> None:
     with pytest.raises(TypeError):
         Plugin("bad").command()(handler)  # type: ignore[type-var]
