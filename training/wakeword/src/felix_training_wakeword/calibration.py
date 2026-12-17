@@ -77,16 +77,27 @@ def threshold_at(logits: np.ndarray) -> float:
 
     `logits`: (rows, frames), each row a minute of audio after the one before.
     """
-    rows, frames = logits.shape
-    hours = rows * ROW / SAMPLE_RATE / 3600
-    times = (np.arange(rows)[:, None] * ROW + np.arange(frames)[None] * FRAME) / SAMPLE_RATE
-    flat, at = logits.ravel(), times.ravel()
+    hours, at = _times(logits)
+    flat, at = logits.ravel(), at.ravel()
     order = np.argsort(-flat, kind="stable")
     for value in np.unique(np.round(flat, 2))[::-1]:
         firing = np.sort(at[order[: np.searchsorted(-flat[order], -value, side="right")]])
         if _alarms(firing) / hours > FALSE_ALARMS:
             return float(value) + 0.01
     return float(flat.min())
+
+
+def alarms_per_hour(logits: np.ndarray, threshold: float) -> float:
+    """Debounced alarms an hour at `threshold`, on rows as `threshold_at` takes them."""
+    hours, at = _times(logits)
+    return _alarms(np.sort(at[logits >= threshold])) / hours
+
+
+def _times(logits: np.ndarray) -> tuple[float, np.ndarray]:
+    """Hours of audio, and each frame's time in seconds."""
+    rows, frames = logits.shape
+    times = (np.arange(rows)[:, None] * ROW + np.arange(frames)[None] * FRAME) / SAMPLE_RATE
+    return rows * ROW / SAMPLE_RATE / 3600, times
 
 
 def _alarms(times: np.ndarray) -> int:

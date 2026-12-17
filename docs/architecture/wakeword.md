@@ -125,12 +125,13 @@ The bands are a start: they move once live recordings show how synthetic ratings
 | Eval voices | VoxCPM2: designed voices; CosyVoice3 cloning them. Also played through a speaker in a room | Evals: other models than training's, so they don't share its quirks |
 | Confusables | «Феникс», «Алекс», «Филипп», «рефлекс», «эффект», …, in the training voices and, apart, the eval voices | Training, evals |
 | Live | The household at 0.5, 2 and 4 m: the word and its confusables. Private | Evals, later training |
-| Speech | Calibration: FLEURS ru and en, Common Voice 17 ru. Evals add LibriSpeech, Russian LibriSpeech, SOVA RuDevices, M-AILABS | Calibration, evals |
+| Speech | Calibration: FLEURS ru and en, Common Voice 17 ru. Evals add LibriSpeech dev and test, Russian LibriSpeech, SOVA RuDevices | Calibration, evals |
 | Noise, music | Calibration: MUSAN noise, public domain and CC BY. Evals add FSD50K and FMA: only their CC0, public-domain and CC BY files | Calibration, evals |
-| Rooms | Calibration: 300 rooms simulated with pyroomacoustics. Evals add BUT ReverbDB, ACE | Calibration, evals |
+| Rooms | Calibration: 300 rooms simulated with pyroomacoustics. Evals add BUT ReverbDB: 9 real rooms | Calibration, evals |
 
 - `sources.toml` names each dataset and model with its license, URL and use. A run that uses a source missing from it fails.
 - Left out: ElevenLabs and LiveKit Inference, whose terms forbid it; Piper, a GPL engine with two Russian voices; Golos, CHiME, DEMAND, share-alike; OpenSTT, ESC-50, WHAM!, non-commercial; AudioSet, MIT's room survey and DNS noise, unclear licenses. livekit-wakeword calibrates on the last two by default: the tool brings its own pools.
+- Left out of evals: ACE, CC BY on Zenodo but CC BY-ND on its owners' page; M-AILABS, a custom license on its last host, likely the same recordings as Russian LibriSpeech. Russian LibriSpeech drops «Ледяной поход»: public domain in the USA, under copyright in Russia.
 - Live recordings live in `~/.local/share/felix/recordings`, outside the repo.
 
 ## Training
