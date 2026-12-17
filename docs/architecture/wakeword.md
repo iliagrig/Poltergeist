@@ -209,10 +209,17 @@ Training and evals use different TTS models, so a trained model is judged on voi
 | Where | One round | Generating the clips | Notes |
 |---|---|---|---|
 | The Mac, M6 | 43 min: 0.52 s a step, measured | About 1.5 h: Qwen3-TTS at 2–3× real time, Whisper on the GPU at 0.15 s a clip, measured | The default |
-| A rented GPU, RTX 4090 | ~10–15 min, estimated | ~30 min: 2.5 h of clips at Qwen3-TTS's published 4× real time | ~$0.50 an hour on vast.ai. `uv sync --extra cuda` |
+| A rented GPU, RTX 4090 | ~10–15 min, estimated | ~30 min: 2.5 h of clips at Qwen3-TTS's published 4× real time | ~$0.50 an hour on vast.ai |
 | The VPS, 4 cores | 6–8 h, estimated | Too slow | |
 
 - A rented machine gets only synthetic clips and public data: no household recordings, no keys.
+- A rented GPU swaps the lock's CPU torch for CUDA wheels of the same versions; `--no-sync` keeps `uv run` from swapping them back:
+  ```
+  uv sync
+  uv pip freeze | grep -E '^torch(audio)?==' | sed 's/+cpu//' > torch.txt
+  uv pip install --reinstall --torch-backend=auto -r torch.txt
+  uv run --no-sync felix-wakeword train Ф+еликс --name felix
+  ```
 - Background speech streams from Hugging Face during training: it needs the network.
 
 ## Evals
@@ -313,7 +320,7 @@ model = "felix"        # or the path to a model felix-wakeword baked
 | Calibration negatives | livekit-wakeword's 2 h of speech · also other files of the eval sets | Also the eval sets' other files: on 2.7 h, the trained «Феликс» fired 5 times an hour on the evals' 61 h at its threshold. Evals keep files calibration doesn't read |
 | Confusables | livekit-wakeword's · our own per word | Our own: livekit-wakeword makes them only for English. `--confusable` adds more |
 | When a trained model ships | Always · if evals improve | If evals improve: fewer misses at the same false alarms, on voices it never heard |
-| CUDA on Linux | CPU wheels only · an extra | An extra, `cuda`: CI keeps CPU wheels, a rented GPU runs `uv sync --extra cuda` |
+| CUDA on Linux | An extra · CUDA by default, CI on a `cpu` extra · swapped in on the rented GPU | Swapped in: uv can't make CPU wheels the default with CUDA behind an extra, and CUDA by default puts gigabytes on every Linux install for a rare run |
 
 ## Checklist
 
