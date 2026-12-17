@@ -27,6 +27,9 @@ none = [
     "what's the weather tomorrow",
     "what's on my calendar for Friday",
     "how many days are in a year",
+    "play track number three",
+    "call 911",
+    "how much is a ticket to Paris",
 ]
 
 "timers.left" = [
@@ -76,3 +79,15 @@ none = [
 "current time in New York" = { zone = "America/New_York" }
 "what time is it in Japan right now" = { zone = "Asia/Tokyo" }
 "tell me the time in Sydney" = { zone = "Australia/Sydney" }
+
+["calculator.calculate"]
+"what's twelve times seven" = { expression = "12 * 7" }
+"what is twenty percent of one hundred fifty" = { expression = "percent_of(20, 150)" }
+"two point five plus three" = { expression = "2.5 + 3" }
+"a hundred divided by three" = { expression = "100 / 3" }
+"what's 15% of 80" = { expression = "percent_of(15, 80)" }
+"two to the power of ten" = { expression = "2 ** 10" }
+"square root of one hundred forty four" = { expression = "sqrt(144)" }
+"seven squared" = { expression = "7 ** 2" }
+"what's 9 minus 4" = { expression = "9 - 4" }
+"calculate 18 percent of 64" = { expression = "percent_of(18, 64)" }
