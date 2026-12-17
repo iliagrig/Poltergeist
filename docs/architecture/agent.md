@@ -112,7 +112,7 @@ sequenceDiagram
 | Limit | Value | Why |
 |---|---|---|
 | LLM steps per turn | 4 | Two rounds of tools and an answer; more means a loop |
-| Time per turn | 10 s | Longer is silence on a speaker; long work is a background job, later |
+| Time per turn | 8 s | Longer is silence on a speaker; long work is a background job, later. The node waits [10 s](node.md#connection) for the hub, so 2 s remain to speak the `failed` message |
 | Output per step | 1,000 tokens | Thinking included: the longest step measured took 140 |
 
 A limit cancels the run. The user hears the text written so far, or the `failed` message if there is none.
