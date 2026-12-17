@@ -96,6 +96,7 @@ def main(argv: Sequence[str] | None = None) -> None:
         *[rating.baked] * rating.baked.isascii(),
         *args.spelling,
     ]
-    onnx, meta = model.write(tools.encoder, rating, name, args.out, spellings)
+    det = tools.encoder.bake(rating.baked)
+    onnx, meta = model.write(det, rating, name, args.out, spellings)
     sure = f"sure above {rating.sure:.2f}" if rating.sure is not None else "never sure"
     print(f"{onnx.name}, {meta.name}: catches {rating.caught:.0%}, {sure}")  # noqa: T201
