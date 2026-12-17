@@ -1,5 +1,6 @@
 import asyncio
 from collections.abc import Sequence
+from typing import ClassVar
 
 import pytest
 from pydantic import JsonValue
@@ -18,6 +19,7 @@ DIRECTIONS = {
     "set a timer": [0.0, 0.0, 1.0],
     "set a timer for 5 minutes": [0.0, 0.0, 1.0],
     "make me a sandwich": [0.6, 0.6, 0.53],  # 0.6 at most
+    "time in X": [0.0, 0.0, 1.0],  # any city, as the matcher hears it
 }
 
 
@@ -36,7 +38,24 @@ class Minutes:
         return "PT5M" if "5 minutes" in text and language == "en" else None
 
 
-ARGUMENTS = Arguments({"duration": Minutes()})
+class Cities:
+    """Reads London and Tokyo, in English only."""
+
+    ZONES: ClassVar = {"London": "Europe/London", "Tokyo": "Asia/Tokyo"}
+
+    def read(self, text: str, language: str) -> JsonValue | None:
+        city = self._said(text, language)
+        return self.ZONES[city] if city else None
+
+    def where(self, text: str, language: str) -> tuple[int, int] | None:
+        city = self._said(text, language)
+        return (text.index(city), text.index(city) + len(city)) if city else None
+
+    def _said(self, text: str, language: str) -> str | None:
+        return next((c for c in self.ZONES if c in text and language == "en"), None)
+
+
+ARGUMENTS = Arguments({"duration": Minutes(), "zoneinfo": Cities()})
 DURATION: dict[str, JsonValue] = {"type": "string", "format": "duration"}
 SPECS = [
     CommandSpec(name="clock.now", examples=("what time is it",)),
@@ -48,6 +67,14 @@ TIMER = CommandSpec(
     examples=("set a timer",),
     args_schema={"properties": {"duration": DURATION}, "required": ["duration"]},
 )
+TIME_IN = CommandSpec(
+    name="clock.time_in",
+    examples=("time in Tokyo",),
+    args_schema={
+        "properties": {"zone": {"type": "string", "format": "zoneinfo"}},
+        "required": ["zone"],
+    },
+)
 STOPWATCH = CommandSpec(
     name="stopwatch.start",
     examples=("set a timer",),
@@ -57,7 +84,7 @@ STOPWATCH = CommandSpec(
 
 def match(text: str, specs: Sequence[CommandSpec] = SPECS, language: str = "en") -> Intent | None:
     async def run() -> Intent | None:
-        matcher = await SemanticMatcher.create(Compass(), specs, ARGUMENTS)
+        matcher = await SemanticMatcher.create(Compass(), specs, ARGUMENTS, languages=["en"])
         return await matcher.match(text, language)
 
     return asyncio.run(run())
@@ -97,6 +124,21 @@ def test_a_required_argument_missing_matches_nothing(text: str, language: str) -
     assert match(text, [*SPECS, TIMER], language) is None
 
 
+def test_a_place_is_heard_as_x_so_one_example_covers_every_city() -> None:
+    """Compass knows only "time in X": it would fail on the city said."""
+    assert match("time in London", [*SPECS, TIME_IN]) == Intent(
+        "clock.time_in", {"zone": "Europe/London"}
+    )
+
+
+@pytest.mark.parametrize(
+    ("languages", "heard"),
+    [(["en"], "time in X?"), (["ru"], "time in London?"), ([], "time in London?")],
+)
+def test_a_place_is_masked_in_the_languages_given(languages: list[str], heard: str) -> None:
+    assert ARGUMENTS.masked("time in London?", languages) == heard
+
+
 def test_a_command_whose_argument_no_parser_reads_is_left_out() -> None:
     """Its examples don't even compete: the timer has no runner-up."""
     assert match("set a timer for 5 minutes", [TIMER, STOPWATCH]) == Intent(
@@ -126,9 +168,8 @@ def test_optional_arguments_are_read_when_the_phrase_holds_them(
 
 def test_ranked_lists_every_command_closest_first() -> None:
     async def run() -> list[tuple[str, float]]:
-        return await (await SemanticMatcher.create(Compass(), SPECS, ARGUMENTS)).ranked(
-            "lights off"
-        )
+        matcher = await SemanticMatcher.create(Compass(), SPECS, ARGUMENTS, languages=["en"])
+        return await matcher.ranked("lights off", "en")
 
     assert [(command, round(score, 2)) for command, score in asyncio.run(run())] == [
         ("lights.off", 1.0),

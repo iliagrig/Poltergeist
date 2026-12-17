@@ -1,7 +1,7 @@
 """Arguments read from a phrase. See docs/architecture/intents.md#arguments."""
 
-from collections.abc import Mapping
-from typing import Protocol
+from collections.abc import Iterable, Mapping
+from typing import Final, Protocol, runtime_checkable
 
 from pydantic import JsonValue
 
@@ -16,6 +16,19 @@ class Parser(Protocol):
         ...
 
 
+PLACEHOLDER: Final = "X"
+
+
+@runtime_checkable
+class Masked(Protocol):
+    """A parser whose values the matcher hears as X: else they outweigh the question, and examples
+    with «Токио» miss «который час в Лондоне»."""
+
+    def where(self, text: str, language: str) -> tuple[int, int] | None:
+        """Where in `text` the value is said: `text[start:end]`."""
+        ...
+
+
 class Arguments:
     """Picks a parser for each argument by its JSON Schema `format`."""
 
@@ -26,6 +39,15 @@ class Arguments:
         """Whether a parser reads every argument the command requires."""
         properties = _properties(spec.args_schema)
         return all(self._parser(properties.get(name)) for name in _required(spec.args_schema))
+
+    def masked(self, text: str, languages: Iterable[str]) -> str:
+        """`text` as the matcher hears it: what `Masked` parsers find in it, as X."""
+        for parser in self._parsers.values():
+            if isinstance(parser, Masked):
+                for language in languages:
+                    if span := parser.where(text, language):
+                        text = text[: span[0]] + PLACEHOLDER + text[span[1] :]
+        return text
 
     def read(self, text: str, spec: CommandSpec, language: str) -> dict[str, JsonValue] | None:
         """Those found in `text`; None if a required one isn't there."""

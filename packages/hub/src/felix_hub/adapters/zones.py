@@ -15,7 +15,7 @@ from babel.core import get_global
 from babel.dates import get_timezone_location
 from pydantic import BaseModel
 
-from felix_hub.adapters.names import Inflection, Names
+from felix_hub.adapters.names import Found, Inflection, Names
 
 PRIMARY_ZONES: Final = {
     "CL": "America/Santiago",
@@ -56,11 +56,19 @@ class Zones:
 
     def read(self, text: str, language: str) -> str | None:
         """The zone's IANA name, as pydantic reads a `ZoneInfo`; None if the phrase names none."""
+        found = self._find(text, language)
+        return found.value if found else None
+
+    def where(self, text: str, language: str) -> tuple[int, int] | None:
+        """Where the place is said, for the matcher to hear it as X."""
+        found = self._find(text, language)
+        return (found.start, found.end) if found else None
+
+    def _find(self, text: str, language: str) -> Found[str] | None:
         if language not in self._names:
             self._names[language] = self._index(language)
         names = self._names[language]
-        found = names.find(text) if names else None
-        return found.value if found else None
+        return names.find(text) if names else None
 
     def _index(self, language: str) -> Names[str] | None:
         try:
