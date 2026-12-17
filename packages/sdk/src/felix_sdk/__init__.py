@@ -3,6 +3,9 @@
 from felix_protocol import (
     SAMPLE_RATE,
     Actor,
+    Arithmetic,
+    Calculated,
+    CannotCalculate,
     CurrentTime,
     DaysUntil,
     NoSuchTimer,
@@ -34,6 +37,9 @@ from felix_sdk.settings import secret
 __all__ = [
     "SAMPLE_RATE",
     "Actor",
+    "Arithmetic",
+    "Calculated",
+    "CannotCalculate",
     "Command",
     "CommandError",
     "Context",

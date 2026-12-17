@@ -24,6 +24,15 @@ days_until = { WHEN($date) ->
            *[other] days
         } until { DATE($date) }.
     }
+calculated = { EXPRESSION($expression) } is { $approximate ->
+        [true] about { $result }
+       *[false] { $result }
+    }.
+cannot_calculate = { $reason ->
+        [division_by_zero] You can't divide by zero.
+        [too_big] That number is too big.
+       *[not_real] There's no real answer.
+    }
 timer_started = Timer set for { DURATION($duration) }.
 timer_elapsed = The timer for { DURATION($duration) } is done.
 timers_left = { DURATION($left) } left.
@@ -32,6 +41,17 @@ timer_cancelled = Timer for { DURATION($duration) } cancelled.
 soonest_timer_cancelled = Soonest timer for { DURATION($duration) } cancelled.
 no_such_timer = There's no timer for { DURATION($duration) }.
 which_timer = There are several timers: say which, by its duration.
+
+## For EXPRESSION: $a and $b as said
+
+expression_plus = { $a } plus { $b }
+expression_minus = { $a } minus { $b }
+expression_times = { $a } times { $b }
+expression_divided_by = { $a } divided by { $b }
+expression_power = { $a } to the power of { $b }
+expression_percent_of = { $a }% of { $b }
+expression_sqrt = the square root of { $a }
+expression_negative = minus { $a }
 
 ## For DATE: a date with its year
 

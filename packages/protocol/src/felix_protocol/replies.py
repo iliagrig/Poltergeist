@@ -1,10 +1,13 @@
 """Reply kinds: results the hub can say in every language. See docs/adr/0013."""
 
 from datetime import date, timedelta
+from decimal import Decimal
 from typing import Final, Literal
 from zoneinfo import ZoneInfo
 
 from pydantic import AwareDatetime, BaseModel, Field
+
+from felix_protocol.arithmetic import Arithmetic
 
 
 class Reply(BaseModel, frozen=True):
@@ -44,6 +47,23 @@ class DaysUntil(Reply, frozen=True):
     kind: Literal["days_until"] = "days_until"
     date: date
     days: int = Field(ge=0)
+
+
+class Calculated(Reply, frozen=True):
+    """An expression and its result, rounded as it should be said."""
+
+    kind: Literal["calculated"] = "calculated"
+    expression: Arithmetic
+    result: Decimal
+    approximate: bool = False
+    """Whether `result` was rounded: «примерно 33,33»."""
+
+
+class CannotCalculate(Reply, frozen=True):
+    """An expression without an answer to say."""
+
+    kind: Literal["cannot_calculate"] = "cannot_calculate"
+    reason: Literal["division_by_zero", "too_big", "not_real"]
 
 
 class TimerStarted(Reply, frozen=True):
@@ -105,6 +125,8 @@ REPLY_KINDS: Final[tuple[type[Reply], ...]] = (
     TimeIn,
     WeekdayOf,
     DaysUntil,
+    Calculated,
+    CannotCalculate,
     TimerStarted,
     TimerElapsed,
     TimersLeft,

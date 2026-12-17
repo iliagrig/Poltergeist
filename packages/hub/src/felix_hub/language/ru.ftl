@@ -32,6 +32,15 @@ days_until = { WHEN($date) ->
            *[many] дней
         }.
     }
+calculated = { EXPRESSION($expression) } — { $approximate ->
+        [true] примерно { $result }
+       *[false] { $result }
+    }.
+cannot_calculate = { $reason ->
+        [division_by_zero] На ноль делить нельзя.
+        [too_big] Слишком большое число.
+       *[not_real] В действительных числах ответа нет.
+    }
 timer_started = Засекаю { DURATION($duration, case: "accusative") }.
 timer_elapsed = Таймер на { DURATION($duration, case: "accusative") } закончился.
 timers_left = Ещё { DURATION($left) }.
@@ -40,6 +49,17 @@ timer_cancelled = Отменил таймер на { DURATION($duration, case: "
 soonest_timer_cancelled = Отменил ближайший таймер на { DURATION($duration, case: "accusative") }.
 no_such_timer = Таймера на { DURATION($duration, case: "accusative") } нет.
 which_timer = Таймеров несколько: скажите, на сколько тот, что отменить.
+
+## For EXPRESSION: $a and $b as said
+
+expression_plus = { $a } плюс { $b }
+expression_minus = { $a } минус { $b }
+expression_times = { $a } умножить на { $b }
+expression_divided_by = { $a } разделить на { $b }
+expression_power = { $a } в степени { $b }
+expression_percent_of = { $a }% от { $b }
+expression_sqrt = корень из { $a }
+expression_negative = минус { $a }
 
 ## For DATE: a date with its year
 

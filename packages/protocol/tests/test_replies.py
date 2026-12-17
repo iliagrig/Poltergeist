@@ -1,9 +1,10 @@
 from datetime import UTC, datetime, timedelta
+from decimal import Decimal
 
 import pytest
 from pydantic import ValidationError
 
-from felix_protocol import REPLY_KINDS, CurrentTime, Reply, TimerStarted
+from felix_protocol import REPLY_KINDS, Calculated, CurrentTime, Reply, TimerStarted
 
 
 def kind_of(reply: type[Reply]) -> object:
@@ -45,3 +46,14 @@ def test_subclass_adds_fields_and_keeps_the_kind() -> None:
 
     sent = WorldTime(time=datetime(2026, 12, 13, 13, 5, tzinfo=UTC), city="Tokyo")
     assert CurrentTime.model_validate(sent.model_dump(mode="json")).kind == "current_time"
+
+
+def test_a_result_travels_with_every_digit() -> None:
+    sent = Calculated(expression="100/3", result=Decimal("33.33"), approximate=True)
+    assert sent.model_dump(mode="json") == {
+        "kind": "calculated",
+        "expression": "100 / 3",
+        "result": "33.33",
+        "approximate": True,
+    }
+    assert Calculated.model_validate_json(sent.model_dump_json()) == sent

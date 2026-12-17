@@ -1,14 +1,22 @@
 from datetime import UTC, date, datetime, timedelta, timezone
+from decimal import Decimal
 from importlib.resources import files
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
 import pytest
 
-from felix_hub.adapters.fluent_packs import DATE_WITH_YEAR, UNIT_MESSAGES, FluentPacks
+from felix_hub.adapters.fluent_packs import (
+    DATE_WITH_YEAR,
+    EXPRESSION_MESSAGES,
+    UNIT_MESSAGES,
+    FluentPacks,
+)
 from felix_hub.application.replies import HUB_MESSAGES, KINDS, Replies
 from felix_protocol import (
     REPLY_KINDS,
+    Calculated,
+    CannotCalculate,
     CurrentTime,
     DaysUntil,
     NoSuchTimer,
@@ -33,6 +41,8 @@ SAMPLES: dict[type[Reply], Reply] = {
     TimeIn: TimeIn(time=datetime(2026, 12, 13, 13, 5, tzinfo=UTC), zone=ZoneInfo("Asia/Tokyo")),
     WeekdayOf: WeekdayOf(date=date(2027, 5, 9)),
     DaysUntil: DaysUntil(date=date(2027, 5, 9), days=143),
+    Calculated: Calculated(expression="25 + 17", result=Decimal(42)),
+    CannotCalculate: CannotCalculate(reason="division_by_zero"),
     TimerStarted: TimerStarted(duration=timedelta(minutes=5)),
     TimerElapsed: TimerElapsed(duration=timedelta(minutes=5)),
     TimersLeft: TimersLeft(left=[timedelta(minutes=4, seconds=52)]),
@@ -50,9 +60,13 @@ def test_felix_speaks_english_and_russian() -> None:
 
 @pytest.mark.parametrize("language", sorted(PACKS.languages))
 def test_every_pack_has_every_message(language: str) -> None:
-    assert PACKS.messages(language) == HUB_MESSAGES | KINDS.keys() | UNIT_MESSAGES | {
-        DATE_WITH_YEAR
-    }
+    assert PACKS.messages(language) == (
+        HUB_MESSAGES
+        | KINDS.keys()
+        | UNIT_MESSAGES
+        | {DATE_WITH_YEAR}
+        | set(EXPRESSION_MESSAGES.values())
+    )
 
 
 @pytest.mark.parametrize("language", sorted(PACKS.languages))
@@ -208,3 +222,65 @@ def test_a_broken_pack_fails_at_load(tmp_path: Path) -> None:
     (tmp_path / "en.ftl").write_text("done = {\n")
     with pytest.raises(ValueError, match=r"en\.ftl"):
         FluentPacks(tmp_path)
+
+
+@pytest.mark.parametrize(
+    ("reply", "ru", "en"),
+    [
+        (
+            Calculated(expression="25 + 17", result=Decimal(42)),
+            "25 плюс 17 — 42.",
+            "25 plus 17 is 42.",
+        ),
+        (
+            Calculated(expression="100 / 3", result=Decimal("33.33"), approximate=True),
+            "100 разделить на 3 — примерно 33,33.",
+            "100 divided by 3 is about 33.33.",
+        ),
+        (
+            Calculated(expression="1 / 300", result=Decimal("0.0033"), approximate=True),
+            "1 разделить на 300 — примерно 0,0033.",
+            "1 divided by 300 is about 0.0033.",
+        ),
+        (
+            Calculated(expression="percent_of(15, 200)", result=Decimal(30)),
+            "15% от 200 — 30.",
+            "15% of 200 is 30.",
+        ),
+        (
+            Calculated(expression="sqrt(144)", result=Decimal(12)),
+            "Корень из 144 — 12.",
+            "The square root of 144 is 12.",
+        ),
+        (
+            Calculated(expression="2.5 * 4 - 2 ** 3", result=Decimal(2)),
+            "2,5 умножить на 4 минус 2 в степени 3 — 2.",
+            "2.5 times 4 minus 2 to the power of 3 is 2.",
+        ),
+        (
+            Calculated(expression="-5 + 3", result=Decimal(-2)),
+            "Минус 5 плюс 3 — -2.",
+            "Minus 5 plus 3 is -2.",
+        ),
+        (
+            Calculated(expression="1000000 / 4", result=Decimal(250000)),
+            "1 000 000 разделить на 4 — 250 000.".replace(" 000", "\N{NO-BREAK SPACE}000"),
+            "1,000,000 divided by 4 is 250,000.",
+        ),
+        (
+            CannotCalculate(reason="division_by_zero"),
+            "На ноль делить нельзя.",  # noqa: RUF001 - Russian
+            "You can't divide by zero.",
+        ),
+        (CannotCalculate(reason="too_big"), "Слишком большое число.", "That number is too big."),
+        (
+            CannotCalculate(reason="not_real"),
+            "В действительных числах ответа нет.",  # noqa: RUF001 - Russian
+            "There's no real answer.",
+        ),
+    ],
+)
+def test_a_calculation_is_said_with_its_expression(reply: Reply, ru: str, en: str) -> None:
+    replies = Replies(PACKS, default="en", zone=UTC)
+    result = Succeeded(result=reply.model_dump(mode="json"))
+    assert (replies.outcome(result, "ru"), replies.outcome(result, "en")) == (ru, en)
