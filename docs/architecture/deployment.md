@@ -41,6 +41,7 @@ flowchart LR
     end
     H --> G[Gladia]
     H --> E[ElevenLabs]
+    H --> A[Anthropic]
 ```
 
 - Caddy ends TLS with its automatic certificate and passes the WebSocket on to the hub's port, published on the server's loopback only.

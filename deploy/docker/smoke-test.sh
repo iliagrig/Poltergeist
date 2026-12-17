@@ -11,7 +11,7 @@ config=$(cd "$(dirname "$0")/../examples/cloud-hub" && pwd)/hub.toml
 locked=(--read-only --cap-drop ALL --security-opt no-new-privileges:true)
 mounts=(--volume "$config:/config/felix/hub.toml:ro" --volume "$state:/var/lib/felix")
 # Keys the providers accept at start; nothing here reaches them.
-keys=(--env GLADIA_API_KEY=smoke --env ELEVENLABS_API_KEY=smoke)
+keys=(--env GLADIA_API_KEY=smoke --env ELEVENLABS_API_KEY=smoke --env ANTHROPIC_API_KEY=smoke)
 
 trap 'docker rm --force "$name" >/dev/null 2>&1; docker volume rm "$state" >/dev/null 2>&1' EXIT
 docker run --rm "${locked[@]}" "${mounts[@]}" "${keys[@]}" "$image" config check

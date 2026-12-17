@@ -23,6 +23,7 @@ uv sync
 uv run felix hub           # nodes connect to ws://127.0.0.1:8765; needs GLADIA_API_KEY and ELEVENLABS_API_KEY in .env
 uv run felix-node          # in a second terminal: Enter, then speak
 uv run felix chat          # try "который час" or "таймер на 5 минут"; the first run downloads a 270 MB model
+                           # with ANTHROPIC_API_KEY in .env, the agent answers the rest: "кто написал «Войну и мир»"
 uv run felix config check  # checks ~/.config/felix/hub.toml
 uv run poe check            # everything CI runs
 uv run poe evals-stt        # speech evals on FLEURS; needs GLADIA_API_KEY
