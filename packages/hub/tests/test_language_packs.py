@@ -9,12 +9,16 @@ from felix_hub.application.replies import HUB_MESSAGES, KINDS, Replies
 from felix_protocol import (
     REPLY_KINDS,
     CurrentTime,
+    NoSuchTimer,
     NoTimers,
     Reply,
+    SoonestTimerCancelled,
     Succeeded,
+    TimerCancelled,
     TimerElapsed,
     TimersLeft,
     TimerStarted,
+    WhichTimer,
 )
 
 PACKS = FluentPacks(files("felix_hub") / "language")
@@ -25,6 +29,10 @@ SAMPLES: dict[type[Reply], Reply] = {
     TimerElapsed: TimerElapsed(duration=timedelta(minutes=5)),
     TimersLeft: TimersLeft(left=[timedelta(minutes=4, seconds=52)]),
     NoTimers: NoTimers(),
+    TimerCancelled: TimerCancelled(duration=timedelta(minutes=5)),
+    SoonestTimerCancelled: SoonestTimerCancelled(duration=timedelta(minutes=5)),
+    NoSuchTimer: NoSuchTimer(duration=timedelta(minutes=10)),
+    WhichTimer: WhichTimer(),
 }
 
 
@@ -82,6 +90,22 @@ def test_a_duration_is_said_in_the_case_the_message_asks_for(
 )
 def test_units_join_the_locales_way(duration: timedelta, said: str) -> None:
     assert PACKS.say("en", "timer_started", {"duration": duration}) == said
+
+
+@pytest.mark.parametrize(
+    ("reply", "said"),
+    [
+        (TimerCancelled(duration=timedelta(minutes=1)), "Отменил таймер на 1 минуту."),
+        (
+            SoonestTimerCancelled(duration=timedelta(minutes=5)),
+            "Отменил ближайший таймер на 5 минут.",
+        ),
+        (NoSuchTimer(duration=timedelta(minutes=21)), "Таймера на 21 минуту нет."),
+    ],
+)
+def test_a_cancelled_timer_is_said_in_the_accusative(reply: Reply, said: str) -> None:
+    replies = Replies(PACKS, default="en", zone=UTC)
+    assert replies.outcome(Succeeded(result=reply.model_dump(mode="json")), "ru") == said
 
 
 @pytest.mark.parametrize(

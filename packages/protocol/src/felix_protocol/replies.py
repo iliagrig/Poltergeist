@@ -49,10 +49,41 @@ class NoTimers(Reply, frozen=True):
     kind: Literal["no_timers"] = "no_timers"
 
 
+class TimerCancelled(Reply, frozen=True):
+    """A timer is cancelled; `duration` is what it was set to."""
+
+    kind: Literal["timer_cancelled"] = "timer_cancelled"
+    duration: timedelta
+
+
+class SoonestTimerCancelled(Reply, frozen=True):
+    """Of several timers set to `duration`, the one ending first is cancelled."""
+
+    kind: Literal["soonest_timer_cancelled"] = "soonest_timer_cancelled"
+    duration: timedelta
+
+
+class NoSuchTimer(Reply, frozen=True):
+    """No timer is set to `duration`, so none is cancelled."""
+
+    kind: Literal["no_such_timer"] = "no_such_timer"
+    duration: timedelta
+
+
+class WhichTimer(Reply, frozen=True):
+    """Several timers run, so none is cancelled until the user says which."""
+
+    kind: Literal["which_timer"] = "which_timer"
+
+
 REPLY_KINDS: Final[tuple[type[Reply], ...]] = (
     CurrentTime,
     TimerStarted,
     TimerElapsed,
     TimersLeft,
     NoTimers,
+    TimerCancelled,
+    SoonestTimerCancelled,
+    NoSuchTimer,
+    WhichTimer,
 )

@@ -31,11 +31,15 @@ from felix_protocol.nodes import (
 from felix_protocol.replies import (
     REPLY_KINDS,
     CurrentTime,
+    NoSuchTimer,
     NoTimers,
     Reply,
+    SoonestTimerCancelled,
+    TimerCancelled,
     TimerElapsed,
     TimersLeft,
     TimerStarted,
+    WhichTimer,
 )
 
 __all__ = [
@@ -55,6 +59,7 @@ __all__ = [
     "Hello",
     "HubMessage",
     "JsonSchema",
+    "NoSuchTimer",
     "NoTimers",
     "NodeMessage",
     "NodeName",
@@ -62,12 +67,15 @@ __all__ = [
     "PhraseEnd",
     "PhraseStart",
     "Reply",
+    "SoonestTimerCancelled",
     "Speak",
     "Succeeded",
+    "TimerCancelled",
     "TimerElapsed",
     "TimerStarted",
     "TimersLeft",
     "Turn",
     "TurnEnd",
     "Welcome",
+    "WhichTimer",
 ]

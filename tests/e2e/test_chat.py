@@ -39,7 +39,9 @@ def test_felix_answers_each_line_in_its_language(tmp_path: Path) -> None:
         "what's the time now": rf"It's {EN_TIME}\.",
         "make me a sandwich": r"I don't understand\.",
         "подскажи, который час": r"Сейчас \d\d:\d\d\.",
+        "сколько осталось": r"Таймеров нет\.",
         "таймер на час": r"Засекаю 1 час\.",
+        "отмени таймер": r"Отменил таймер на 1 час\.",
         "включи Imagine Dragons": r"Не понимаю\.",  # noqa: RUF001 - Russian
     }
     chat = felix(tmp_path, "chat", phrases=list(phrases))
