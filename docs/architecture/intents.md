@@ -224,10 +224,10 @@ none = ["таймер на час", "который час в Урюпинске
 | Numbers in words | Our own tables · number-parser · text2num | number-parser (BSD-3-Clause): Russian and English, «двадцать одну» included, pure Python. No release since 2023, so it stays behind the parser. text2num has no Russian |
 | Duration words | In code · a word list per language beside its pack | Beside the pack: a new language brings what Felix says and what it understands in one folder |
 | Dates | Our own parser on CLDR · dateparser | dateparser (BSD-3-Clause): «девятого мая», «через неделю», "the 4th of July" in about 1 ms, in 200 languages. Its gaps, holidays and «до пятницы», are word lists |
-| Places | CLDR's zone cities and countries · GeoNames | CLDR, through babel: named in every language, no new data. «Пекин» or «Дели» name no zone: GeoNames comes with weather, which needs coordinates anyway |
+| Places | CLDR's zone cities and countries · GeoNames | CLDR, through babel: named in every language, no new data. «Пекин» or «Дели» name no zone: GeoNames waits for a skill that needs them |
 | A country with several zones | Its first zone · CLDR's primary zone · a city | The primary zone: Shanghai for China. Without one, a city: Russia's first zone is Astrakhan |
 | Case forms of names | pymorphy3 · endings beside the pack | Endings: pymorphy's Russian dictionary is CC BY-SA, and names need only a few endings |
-| A place argument | `ZoneInfo` · a place type in the sdk | `ZoneInfo`: all the clock needs. Weather's places bring a type with coordinates |
+| A place argument | `ZoneInfo` · a place type in the sdk | `ZoneInfo`: all the clock needs, and the weather, as tzdata has its city's coordinates: [weather](weather.md#decisions) |
 | A place in the phrase | Embedded as said · more examples · heard as X | X: as said, the city outweighed the question. Examples with Tokyo missed London; more cities caught only those, and Moscow sent «во сколько поезд в Москву» to the clock |
 | An expression's form | A JSON tree · two operands and an operator · Python's syntax, cut down | Python's: one string the hub reads and says, the plugin evaluates with `ast`, and an LLM writes unaided. Percent is `percent_of`: `%` reads as modulo |
 | Numbers in the phrase | Embedded as said · heard as X everywhere · as X in an expression | As X in an expression. As said, 2 of 12 sums reached the threshold on English examples; as X, 10. Everywhere sent «на какой день недели выпадает 31 декабря» to `days_until` |
@@ -253,7 +253,7 @@ none = ["таймер на час", "который час в Урюпинске
 ## Out of scope
 
 - Detecting a turn's language: the next branch. lingua picked it right in 72 of 72 phrases, in 0.2 ms.
-- Parsers for places with coordinates and devices: with the skills that need them.
+- Cities without a zone, «Пекин»; device names: with the skills that need them.
 - Arithmetic said verb first, «раздели 100 на 7», "multiply 6 by 7"; fractions in words, «две трети»; percent change, "200 plus 15%"; follow-ups, «а теперь на 2».
 - Movable holidays such as Easter; days since a date.
 - The agent: wording results without a kind, unsure phrases, learning new examples.

@@ -64,6 +64,9 @@ A reply kind is a result the hub knows how to say in every language. Kinds live 
 | `days_until` | `date`; `days` between it and today | 143 days until May 9. | До 9 мая 143 дня. |
 | `calculated` | `expression`; `result`, rounded to 2 places, or to 2 significant digits below 0.01; `approximate` if it was | 25 plus 17 is 42. 100 divided by 3 is about 33.33. | 25 плюс 17 — 42. 100 разделить на 3 — примерно 33,33. |
 | `cannot_calculate` | `reason`: `division_by_zero`, `too_big` over 10¹⁵, or `not_real` | You can't divide by zero. | На ноль делить нельзя. |
+| `weather_now` | `temperature`, °C; `condition`; today's `precipitation_chance`, %; `zone`, none at home | It's 3 °C and overcast, 80% chance of precipitation. | Сейчас 3 °C, пасмурно, вероятность осадков 80%. |
+| `weather_on` | `date`; `low`, `high`, °C; `condition`; `precipitation_chance`; `zone` | Tomorrow, 2 to 7 °C, rain, 60% chance of precipitation. | Завтра от 2 до 7 °C, дождь, вероятность осадков 60%. |
+| `no_forecast` | `date`: past, or over 16 days ahead | There's no forecast for May 9. | На 9 мая прогноза нет. |
 | `timer_started` | `duration` | Timer set for 5 minutes. | Засекаю 5 минут. |
 | `timer_elapsed` | `duration`: as set | The timer for 5 minutes is done. | Таймер на 5 минут закончился. |
 | `timers_left` | `left`: durations, soonest first | 4 minutes 52 seconds left. | Ещё 4 минуты 52 секунды. |
@@ -132,7 +135,8 @@ expression_percent_of = { $a }% от { $b }
 expression_sqrt = корень из { $a }
 ```
 
-- A decimal is said with every digit it has, as the plugin rounded it. A yes-or-no field selects as `true` or `false`.
+- A decimal is said with every digit it has, as the plugin rounded it. A yes-or-no field selects as `true` or `false`; an empty one, as `none`.
+- `TEMPERATURE` says degrees with CLDR's unit: «3 °C». `WHEN` tells `tomorrow` too. A condition is one of `clear`, `partly_cloudy`, `overcast`, `fog`, `drizzle`, `rain`, `snow`, `thunderstorm`, and each pack has a word for it.
 - A reply starts with a capital letter, as an expression may open it: "The square root of 144 is 12."
 - The languages Felix speaks are the packs that exist: `en` and `ru` to start.
 
