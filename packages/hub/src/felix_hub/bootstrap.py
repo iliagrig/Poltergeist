@@ -27,8 +27,9 @@ from felix_hub.adapters.plugins import (
     start_text_to_speech,
 )
 from felix_hub.adapters.state_files import StateFiles
+from felix_hub.adapters.zones import Zones
 from felix_hub.application.access import INVITE_FOR, Access
-from felix_hub.application.arguments import Arguments
+from felix_hub.application.arguments import Arguments, Parser
 from felix_hub.application.assistant import Assistant
 from felix_hub.application.commands import CommandRegistry
 from felix_hub.application.config import Config, address, json_schema, load
@@ -70,7 +71,12 @@ async def build_assistant(
         return datetime.now(zone).date()
 
     replies = Replies(FluentPacks(PACKS, today=today), default=config.hub.language, zone=zone)
-    arguments = Arguments({"duration": Durations(PACKS), "date": Dates(PACKS, today=today)})
+    parsers: dict[str, Parser] = {
+        "duration": Durations(PACKS),
+        "date": Dates(PACKS, today=today),
+        "zoneinfo": Zones(PACKS),
+    }
+    arguments = Arguments(parsers)
     matcher = await SemanticMatcher.create(
         start_embedder(plugins, config), commands.specs, arguments
     )

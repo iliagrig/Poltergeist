@@ -14,6 +14,7 @@ from pydantic import JsonValue
 from felix_hub.adapters.dates import Dates
 from felix_hub.adapters.durations import Durations
 from felix_hub.adapters.plugins import start_embedder
+from felix_hub.adapters.zones import Zones
 from felix_hub.application.arguments import Arguments
 from felix_hub.application.config import load
 from felix_hub.application.intents import SemanticMatcher
@@ -34,7 +35,8 @@ def system() -> tuple[SemanticMatcher, Embedder, set[str]]:
     defaults = load(plugins, {}, {}, languages={"en"})  # not the user's file
     embedder = start_embedder(plugins, defaults)
     words = files("felix_hub") / "language"
-    arguments = Arguments({"duration": Durations(words), "date": Dates(words, today=lambda: TODAY)})
+    dates = Dates(words, today=lambda: TODAY)
+    arguments = Arguments({"duration": Durations(words), "date": dates, "zoneinfo": Zones(words)})
     matcher = asyncio.run(SemanticMatcher.create(embedder, specs, arguments))
     return matcher, embedder, {spec.name for spec in specs}
 
