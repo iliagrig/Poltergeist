@@ -14,7 +14,6 @@ none = [
     "make me a sandwich",
     "what time is it in Tokyo",
     "what time does the store close",
-    "cancel the timer",
     "wake me up in an hour",
     "which date is it",
     "what day of the week is it",
@@ -42,3 +41,11 @@ none = [
 "set a 20 minute timer" = { duration = "PT20M" }
 "put a timer on for an hour and a half" = { duration = "PT1H30M" }
 "countdown 10 minutes" = { duration = "PT10M" }
+
+["timers.cancel"]
+"cancel the timer" = {}
+"stop my timer" = {}
+"delete the timer" = {}
+"cancel the 5 minute timer" = { duration = "PT5M" }
+"cancel the timer for half an hour" = { duration = "PT30M" }
+"stop the ten minute timer" = { duration = "PT10M" }
