@@ -331,7 +331,7 @@ agent anthropic ru: 15 phrases, right 15, wrong 0, missed 0, language 15 of 15, 
 | Users: who asked, what they may do | Commands run as the turn's actor, as on the fast path. Every command is a tool until permissions |
 | Security: untrusted input, secrets | The phrase and tool results are untrusted: an injected phrase runs only what its speaker could ask for. Only phrases the fast path misses leave the hub: the text, its language and the time; no audio. The key comes from the environment |
 | Latency: how long, against which budget | See [LLM provider](#llm-provider) |
-| Config: what is configurable | `[providers] language_model`; `model` in the provider's `[plugins.<name>]`. Limits are constants |
+| Config: what is configurable | `[providers] language_model`; `model` and `effort` in the provider's `[plugins.<name>]`. Limits are constants |
 | Tests: how we check it, evals included | The loop on a fake `LanguageModel` in `felix_sdk.testing`: tools, parallel calls, each limit, failures, cancellation. The splitter in `en` and `ru`. The plugin against a fake API server. Chat end to end on the fake. [Evals](#evals) on demand |
 | Plugin authors: what they have to write | Skills: a docstring that says what the command does. An LLM provider: `respond` |
 

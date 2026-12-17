@@ -1,0 +1,21 @@
+[project]
+name = "felix-llm-anthropic"
+version = "0.1.0"
+description = "Felix Home's agent on Claude, through Anthropic's API"
+authors = [{ name = "Ilia Grigorev" }]
+license = "AGPL-3.0-only"
+requires-python = ">=3.14"
+dependencies = [
+    "anthropic>=2.22",
+    "felix-sdk",
+]
+
+[project.entry-points."felix.plugins"]
+anthropic = "felix_llm_anthropic:plugin"
+
+[build-system]
+requires = ["uv_build>=0.13.13,<0.14.0"]
+build-backend = "uv_build"
+
+[tool.uv.sources]
+felix-sdk = { workspace = true }
