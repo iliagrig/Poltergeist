@@ -10,7 +10,7 @@ from felix_sdk import SAMPLE_RATE, WakeWord, WakeWordDetector, Woke
 from felix_wakeword_livekit import MODELS, LiveKit, LiveKitConfig, plugin
 
 CLIPS = Path(__file__).parent / "clips"
-"""Silero's ru_sibday saying «Феликс!» and «Феникс!»: the shipped model scores 0.76 and 0.30."""
+"""Silero's ru_sibday saying «Феликс!» and «Феникс!»: the shipped model scores 0.80 and 0.001."""
 CHUNK = SAMPLE_RATE // 10 * 2  # 0.1 s, as the mic sends it
 
 
@@ -68,7 +68,9 @@ def test_each_stream_starts_afresh() -> None:
 
 def test_the_threshold_is_the_users() -> None:
     assert woke(felix(0.95), clip("felix")) is None
-    assert woke(felix(0.2), clip("fenix")) is not None
+    lower = woke(felix(0.05), clip("felix"))
+    assert lower is not None
+    assert lower.score < 0.5, "a step the model's own threshold lets pass"
 
 
 @pytest.mark.parametrize(("sure", "expected"), [(0.3, True), (0.99, False), (None, False)])

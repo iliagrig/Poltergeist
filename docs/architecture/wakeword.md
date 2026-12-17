@@ -114,7 +114,7 @@ The bands are a start: they move once live recordings show how synthetic ratings
 - `bake` takes `--as felix` to skip the search, `--name` and `--out` for the files.
 - The tool runs where torch does: the Mac, or any machine with torch. The hub doesn't run it in this version.
 - The first run downloads about 750 MB, once, into `~/.cache/felix/wakeword` and Hugging Face's cache.
-- The plugin ships the default word's model, baked by this tool.
+- The plugin ships the default word's model, [trained](#training) by this tool.
 
 ## Data
 
@@ -286,11 +286,11 @@ node → hub  {"type": "phrase_start", "turn": 3, "wake": {"score": 0.64, "sure"
 # node.toml
 [plugins.livekit]
 threshold = 0.5        # default: the model's .json
-model = "felix"        # or the path to a model felix-wakeword baked
+model = "felix"        # or the path to a model felix-wakeword wrote
 ```
 
 - `enabled = false` in `[plugins.livekit]` turns the wake word off: Enter only.
-- The plugin, `plugins/wakeword/livekit`, ships `felix.onnx` and `felix.json`, Apache-2.0 like the tool that bakes them. A node works offline from install.
+- The plugin, `plugins/wakeword/livekit`, ships `felix.onnx` and `felix.json`, Apache-2.0 like the tool that writes them. A node works offline from install.
 
 ## Decisions
 
