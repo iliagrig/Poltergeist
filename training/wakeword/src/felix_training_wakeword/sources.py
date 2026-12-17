@@ -65,8 +65,16 @@ def download(src: Source, to: Path) -> Path:
     partial = to.with_suffix(to.suffix + ".partial")
     logger.info("downloading %s, once: %s", src.what, src.url)
     urllib.request.urlretrieve(src.url, partial)  # noqa: S310 - an https URL from sources.toml
-    if src.sha256 and hashlib.sha256(partial.read_bytes()).hexdigest() != src.sha256:
+    if src.sha256 and _sha256(partial) != src.sha256:
         partial.unlink()
         raise ValueError(f"{src.url} doesn't match the sha256 in sources.toml")
     partial.replace(to)
     return to
+
+
+def _sha256(path: Path) -> str:
+    digest = hashlib.sha256()
+    with path.open("rb") as file:
+        while chunk := file.read(1 << 24):
+            digest.update(chunk)
+    return digest.hexdigest()

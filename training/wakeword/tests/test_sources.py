@@ -16,7 +16,7 @@ def test_downloads_are_pinned() -> None:
     for src in manifest().values():
         if src.url.startswith("https://huggingface.co/"):
             assert src.revision
-        elif src.url.endswith((".pt", ".onnx", ".tar.gz")):
+        elif src.url.endswith((".pt", ".onnx", ".tar.gz", ".tgz")):
             assert src.sha256
 
 
