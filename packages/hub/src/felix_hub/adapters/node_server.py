@@ -1,4 +1,4 @@
-"""Nodes connect here: their phrases come in, the answers' audio goes out.
+"""Nodes connect here: their phrases come in, the answers' and announcements' audio goes out.
 
 See docs/architecture/node.md#protocol.
 """
@@ -30,6 +30,8 @@ from felix_protocol import (
     SAMPLE_RATE,
     SUBPROTOCOL,
     Actor,
+    Announce,
+    AnnounceEnd,
     Capability,
     Hello,
     NodeMessage,
@@ -65,6 +67,9 @@ class NodeServer:
         self._voice = voice
         self._access = access
         self._nodes: dict[str, ServerConnection] = {}
+        self._sessions: dict[str, _Session] = {}
+        self._arrived = asyncio.Condition()
+        """Notified as each node connects."""
         self._admitted: WeakKeyDictionary[ServerConnection, Admission] = WeakKeyDictionary()
         """From the handshake until `hello` names the node."""
         self._joined: dict[ServerConnection, tuple[str, str | None]] = {}
@@ -92,6 +97,31 @@ class NodeServer:
                 yield f"ws://[{host}]:{port}" if ":" in host else f"ws://{host}:{port}"
             finally:
                 rechecking.cancel()
+
+    async def announce(self, node: str, answer: Answer, *, within: float) -> bool:
+        """Says `answer` on `node` between its turns; False if it doesn't get there within
+        `within` seconds or plays no audio. See docs/architecture/jobs.md."""
+        try:
+            async with asyncio.timeout(within):
+                session = await self._session(node)
+                await session.between_turns()
+        except TimeoutError:
+            return False
+        try:
+            said = await session.announce(answer)
+        except ConnectionClosed:
+            return False
+        except VoiceError as error:
+            _error(f"{node}: can't announce: {error}")
+            return False
+        if said:
+            _say(f"{node} < {answer.text}")
+        return said
+
+    async def _session(self, node: str) -> _Session:
+        async with self._arrived:
+            await self._arrived.wait_for(lambda: node in self._sessions)
+            return self._sessions[node]
 
     def _admit(self, connection: ServerConnection, request: Request) -> Response | None:
         """Turns a node away before the WebSocket opens unless its token admits it."""
@@ -148,13 +178,18 @@ class NodeServer:
             reason = f"another node connected as {name}; give one of them another name"
             self._close_soon(replaced, reason)
         self._nodes[name] = connection
+        session = _Session(self._voice, hello, connection)
+        async with self._arrived:
+            self._sessions[name] = session
+            self._arrived.notify_all()
         _say(f"{name} connected")
         try:
-            await _Session(self._voice, hello, connection).run()
+            await session.run()
         finally:
             self._joined.pop(connection, None)
             if self._nodes.get(name) is connection:
                 del self._nodes[name]
+                del self._sessions[name]
                 _say(f"{name} disconnected")
 
     async def _drop_revoked(self) -> None:
@@ -253,6 +288,8 @@ class _Session:
         self._connection = connection
         self._phrase: _Phrase | None = None
         self._turn: asyncio.Task[None] | None = None
+        self._speaking = asyncio.Lock()
+        """Held while an answer or an announcement goes out: their audio mustn't mix."""
 
     async def run(self) -> None:
         round_trips = asyncio.create_task(self._log_round_trips())
@@ -328,16 +365,44 @@ class _Session:
             timings.append(f"round trip {round_trip * 1000:.0f} ms")
         log.info("%s: turn %d: %s", self._name, phrase.turn, ", ".join(timings))
 
+    async def between_turns(self) -> None:
+        """Returns once no turn runs."""
+        while self._turn and not self._turn.done():
+            await asyncio.wait([self._turn])
+
+    async def announce(self, answer: Answer) -> bool:
+        """Sends the answer's audio as an announcement; False if this node plays no audio.
+
+        A phrase may start meanwhile: its answer waits for the announcement's end.
+        """
+        if Capability.AUDIO_OUT not in self._capabilities:
+            return False
+        async with self._speaking:
+            await self._connection.send(
+                Announce(sample_rate=self._voice.sample_rate).model_dump_json()
+            )
+            try:
+                async for chunk in self._voice.speak(answer):
+                    await self._send_audio(chunk)
+            finally:
+                with suppress(ConnectionClosed):
+                    await self._connection.send(AnnounceEnd().model_dump_json())
+        return True
+
     async def _speak(self, answer: Answer, phrase: _Phrase) -> float | None:
         """Sends the answer's audio; returns when its first frame went, after the phrase ended."""
-        speak = Speak(turn=phrase.turn, sample_rate=self._voice.sample_rate)
-        await self._connection.send(speak.model_dump_json())
-        first_audio = None
-        async for chunk in self._voice.speak(answer):
-            for start in range(0, len(chunk), LARGEST_FRAME):
-                await self._connection.send(chunk[start : start + LARGEST_FRAME])
+        async with self._speaking:
+            speak = Speak(turn=phrase.turn, sample_rate=self._voice.sample_rate)
+            await self._connection.send(speak.model_dump_json())
+            first_audio = None
+            async for chunk in self._voice.speak(answer):
+                await self._send_audio(chunk)
                 first_audio = phrase.since_end if first_audio is None else first_audio
-        return first_audio
+            return first_audio
+
+    async def _send_audio(self, chunk: bytes) -> None:
+        for start in range(0, len(chunk), LARGEST_FRAME):
+            await self._connection.send(chunk[start : start + LARGEST_FRAME])
 
     async def _log_round_trips(self) -> None:
         while True:

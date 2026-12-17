@@ -22,6 +22,8 @@ from felix_node.application.talk import HubUnreachableError, Outcome, Speaker, T
 from felix_protocol import (
     LARGEST_FRAME,
     SUBPROTOCOL,
+    Announce,
+    AnnounceEnd,
     Hello,
     HubMessage,
     PhraseEnd,
@@ -117,12 +119,19 @@ def _join_refused(url: str, status: int) -> str:
 
 class HubLink:
     def __init__(
-        self, find: Callable[[], HubKey | None], hello: Hello, *, joined: bool = False
+        self,
+        find: Callable[[], HubKey | None],
+        hello: Hello,
+        *,
+        joined: bool = False,
+        speaker: Speaker | None = None,
     ) -> None:
         """`find` says, before each attempt, where the hub is and which token it takes.
 
         A `joined` hub's refusal is final: it removed this node. The local hub's token changes
         as it restarts, so its refusal is retried.
+
+        Announcements play on `speaker`; a node without one shouldn't declare `audio_out`.
         """
         self._find = find
         self._joined = joined
@@ -133,6 +142,11 @@ class HubLink:
         self._replies: asyncio.Queue[_Reply] | None = None
         """The current turn's, while one runs."""
         self._turns = 0
+        self._speaker = speaker
+        self._announcement: asyncio.Queue[bytes | None] | None = None
+        """The open announcement's audio, from `announce` to `announce_end`."""
+        self._announcing: asyncio.Task[None] | None = None
+        """Plays the last announcement, until it's heard."""
         self._abandoned = False
         self._unreachable_said = False
         self._closing: set[asyncio.Task[None]] = set()
@@ -188,6 +202,11 @@ class HubLink:
             self._unreachable(_why(error), key.url)
         return None
 
+    async def quiet(self) -> None:
+        """Returns once no announcement plays."""
+        if self._announcing:
+            await asyncio.wait([self._announcing])
+
     async def turn(self, phrase: AsyncIterable[bytes], speaker: Speaker) -> Outcome:
         connection = self._connection
         if connection is None:
@@ -232,6 +251,7 @@ class HubLink:
                 pass
             finally:
                 self._connection = None
+                self._end_announcement()  # the speaker plays what came
         why = _closed(connection)
         if self._replies:
             self._replies.put_nowait(_Lost(why))
@@ -242,9 +262,35 @@ class HubLink:
 
     def _route(self, frame: str | bytes) -> None:
         reply: _Reply = frame if isinstance(frame, bytes) else _parse(frame)
-        if self._replies is None:
-            raise _BrokenProtocolError(f"{_named(reply)} outside a turn")
-        self._replies.put_nowait(reply)
+        match reply:
+            case Announce(sample_rate=rate) if self._announcement is None:
+                self._announcement = asyncio.Queue()
+                self._announcing = asyncio.create_task(self._announce(self._announcement, rate))
+            case AnnounceEnd() if self._announcement is not None:
+                self._end_announcement()
+            case bytes() if self._announcement is not None:
+                self._announcement.put_nowait(reply)
+            case Announce():
+                raise _BrokenProtocolError("announce before announce_end")
+            case _ if self._replies is None:
+                raise _BrokenProtocolError(f"{_named(reply)} outside a turn")
+            case _:
+                self._replies.put_nowait(reply)
+
+    async def _announce(self, audio: asyncio.Queue[bytes | None], sample_rate: int) -> None:
+        if self._speaker is None:
+            async for _ in _drained(audio):
+                pass
+            return
+        try:
+            await self._speaker.play(_drained(audio), sample_rate)
+        except Exception as error:
+            _error(f"felix-node: the speaker failed: {error}")
+
+    def _end_announcement(self) -> None:
+        if self._announcement is not None:
+            self._announcement.put_nowait(None)
+            self._announcement = None
 
     def _unreachable(self, why: str, url: str | None = None) -> None:
         if not self._unreachable_said:
@@ -390,7 +436,7 @@ def _named(reply: _Reply) -> str:
             return "audio"
         case _Lost():
             return "the end of the connection"
-        case Welcome():
+        case Welcome() | Announce() | AnnounceEnd():
             return reply.type
         case _:
             return f"{reply.type} {reply.turn}"

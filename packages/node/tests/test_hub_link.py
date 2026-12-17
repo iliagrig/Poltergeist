@@ -18,6 +18,8 @@ from felix_node.adapters.hub_link import HubLink, HubRefusedError, JoinError, jo
 from felix_node.application.talk import HubUnreachableError, Outcome, TurnError
 from felix_protocol import (
     SUBPROTOCOL,
+    Announce,
+    AnnounceEnd,
     Capability,
     Hello,
     NodeMessage,
@@ -118,9 +120,11 @@ class Speaker:
     def __init__(self, fails: Exception | None = None) -> None:
         self.fails = fails
         self.played: list[tuple[bytes, int]] = []
+        self.started = asyncio.Event()
         self.stopped = asyncio.Event()
 
     async def play(self, audio: AsyncIterable[bytes], sample_rate: int) -> None:
+        self.started.set()
         if self.fails:
             raise self.fails
         heard = b""
@@ -157,9 +161,10 @@ def quick(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 @asynccontextmanager
-async def linked(port: int) -> AsyncIterator[HubLink]:
-    """A node linked to the hub at `port`, once it's online."""
-    link = HubLink(at(port), Hello(node="mac", capabilities=frozenset(Capability)))
+async def linked(port: int, speaker: Speaker | None = None) -> AsyncIterator[HubLink]:
+    """A node linked to the hub at `port`, once it's online; announcements play on `speaker`."""
+    hello = Hello(node="mac", capabilities=frozenset(Capability))
+    link = HubLink(at(port), hello, speaker=speaker)
     running = asyncio.create_task(link.run())
     try:
         await until(lambda: link.online)
@@ -210,6 +215,68 @@ def test_a_turn_logs_how_long_the_answer_took_to_start(caplog: pytest.LogCapture
         record.getMessage() for record in caplog.records if "first audio" in record.getMessage()
     ]
     assert re.fullmatch(r"turn 1: first audio in 0\.\d\d s", line)
+
+
+async def announce(connection: ServerConnection, *, end: bool = True) -> None:
+    await connection.send(Announce(sample_rate=16_000).model_dump_json())
+    await connection.send(b"timer")
+    if end:
+        await connection.send(AnnounceEnd().model_dump_json())
+
+
+def test_an_announcement_plays_and_enter_waits_for_its_end() -> None:
+    hub, speaker = Hub(), Speaker()
+
+    async def announced() -> bool:
+        async with hub.serving() as port, linked(port, speaker) as link:
+            await until(lambda: bool(hub.connections))
+            await announce(hub.connections[0], end=False)
+            await speaker.started.wait()
+            quieting = asyncio.create_task(link.quiet())
+            await asyncio.sleep(0.05)
+            waited = not quieting.done()
+            await hub.connections[0].send(AnnounceEnd().model_dump_json())
+            await quieting
+            return waited
+
+    assert run(announced) is True
+    assert speaker.played == [(b"timer", 16_000)]
+
+
+async def announces_meanwhile(connection: ServerConnection, message: NodeMessage) -> None:
+    """The hub's announcement crosses the node's phrase_start on the wire."""
+    if isinstance(message, PhraseStart):
+        await announce(connection)
+    await answers(connection, message)
+
+
+def test_an_announcement_that_crosses_a_phrase_plays_and_the_turn_goes_on() -> None:
+    hub, speaker = Hub(announces_meanwhile), Speaker()
+
+    async def talk() -> Outcome:
+        async with hub.serving() as port, linked(port, speaker) as link:
+            outcome = await link.turn(phrase(AUDIO), speaker)
+            await link.quiet()
+            return outcome
+
+    assert run(talk) == Outcome.ANSWERED
+    assert sorted(speaker.played) == [(b"answer", 24_000), (b"timer", 16_000)]
+
+
+def test_an_announcement_end_without_its_start_breaks_the_protocol(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    hub = Hub()
+
+    async def ended() -> int | None:
+        async with hub.serving() as port, linked(port):
+            await until(lambda: bool(hub.connections))
+            await hub.connections[0].send(AnnounceEnd().model_dump_json())
+            await hub.connections[0].wait_closed()
+            return hub.connections[0].close_code
+
+    assert run(ended) == CloseCode.PROTOCOL_ERROR
+    assert "the hub broke the protocol: announce_end outside a turn" in capsys.readouterr().err
 
 
 async def ends(connection: ServerConnection, message: NodeMessage) -> None:

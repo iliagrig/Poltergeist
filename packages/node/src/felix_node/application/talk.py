@@ -33,6 +33,10 @@ class Hub(Protocol):
     @property
     def online(self) -> bool: ...
 
+    async def quiet(self) -> None:
+        """Returns once no announcement plays: a phrase mustn't record one."""
+        ...
+
     async def turn(self, phrase: AsyncIterable[bytes], speaker: Speaker) -> Outcome:
         """Streams the phrase as it's recorded and plays the answer as it arrives."""
         ...

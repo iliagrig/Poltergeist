@@ -37,6 +37,7 @@ async def talk(
         if not hub.online:
             _error("felix-node: hub unreachable")
             continue
+        await hub.quiet()
         try:
             recording = record()
         except Exception as error:

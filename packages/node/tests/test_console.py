@@ -38,6 +38,15 @@ class Hub:
         self.outcome = outcome
         self.online = online
         self.heard: list[bytes] = []
+        self.announcing = False
+        """An announcement plays until the first phrase would record it."""
+        self.events: list[str] = []
+
+    async def quiet(self) -> None:
+        if self.announcing:
+            await asyncio.sleep(0.05)
+            self.events.append("announcement heard")
+            self.announcing = False
 
     async def turn(self, phrase: AsyncIterable[bytes], speaker: Speaker) -> Outcome:
         if self.outcome is Outcome.FAILED:
@@ -226,6 +235,22 @@ def test_a_pause_ends_the_phrase_and_the_next_enter_starts_another(
     assert out == "Enter: talk, a pause: done, Ctrl-D: quit\n" + "listening…\n" * 2
     assert err == ""
     assert hub.heard == [b"".join(recorded)] * 2
+
+
+def test_enter_during_an_announcement_records_once_its_heard(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    hub = Hub()
+    hub.announcing = True
+
+    def record() -> Recording:
+        hub.events.append("recording")
+        return Recording([b"\x01\x00"])
+
+    monkeypatch.setattr(sys, "stdin", io.StringIO("\n\n"))
+    asyncio.run(console.talk(hub, Listener(None, pause=0.5), Speakers(), record))
+    capsys.readouterr()
+    assert hub.events == ["announcement heard", "recording"]
 
 
 def test_enter_ends_a_phrase_before_the_pause(
