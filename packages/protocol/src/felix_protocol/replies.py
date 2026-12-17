@@ -1,6 +1,6 @@
 """Reply kinds: results the hub can say in every language. See docs/adr/0013."""
 
-from datetime import timedelta
+from datetime import date, timedelta
 from typing import Final, Literal
 
 from pydantic import AwareDatetime, BaseModel, Field
@@ -20,6 +20,21 @@ class CurrentTime(Reply, frozen=True):
 
     kind: Literal["current_time"] = "current_time"
     time: AwareDatetime
+
+
+class WeekdayOf(Reply, frozen=True):
+    """The day of the week `date` falls on; for today, the date too."""
+
+    kind: Literal["weekday_of"] = "weekday_of"
+    date: date
+
+
+class DaysUntil(Reply, frozen=True):
+    """`days` between today, at home, and `date`, before or after it."""
+
+    kind: Literal["days_until"] = "days_until"
+    date: date
+    days: int = Field(ge=0)
 
 
 class TimerStarted(Reply, frozen=True):
@@ -78,6 +93,8 @@ class WhichTimer(Reply, frozen=True):
 
 REPLY_KINDS: Final[tuple[type[Reply], ...]] = (
     CurrentTime,
+    WeekdayOf,
+    DaysUntil,
     TimerStarted,
     TimerElapsed,
     TimersLeft,

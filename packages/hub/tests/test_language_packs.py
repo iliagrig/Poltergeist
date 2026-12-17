@@ -1,14 +1,15 @@
-from datetime import UTC, datetime, timedelta, timezone
+from datetime import UTC, date, datetime, timedelta, timezone
 from importlib.resources import files
 from pathlib import Path
 
 import pytest
 
-from felix_hub.adapters.fluent_packs import UNIT_MESSAGES, FluentPacks
+from felix_hub.adapters.fluent_packs import DATE_WITH_YEAR, UNIT_MESSAGES, FluentPacks
 from felix_hub.application.replies import HUB_MESSAGES, KINDS, Replies
 from felix_protocol import (
     REPLY_KINDS,
     CurrentTime,
+    DaysUntil,
     NoSuchTimer,
     NoTimers,
     Reply,
@@ -18,13 +19,17 @@ from felix_protocol import (
     TimerElapsed,
     TimersLeft,
     TimerStarted,
+    WeekdayOf,
     WhichTimer,
 )
 
-PACKS = FluentPacks(files("felix_hub") / "language")
+THURSDAY = date(2026, 12, 17)
+PACKS = FluentPacks(files("felix_hub") / "language", today=lambda: THURSDAY)
 VIENNA_WINTER = timezone(timedelta(hours=1))
 SAMPLES: dict[type[Reply], Reply] = {
     CurrentTime: CurrentTime(time=datetime(2026, 12, 13, 13, 5, tzinfo=UTC)),
+    WeekdayOf: WeekdayOf(date=date(2027, 5, 9)),
+    DaysUntil: DaysUntil(date=date(2027, 5, 9), days=143),
     TimerStarted: TimerStarted(duration=timedelta(minutes=5)),
     TimerElapsed: TimerElapsed(duration=timedelta(minutes=5)),
     TimersLeft: TimersLeft(left=[timedelta(minutes=4, seconds=52)]),
@@ -42,7 +47,9 @@ def test_felix_speaks_english_and_russian() -> None:
 
 @pytest.mark.parametrize("language", sorted(PACKS.languages))
 def test_every_pack_has_every_message(language: str) -> None:
-    assert PACKS.messages(language) == HUB_MESSAGES | KINDS.keys() | UNIT_MESSAGES
+    assert PACKS.messages(language) == HUB_MESSAGES | KINDS.keys() | UNIT_MESSAGES | {
+        DATE_WITH_YEAR
+    }
 
 
 @pytest.mark.parametrize("language", sorted(PACKS.languages))
@@ -120,6 +127,49 @@ def test_durations_are_said_as_a_list(language: str, said: str) -> None:
     replies = Replies(PACKS, default="en", zone=UTC)
     result = TimersLeft(left=left).model_dump(mode="json")
     assert replies.outcome(Succeeded(result=result), language) == said
+
+
+@pytest.mark.parametrize(
+    ("reply", "ru", "en"),
+    [
+        (
+            WeekdayOf(date=THURSDAY),
+            "Сегодня четверг, 17 декабря.",
+            "Today is Thursday, December 17.",
+        ),
+        (
+            WeekdayOf(date=date(2027, 5, 9)),
+            "9 мая будет воскресенье.",
+            "May 9 is a Sunday.",
+        ),
+        (
+            WeekdayOf(date=date(2026, 12, 16)),
+            "16 декабря была среда.",
+            "December 16 was a Wednesday.",
+        ),
+        (
+            WeekdayOf(date=date(2026, 1, 1)),
+            "1 января 2026 года был четверг.",
+            "January 1, 2026 was a Thursday.",
+        ),
+        (DaysUntil(date=date(2027, 5, 9), days=143), "До 9 мая 143 дня.", "143 days until May 9."),
+        (
+            DaysUntil(date=date(2026, 12, 18), days=1),
+            "До 18 декабря 1 день.",
+            "1 day until December 18.",
+        ),
+        (DaysUntil(date=THURSDAY, days=0), "Это сегодня.", "That's today."),
+        (
+            DaysUntil(date=date(2026, 12, 12), days=5),
+            "С 12 декабря прошло 5 дней.",  # noqa: RUF001 - Russian
+            "December 12 was 5 days ago.",
+        ),
+    ],
+)
+def test_a_date_is_said_in_its_tense(reply: Reply, ru: str, en: str) -> None:
+    replies = Replies(PACKS, default="en", zone=UTC)
+    result = Succeeded(result=reply.model_dump(mode="json"))
+    assert (replies.outcome(result, "ru"), replies.outcome(result, "en")) == (ru, en)
 
 
 def test_only_a_duration_can_be_said_as_one() -> None:

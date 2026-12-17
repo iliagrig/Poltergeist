@@ -5,7 +5,7 @@ import asyncio
 import json
 import sys
 from collections.abc import Collection, Sequence
-from datetime import datetime
+from datetime import date, datetime
 from importlib.metadata import entry_points
 from importlib.resources import files
 from ipaddress import ip_address
@@ -64,10 +64,13 @@ async def build_assistant(
         for plugin in active
         for command in plugin.commands.values()
     )
-    replies = Replies(FluentPacks(PACKS), default=config.hub.language, zone=config.hub.zone)
     zone = config.hub.zone
-    dates = Dates(PACKS, today=lambda: datetime.now(zone).date())
-    arguments = Arguments({"duration": Durations(PACKS), "date": dates})
+
+    def today() -> date:
+        return datetime.now(zone).date()
+
+    replies = Replies(FluentPacks(PACKS, today=today), default=config.hub.language, zone=zone)
+    arguments = Arguments({"duration": Durations(PACKS), "date": Dates(PACKS, today=today)})
     matcher = await SemanticMatcher.create(
         start_embedder(plugins, config), commands.specs, arguments
     )
