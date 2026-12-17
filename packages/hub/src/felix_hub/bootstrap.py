@@ -24,12 +24,14 @@ from felix_hub.adapters.plugins import (
     choose_embedder,
     start_embedder,
     start_language_detector,
+    start_language_model,
     start_speech_to_text,
     start_text_to_speech,
 )
 from felix_hub.adapters.state_files import StateFiles
 from felix_hub.adapters.zones import Zones
 from felix_hub.application.access import INVITE_FOR, Access
+from felix_hub.application.agent import Agent
 from felix_hub.application.arguments import Arguments, Parser
 from felix_hub.application.assistant import Assistant
 from felix_hub.application.commands import CommandRegistry
@@ -49,7 +51,7 @@ from felix_runtime.plugins import (
     load_plugins,
 )
 from felix_runtime.state import LOCAL_HUB, HubKey, StateError, directory, write_key
-from felix_sdk import LanguageDetector, Plugin, SpeechToText, TextToSpeech
+from felix_sdk import LanguageDetector, LanguageModel, Plugin, SpeechToText, TextToSpeech
 
 PACKS = files("felix_hub") / "language"
 FILE = "hub.toml"
@@ -85,7 +87,9 @@ async def build_assistant(
     )
     jobs = Jobs(store or InMemory(), replies)
     detector = start_language_detector(plugins, config)
-    return Assistant(matcher, commands, replies, jobs, detector), jobs
+    model = start_language_model(plugins, config)
+    agent = None if model is None else Agent(model, commands, jobs, zone=lambda: replies.zone)
+    return Assistant(matcher, commands, replies, jobs, detector=detector, agent=agent), jobs
 
 
 def runs(plugin: Plugin) -> bool:
@@ -167,7 +171,7 @@ def _command(args: argparse.Namespace, plugins: Sequence[Plugin], config: Config
 
 def _check(plugins: Sequence[Plugin], config: Config) -> None:
     choose_embedder(plugins, config)
-    for port in (LanguageDetector, SpeechToText, TextToSpeech):
+    for port in (LanguageDetector, LanguageModel, SpeechToText, TextToSpeech):
         choose_provider(plugins, config, port)
     _warn(config)
     sys.stdout.write("config: ok\n")

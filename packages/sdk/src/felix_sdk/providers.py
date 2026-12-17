@@ -3,9 +3,11 @@
 import inspect
 from collections.abc import AsyncIterable, AsyncIterator, Callable, Collection, Sequence
 from dataclasses import dataclass
-from typing import Protocol, runtime_checkable
+from typing import Literal, Protocol, runtime_checkable
 
-from pydantic import BaseModel
+from pydantic import BaseModel, JsonValue
+
+from felix_protocol import JsonSchema
 
 
 @runtime_checkable
@@ -76,9 +78,69 @@ class VoiceActivityDetector(Protocol):
         ...
 
 
+@dataclass(frozen=True)
+class Tool:
+    """A command as an LLM sees it. See docs/architecture/agent.md#api."""
+
+    name: str
+    """Letters, digits, `_` and `-`, as vendors allow: `clock-now` for `clock.now`."""
+    description: str
+    parameters: JsonSchema
+
+
+@dataclass(frozen=True)
+class ToolCall:
+    id: str
+    name: str
+    args: JsonValue
+
+
+@dataclass(frozen=True)
+class ToolResult:
+    call: str
+    """The `ToolCall.id` it answers."""
+    content: JsonValue
+    failed: bool = False
+
+
+@dataclass(frozen=True)
+class Replay:
+    """The step as its provider needs it back, such as its thinking. The hub doesn't read it."""
+
+    content: JsonValue
+
+
+@dataclass(frozen=True)
+class Message:
+    role: Literal["user", "assistant"]
+    text: str = ""
+    calls: Sequence[ToolCall] = ()
+    """The assistant's."""
+    results: Sequence[ToolResult] = ()
+    """The user's, answering the calls before."""
+    replay: Replay | None = None
+    """The assistant's, sent back unchanged."""
+
+
+@runtime_checkable
+class LanguageModel(Protocol):
+    """An LLM the agent asks, one step at a time. See docs/architecture/agent.md."""
+
+    def respond(
+        self, system: str, messages: Sequence[Message], tools: Sequence[Tool]
+    ) -> AsyncIterator[str | ToolCall | Replay]:
+        """One step: text as it's written, the tools it calls, then its replay, if any.
+
+        At most 1,000 tokens, thinking included. `system` and `tools` stay the same from turn to
+        turn: a provider may cache them. Raises if the step can't finish.
+        """
+        ...
+
+
 PORTS: tuple[type, ...] = (
     Embedder,
     LanguageDetector,
+    LanguageModel,
     SpeechToText,
     TextToSpeech,
     VoiceActivityDetector,

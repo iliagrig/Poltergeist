@@ -81,8 +81,8 @@ The hub's own messages, needed by every turn:
 | Message | When | en | ru |
 |---|---|---|---|
 | `done` | Success with no kind to say | Done. | Готово. |
-| `not_understood` | No command matched | I don't understand. | Не понимаю. |
-| `failed` | Any failure | That didn't work. | Не получилось. |
+| `not_understood` | No command matched, and no [agent](agent.md) runs | I don't understand. | Не понимаю. |
+| `failed` | Any failure, the agent's before it said anything too | That didn't work. | Не получилось. |
 
 - A result is either a reply kind, possibly subclassed to add fields for other callers, or the plugin's own model.
 - A kind joins the vocabulary when a plugin needs it and it isn't specific to that plugin. Its PR adds its message to every pack.

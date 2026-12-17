@@ -71,7 +71,7 @@ Users set them under `[plugins.weather]` in the [config file](../architecture/co
 
 ## Providers
 
-A plugin can also provide a capability the hub or a node needs, such as embeddings for [intents](../architecture/intents.md), a [language detector](../architecture/dialog.md#language-detector), or voice activity detection, speech to text and text to speech for [voice](../architecture/voice.md#api). Annotate a factory with the port it returns:
+A plugin can also provide a capability the hub or a node needs, such as embeddings for [intents](../architecture/intents.md), a [language detector](../architecture/dialog.md#language-detector), an [LLM](../architecture/agent.md#api) for the agent, or voice activity detection, speech to text and text to speech for [voice](../architecture/voice.md#api). Annotate a factory with the port it returns:
 
 ```python
 @plugin.provider
