@@ -1,6 +1,6 @@
 """Reply kinds: results the hub can say in every language. See docs/adr/0013."""
 
-from datetime import date, timedelta
+from datetime import date, time, timedelta
 from decimal import Decimal
 from typing import Annotated, Final, Literal
 from zoneinfo import ZoneInfo
@@ -8,6 +8,7 @@ from zoneinfo import ZoneInfo
 from pydantic import AwareDatetime, BaseModel, Field
 
 from felix_protocol.arithmetic import Arithmetic
+from felix_protocol.times import Weekdays
 
 
 class Reply(BaseModel, frozen=True):
@@ -158,6 +159,77 @@ class WhichTimer(Reply, frozen=True):
     kind: Literal["which_timer"] = "which_timer"
 
 
+class AlarmSet(Reply, frozen=True):
+    """An alarm is set: it rings `at`, then on its `days`, if it has any."""
+
+    kind: Literal["alarm_set"] = "alarm_set"
+    at: AwareDatetime
+    days: Weekdays = frozenset()
+
+
+class AlarmInPast(Reply, frozen=True):
+    """`at`, today, has passed, so no alarm is set."""
+
+    kind: Literal["alarm_in_past"] = "alarm_in_past"
+    at: AwareDatetime
+
+
+class AlarmRinging(Reply, frozen=True):
+    """An alarm rings; `at` is the time it was set for."""
+
+    kind: Literal["alarm_ringing"] = "alarm_ringing"
+    at: AwareDatetime
+
+
+class ListedAlarm(BaseModel, frozen=True):
+    """An alarm as `Alarms` lists it: its next ring, and its `days` if it repeats."""
+
+    at: AwareDatetime
+    days: Weekdays = frozenset()
+
+
+class Alarms(Reply, frozen=True):
+    """The alarms set, soonest first."""
+
+    kind: Literal["alarms"] = "alarms"
+    alarms: Annotated[tuple[ListedAlarm, ...], Field(min_length=1)]
+
+
+class NoAlarms(Reply, frozen=True):
+    """No alarm is set."""
+
+    kind: Literal["no_alarms"] = "no_alarms"
+
+
+class AlarmCancelled(Reply, frozen=True):
+    """An alarm is cancelled: the one that would ring `at`, and on its `days`."""
+
+    kind: Literal["alarm_cancelled"] = "alarm_cancelled"
+    at: AwareDatetime
+    days: Weekdays = frozenset()
+
+
+class SoonestAlarmCancelled(Reply, frozen=True):
+    """Of several alarms at that time of day, the one ringing first is cancelled."""
+
+    kind: Literal["soonest_alarm_cancelled"] = "soonest_alarm_cancelled"
+    at: AwareDatetime
+    days: Weekdays = frozenset()
+
+
+class NoSuchAlarm(Reply, frozen=True):
+    """No alarm is set for `time`, so none is cancelled."""
+
+    kind: Literal["no_such_alarm"] = "no_such_alarm"
+    time: time
+
+
+class WhichAlarm(Reply, frozen=True):
+    """Several alarms are set, so none is cancelled until the user says which."""
+
+    kind: Literal["which_alarm"] = "which_alarm"
+
+
 REPLY_KINDS: Final[tuple[type[Reply], ...]] = (
     CurrentTime,
     TimeIn,
@@ -176,4 +248,13 @@ REPLY_KINDS: Final[tuple[type[Reply], ...]] = (
     SoonestTimerCancelled,
     NoSuchTimer,
     WhichTimer,
+    AlarmSet,
+    AlarmInPast,
+    AlarmRinging,
+    Alarms,
+    NoAlarms,
+    AlarmCancelled,
+    SoonestAlarmCancelled,
+    NoSuchAlarm,
+    WhichAlarm,
 )

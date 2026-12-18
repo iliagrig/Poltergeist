@@ -59,6 +59,42 @@ timer_cancelled = Timer for { DURATION($duration) } cancelled.
 soonest_timer_cancelled = Soonest timer for { DURATION($duration) } cancelled.
 no_such_timer = There's no timer for { DURATION($duration) }.
 which_timer = There are several timers: say which, by its duration.
+alarm_set = Alarm set { DAYS($days) ->
+        [once] for { WHEN($at) ->
+            [today] today
+            [tomorrow] tomorrow
+           *[other] { DATE($at) }
+        }
+       *[other] { DAYS($days) }
+    } at { DATETIME($at, timeStyle: "short") }.
+alarm_in_past = { WHEN($at) ->
+        [today] It's already past { DATETIME($at, timeStyle: "short") } today.
+       *[other] { DATE($at) } has already passed.
+    }
+alarm_ringing = Alarm: { DATETIME($at, timeStyle: "short") }.
+alarms = { COUNT($alarms) ->
+        [one] Alarm
+       *[other] Alarms
+    }: { ALARMS($alarms) }.
+no_alarms = There are no alarms.
+alarm_cancelled = Alarm { DAYS($days) ->
+        [once] for { WHEN($at) ->
+            [today] today
+            [tomorrow] tomorrow
+           *[other] { DATE($at) }
+        }
+       *[other] { DAYS($days) }
+    } at { DATETIME($at, timeStyle: "short") } cancelled.
+soonest_alarm_cancelled = Soonest alarm { DAYS($days) ->
+        [once] for { WHEN($at) ->
+            [today] today
+            [tomorrow] tomorrow
+           *[other] { DATE($at) }
+        }
+       *[other] { DAYS($days) }
+    } at { DATETIME($at, timeStyle: "short") } cancelled.
+no_such_alarm = There's no alarm for { $time }.
+which_alarm = There are several alarms: say which, by its time.
 
 ## For EXPRESSION: $a and $b as said
 
@@ -81,6 +117,31 @@ condition_drizzle = drizzle
 condition_rain = rain
 condition_snow = snow
 condition_thunderstorm = thunderstorm
+
+## For DAYS: the weekdays an alarm repeats on; $list of day_* joined
+
+days_every = every day
+days_workdays = on weekdays
+days_weekend = on weekends
+days_some = on { $list }
+day_monday = Mondays
+day_tuesday = Tuesdays
+day_wednesday = Wednesdays
+day_thursday = Thursdays
+day_friday = Fridays
+day_saturday = Saturdays
+day_sunday = Sundays
+
+## For ALARMS: an alarm in a list
+
+alarm_listed = { DAYS($days) ->
+        [once] { WHEN($at) ->
+            [today] today
+            [tomorrow] tomorrow
+           *[other] { DATE($at) }
+        }
+       *[other] { DAYS($days) }
+    } at { DATETIME($at, timeStyle: "short") }
 
 ## For DATE: a date with its year
 

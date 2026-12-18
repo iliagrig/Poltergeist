@@ -1,6 +1,6 @@
 import logging
 from collections.abc import Mapping
-from datetime import UTC, date, datetime, timedelta, tzinfo
+from datetime import UTC, date, datetime, time, timedelta, tzinfo
 from decimal import Decimal
 from typing import Protocol
 from zoneinfo import ZoneInfo
@@ -21,7 +21,19 @@ KINDS: Mapping[str, type[Reply]] = {
     reply.model_fields["kind"].default: reply for reply in REPLY_KINDS
 }
 
-type Arg = str | int | float | Decimal | datetime | date | timedelta | list[timedelta] | ZoneInfo
+type Arg = (
+    str
+    | int
+    | float
+    | Decimal
+    | datetime
+    | date
+    | time
+    | timedelta
+    | ZoneInfo
+    | list[Arg]
+    | dict[str, Arg]
+)
 
 
 class LanguagePacks(Protocol):
@@ -103,10 +115,12 @@ class Replies:
                 return "true" if value else "false"
             case None:  # for a pack to select on: no zone means home
                 return "none"
-            case str() | int() | float() | Decimal() | date() | timedelta() | ZoneInfo():
+            case str() | int() | float() | Decimal() | date() | time() | timedelta() | ZoneInfo():
                 return value
-            case list() if all(isinstance(item, timedelta) for item in value):
-                return value
+            case list() | tuple() | frozenset():  # durations, weekdays, alarms
+                return [self._arg(item, zone) for item in value]
+            case dict():
+                return {str(name): self._arg(item, zone) for name, item in value.items()}
             case _:
                 raise TypeError(f"a message can't say a {type(value).__name__}")
 

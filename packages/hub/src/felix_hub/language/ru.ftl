@@ -67,6 +67,42 @@ timer_cancelled = Отменил таймер на { DURATION($duration, case: "
 soonest_timer_cancelled = Отменил ближайший таймер на { DURATION($duration, case: "accusative") }.
 no_such_timer = Таймера на { DURATION($duration, case: "accusative") } нет.
 which_timer = Таймеров несколько: скажите, на сколько тот, что отменить.
+alarm_set = Будильник { DAYS($days) ->
+        [once] на { WHEN($at) ->
+            [today] сегодня
+            [tomorrow] завтра
+           *[other] { DATE($at) }
+        }
+       *[other] { DAYS($days) }
+    }, { DATETIME($at, timeStyle: "short") }.
+alarm_in_past = { WHEN($at) ->
+        [today] Сегодня уже позже { DATETIME($at, timeStyle: "short") }.
+       *[other] { DATE($at) } уже прошло.
+    }
+alarm_ringing = Будильник, { DATETIME($at, timeStyle: "short") }.
+alarms = { COUNT($alarms) ->
+        [one] Будильник
+       *[other] Будильники
+    }: { ALARMS($alarms) }.
+no_alarms = Будильников нет.
+alarm_cancelled = Отменил будильник { DAYS($days) ->
+        [once] на { WHEN($at) ->
+            [today] сегодня
+            [tomorrow] завтра
+           *[other] { DATE($at) }
+        }
+       *[other] { DAYS($days) }
+    }, { DATETIME($at, timeStyle: "short") }.
+soonest_alarm_cancelled = Отменил ближайший будильник { DAYS($days) ->
+        [once] на { WHEN($at) ->
+            [today] сегодня
+            [tomorrow] завтра
+           *[other] { DATE($at) }
+        }
+       *[other] { DAYS($days) }
+    }, { DATETIME($at, timeStyle: "short") }.
+no_such_alarm = Будильника на { $time } нет.
+which_alarm = Будильников несколько: скажите, на какое время тот, что отменить.
 
 ## For EXPRESSION: $a and $b as said
 
@@ -89,6 +125,31 @@ condition_drizzle = морось
 condition_rain = дождь
 condition_snow = снег
 condition_thunderstorm = гроза
+
+## For DAYS: the weekdays an alarm repeats on; $list of day_* joined
+
+days_every = каждый день
+days_workdays = по будням
+days_weekend = по выходным
+days_some = по { $list }
+day_monday = понедельникам
+day_tuesday = вторникам
+day_wednesday = средам
+day_thursday = четвергам
+day_friday = пятницам
+day_saturday = субботам
+day_sunday = воскресеньям
+
+## For ALARMS: an alarm in a list
+
+alarm_listed = { DAYS($days) ->
+        [once] { WHEN($at) ->
+            [today] сегодня
+            [tomorrow] завтра
+           *[other] { DATE($at) }
+        }
+       *[other] { DAYS($days) }
+    } в { DATETIME($at, timeStyle: "short") }
 
 ## For DATE: a date with its year
 
