@@ -152,7 +152,7 @@ Slices, one PR each:
 
 | Slice | Users get | Adds |
 |---|---|---|
-| 0 | Weather and alarms at home without `hub.timezone` | The hub reads the system's IANA zone, as [config](config.md) promises. Today it gets a fixed offset, such as `CET` |
+| 0 | Weather and alarms at home without `hub.timezone` | The hub reads the system's IANA zone, as [config](config.md) promises, not just its offset |
 | 1 | «разбуди меня в 7», «будильник на завтра на 8:30», said once on its node | `time` arguments; job handlers; `alarms.set` |
 | 2 | Listing and cancelling | `alarms.list`, `alarms.cancel` |
 | 3 | Its node off: rings on the others, then apologizes | `elsewhere` |
