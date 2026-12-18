@@ -12,7 +12,7 @@ async def chat(assistant: Assistant, jobs: Jobs, *, actor: Actor) -> None:
     """Reads phrases from stdin until EOF and writes Felix's answers to stdout, and each job
     once it's due."""
     prompt = "> " if sys.stdin.isatty() else ""
-    announcing = asyncio.create_task(jobs.run(_Printer(prompt)))
+    announcing = asyncio.create_task(jobs.run(_Printer(prompt, actor.node)))
     try:
         async for line in _lines(prompt):
             if line.strip():
@@ -28,8 +28,12 @@ async def chat(assistant: Assistant, jobs: Jobs, *, actor: Actor) -> None:
 class _Printer:
     """Says a job by printing it: chat has no nodes, and all its jobs are its own."""
 
-    def __init__(self, prompt: str) -> None:
+    def __init__(self, prompt: str, node: str) -> None:
         self._prompt = prompt
+        self.connected = frozenset({node})
+
+    async def any_connected(self, *, within: float) -> bool:  # noqa: ARG002 - the port's signature
+        return True
 
     async def announce(self, node: str, answer: Answer, *, within: float) -> bool:  # noqa: ARG002 - the port's signature
         text = await answer.text()

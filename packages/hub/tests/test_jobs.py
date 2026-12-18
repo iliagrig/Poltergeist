@@ -1,6 +1,7 @@
 import asyncio
 import stat
 from collections.abc import Awaitable, Callable, Mapping
+from contextlib import suppress
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
@@ -32,10 +33,11 @@ REPLIES = Replies(Packs(), default="en", zone=UTC)
 
 
 class Nodes:
-    """Says what it's asked to on the nodes that are `connected`, after `delay` seconds."""
+    """Says what it's asked to on the nodes that are `connected`, after `delay` seconds; `""`
+    alone: none is."""
 
     def __init__(self, *connected: str, delay: float = 0) -> None:
-        self.connected = set(connected or ["kitchen"])
+        self.connected = set(connected or ["kitchen"]) - {""}
         self.delay = delay
         self.said: list[tuple[str, str, str]] = []
         self.within: list[float] = []
@@ -47,6 +49,12 @@ class Nodes:
             return False
         self.said.append((node, await answer.text(), answer.language))
         return True
+
+    async def any_connected(self, *, within: float) -> bool:
+        with suppress(TimeoutError):
+            async with asyncio.timeout(within):
+                await until(lambda: bool(self.connected))
+        return bool(self.connected)
 
 
 def soon(seconds: float = 0.05) -> datetime:
@@ -341,3 +349,60 @@ def test_a_job_runs_only_its_own_plugins_handler() -> None:
         asyncio.run(jobs.of("timers", KITCHEN, "ru").schedule(soon(), run=ring, args=Next()))
     with pytest.raises(ValueError, match="without a reply or a handler, or both"):
         asyncio.run(jobs.of("alarms", KITCHEN, "ru").schedule(soon(), run=ring, announce=ENDED))
+
+
+class Packs2(Packs):
+    def say(self, language: str, message: str, args: Mapping[str, Arg]) -> str:
+        return f"{language} {message} {args['node']}" if "node" in args else f"{language} {message}"
+
+
+def elsewhere(ago: float = 0) -> Scheduled:
+    return scheduled(datetime.now(UTC) - timedelta(seconds=ago)).model_copy(
+        update={"elsewhere": True}
+    )
+
+
+def said_by(nodes: Nodes, store: InMemory) -> list[tuple[str, str, str]]:
+    replies = Replies(Packs2(), default="en", zone=UTC)
+    running(Jobs(store, replies), nodes, lambda: until(lambda: not store.jobs))
+    return sorted(nodes.said)
+
+
+def test_a_job_said_elsewhere_rings_at_home_while_its_node_is_there() -> None:
+    nodes = Nodes("kitchen", "bedroom")
+    assert said_by(nodes, InMemory([elsewhere()])) == [("kitchen", "ru timer_elapsed", "ru")]
+
+
+def test_a_job_said_elsewhere_rings_on_every_other_node_then_says_why() -> None:
+    nodes = Nodes("bedroom", "hall")
+    why = "ru timer_elapsed ru said_elsewhere kitchen"
+    assert said_by(nodes, InMemory([elsewhere()])) == [("bedroom", why, "ru"), ("hall", why, "ru")]
+
+
+def test_a_job_said_elsewhere_waits_for_the_first_node_back() -> None:
+    nodes = Nodes("")
+
+    async def back() -> None:
+        await asyncio.sleep(0.05)
+        nodes.connected.add("bedroom")
+
+    async def main() -> list[tuple[str, str, str]]:
+        coming = asyncio.create_task(back())
+        store = InMemory([elsewhere()])
+        replies = Replies(Packs2(), default="en", zone=UTC)
+        run = asyncio.create_task(Jobs(store, replies).run(nodes))
+        await asyncio.wait_for(until(lambda: not store.jobs), timeout=5)
+        run.cancel()
+        await coming
+        return nodes.said
+
+    why = "ru timer_elapsed ru said_elsewhere kitchen"
+    assert asyncio.run(main()) == [("bedroom", why, "ru")]
+
+
+def test_a_job_said_elsewhere_is_dropped_if_no_node_comes(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    nodes = Nodes("")
+    assert said_by(nodes, InMemory([elsewhere(ago=59.9)])) == []
+    assert "kitchen: dropped a job of timers: not said within 60 s of due" in caplog.text

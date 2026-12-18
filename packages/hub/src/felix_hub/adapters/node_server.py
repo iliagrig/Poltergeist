@@ -119,6 +119,19 @@ class NodeServer:
             _say(f"{node} < {answer.said}")
         return said
 
+    @property
+    def connected(self) -> frozenset[str]:
+        return frozenset(self._sessions)
+
+    async def any_connected(self, *, within: float) -> bool:
+        """True once a node is connected; False if none is within `within` seconds."""
+        try:
+            async with asyncio.timeout(within), self._arrived:
+                await self._arrived.wait_for(lambda: bool(self._sessions))
+        except TimeoutError:
+            return False
+        return True
+
     async def _session(self, node: str) -> _Session:
         async with self._arrived:
             await self._arrived.wait_for(lambda: node in self._sessions)

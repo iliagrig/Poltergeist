@@ -22,6 +22,8 @@ class Job(BaseModel, frozen=True):
     """The reply, as JSON; None for a handler's job."""
     args: JsonValue = None
     """The handler's arguments, as JSON; None for a reply's job."""
+    elsewhere: bool = False
+    """If its node is away once due, the others that are connected say it, then why."""
 
 
 class Jobs(Protocol):
@@ -34,10 +36,12 @@ class Jobs(Protocol):
         announce: Reply | None = None,
         run: JobHandler | None = None,
         args: BaseModel | None = None,
+        elsewhere: bool = False,
     ) -> Job:
         """`at` needs a time zone. Give `announce`, a reply kind, so every language says it; or
         `run`, a handler of this plugin, with its `args`. The same handler job scheduled twice is
-        kept once, so a handler that sets its next job may run again."""
+        kept once, so a handler that sets its next job may run again. `elsewhere`: if its node is
+        away once due, say it on the connected ones, then why."""
         ...
 
     async def scheduled(self) -> list[Job]:

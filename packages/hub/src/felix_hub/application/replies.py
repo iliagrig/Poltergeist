@@ -14,7 +14,8 @@ log = logging.getLogger(__name__)
 DONE = "done"
 NOT_UNDERSTOOD = "not_understood"
 FAILED = "failed"
-HUB_MESSAGES = frozenset({DONE, NOT_UNDERSTOOD, FAILED})
+SAID_ELSEWHERE = "said_elsewhere"
+HUB_MESSAGES = frozenset({DONE, NOT_UNDERSTOOD, FAILED, SAID_ELSEWHERE})
 
 KINDS: Mapping[str, type[Reply]] = {
     reply.model_fields["kind"].default: reply for reply in REPLY_KINDS
@@ -65,6 +66,10 @@ class Replies:
 
     def failed(self, language: str | None) -> str:
         return self._say(language, FAILED)
+
+    def said_elsewhere(self, node: str, language: str | None) -> str:
+        """Why a job is said on a node other than `node`, its own."""
+        return self._say(language, SAID_ELSEWHERE, {"node": node})
 
     def outcome(self, outcome: Outcome, language: str | None) -> str:
         match outcome:

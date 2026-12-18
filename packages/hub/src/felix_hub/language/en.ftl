@@ -3,6 +3,7 @@
 done = Done.
 not_understood = I don't understand.
 failed = That didn't work.
+said_elsewhere = Sorry, I'm saying it here: the { $node } speaker is off.
 
 ## Reply kinds
 

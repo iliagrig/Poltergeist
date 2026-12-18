@@ -3,7 +3,7 @@
 import asyncio
 import logging
 import uuid
-from collections.abc import Sequence
+from collections.abc import Collection, Sequence
 from contextlib import suppress
 from dataclasses import dataclass
 from datetime import UTC, datetime
@@ -36,6 +36,8 @@ class Scheduled(BaseModel, frozen=True):
     run: str | None = None
     """A handler, `<plugin>.<function>`, to run once due instead: its reply is said."""
     args: JsonValue = None
+    elsewhere: bool = False
+    """Its node away once due: say it on the connected ones, then why."""
 
 
 class JobStore(Protocol):
@@ -60,8 +62,17 @@ class InMemory:
 
 
 class Announcer(Protocol):
+    @property
+    def connected(self) -> Collection[str]:
+        """The nodes connected now."""
+        ...
+
     async def announce(self, node: str, answer: Answer, *, within: float) -> bool:
         """Says `answer` on `node`; False if it can't within `within` seconds."""
+        ...
+
+    async def any_connected(self, *, within: float) -> bool:
+        """True once a node is connected; False if none is within `within` seconds."""
         ...
 
 
@@ -100,6 +111,7 @@ class Jobs:
         announce: Reply | None = None,
         run: JobHandler | None = None,
         args: BaseModel | None = None,
+        elsewhere: bool = False,
     ) -> Job:
         if at.tzinfo is None:
             raise ValueError(f"{plugin} scheduled a job at {at} without a time zone")
@@ -119,6 +131,7 @@ class Jobs:
             announce=None if announce is None else announce.model_dump(mode="json"),
             run=handler,
             args=None if args is None else args.model_dump(mode="json"),
+            elsewhere=elsewhere,
         )
         if handler is not None and (kept := self._same(job)):
             return _seen(kept)  # a handler run again after a restart sets the same next job
@@ -171,9 +184,8 @@ class Jobs:
             text = await self._text(job)
             if text is None:
                 return
-            answer = Answer(text, self._replies.pack_for(job.language))
-            said = late < self._grace and await announcer.announce(
-                job.actor.node, answer, within=self._grace - late
+            said = late < self._grace and await self._say(
+                job, text, announcer, within=self._grace - late
             )
             if not said:
                 log.warning(
@@ -187,6 +199,31 @@ class Jobs:
             log.exception("%s: a job of %s crashed: %s", job.actor.node, job.plugin, text)
         finally:
             self._forget(job)
+
+    async def _say(self, job: Scheduled, text: str, announcer: Announcer, *, within: float) -> bool:
+        """On its node; with `elsewhere`, on the others while it's away. See the flowchart in
+        docs/architecture/jobs.md."""
+        language = self._replies.pack_for(job.language)
+        node = job.actor.node
+        if not job.elsewhere:
+            return await announcer.announce(node, Answer(text, language), within=within)
+        deadline = asyncio.get_running_loop().time() + within
+
+        def left() -> float:
+            return max(0.0, deadline - asyncio.get_running_loop().time())
+
+        while True:
+            if node in announcer.connected:
+                return await announcer.announce(node, Answer(text, language), within=left())
+            if others := sorted(set(announcer.connected) - {node}):
+                said = f"{text} {self._replies.said_elsewhere(node, job.language)}"
+                saying = (
+                    announcer.announce(other, Answer(said, language), within=left())
+                    for other in others
+                )
+                return any(await asyncio.gather(*saying))
+            if not await announcer.any_connected(within=left()):
+                return False
 
     async def _text(self, job: Scheduled) -> str | None:
         """What to say: its reply, or its handler's; None if the handler failed."""
@@ -225,9 +262,17 @@ class PluginJobs:
         announce: Reply | None = None,
         run: JobHandler | None = None,
         args: BaseModel | None = None,
+        elsewhere: bool = False,
     ) -> Job:
         return self.jobs.schedule(
-            self.plugin, self.actor, self.language, at, announce=announce, run=run, args=args
+            self.plugin,
+            self.actor,
+            self.language,
+            at,
+            announce=announce,
+            run=run,
+            args=args,
+            elsewhere=elsewhere,
         )
 
     async def scheduled(self) -> list[Job]:
@@ -239,7 +284,7 @@ class PluginJobs:
 
 def _seen(job: Scheduled) -> Job:
     """As the plugin sees it."""
-    return Job(id=job.id, at=job.at, announce=job.announce, args=job.args)
+    return Job(id=job.id, at=job.at, announce=job.announce, args=job.args, elsewhere=job.elsewhere)
 
 
 def _key(job: Scheduled) -> tuple[object, ...]:

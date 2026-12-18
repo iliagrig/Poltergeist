@@ -310,6 +310,15 @@ def test_an_announcement_whose_node_doesnt_come_is_not_said() -> None:
     assert run(announce) is False
 
 
+def test_the_hub_knows_which_nodes_are_connected() -> None:
+    async def connect(hub: Hub) -> tuple[bool, frozenset[str], bool, frozenset[str]]:
+        none, before = await hub.server.any_connected(within=0.05), hub.server.connected
+        async with await node(hub, "kitchen"):
+            return none, before, await hub.server.any_connected(within=1), hub.server.connected
+
+    assert run(connect) == (False, frozenset(), True, frozenset({"kitchen"}))
+
+
 def test_an_announcement_waits_for_the_turn_to_end() -> None:
     async def announce(hub: Hub) -> list[HubMessage | bytes]:
         async with await node(hub, "kitchen") as connection:
