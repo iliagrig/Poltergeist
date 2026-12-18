@@ -52,7 +52,7 @@ from felix_protocol.replies import (
     WeekdayOf,
     WhichTimer,
 )
-from felix_protocol.times import TwelveHour
+from felix_protocol.times import WEEKDAYS, TwelveHour, Weekday, Weekdays
 
 __all__ = [
     "LARGEST_FRAME",
@@ -60,6 +60,7 @@ __all__ = [
     "REPLY_KINDS",
     "SAMPLE_RATE",
     "SUBPROTOCOL",
+    "WEEKDAYS",
     "Actor",
     "Announce",
     "AnnounceEnd",
@@ -99,7 +100,9 @@ __all__ = [
     "Wake",
     "WeatherNow",
     "WeatherOn",
+    "Weekday",
     "WeekdayOf",
+    "Weekdays",
     "Welcome",
     "WhichTimer",
 ]

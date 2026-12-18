@@ -69,6 +69,7 @@ flowchart LR
 | `Arithmetic` | `"format": "arithmetic"` | «двадцать пять плюс семнадцать», «15 процентов от 200», «корень из 144», "12 times 7", "2.5 × 4" |
 | `time` | `"format": "time"` | «в 7 утра», «на 7:30», «в половине восьмого», «без пятнадцати семь», «в 2 дня», "at 7 am", "half past six" |
 | `TwelveHour` | `"format": "twelve_hour"` | Beside a `time`: true for «в 7», as it may be 19:00; false for «в 7 утра» or «в 19:00» |
+| `Weekdays` | `"format": "weekdays"` | «по будням», «каждый день», «по понедельникам и средам», "every Monday and Wednesday"; not «в понедельник», which is a date |
 
 - The parser reads the turn's language. Numbers in words come from number-parser; units and fractions, from the language's word list beside its pack:
 

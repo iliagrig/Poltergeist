@@ -51,3 +51,17 @@ quarter_past = ["quarter past", "a quarter past"]
 quarter_to = ["quarter to", "a quarter to"]
 not_after = ["in", "after"]
 not_before = ["times", "percent", "degrees", "days", "years", "hours", "seconds"]
+
+# The days a repeating alarm rings on: "on weekdays", "every Monday and Wednesday".
+[weekdays]
+every = ["every day", "daily", "every morning", "every night"]
+workdays = ["weekdays", "every weekday", "workdays"]
+weekend = ["weekends", "every weekend"]
+monday = ["mondays", "every monday"]
+tuesday = ["tuesdays", "every tuesday"]
+wednesday = ["wednesdays", "every wednesday"]
+thursday = ["thursdays", "every thursday"]
+friday = ["fridays", "every friday"]
+saturday = ["saturdays", "every saturday"]
+sunday = ["sundays", "every sunday"]
+and = ["and"]  # "every Monday and Wednesday": a weekday's name after one
