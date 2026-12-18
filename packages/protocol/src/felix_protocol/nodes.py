@@ -53,7 +53,9 @@ class PhraseStart(BaseModel, frozen=True):
     type: Literal["phrase_start"] = "phrase_start"
     turn: Turn
     wake: Wake | None = None
-    """None after Enter."""
+    """None after Enter or a follow-up."""
+    follow_up: bool = Field(default=False, exclude_if=lambda follow_up: not follow_up)
+    """Speech that started within `TurnEnd.listen` of the last answer, without the wake word."""
 
 
 class PhraseEnd(BaseModel, frozen=True):
@@ -76,6 +78,9 @@ class TurnEnd(BaseModel, frozen=True):
     turn: Turn
     failed: bool = False
     """The hub couldn't answer aloud."""
+    listen: float | None = Field(default=None, gt=0)
+    """Seconds the node hears the room once the answer has played: speech that starts within them
+    goes up as a follow-up."""
 
 
 class Announce(BaseModel, frozen=True):

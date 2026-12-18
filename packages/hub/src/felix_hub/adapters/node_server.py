@@ -23,7 +23,7 @@ from websockets.typing import Subprotocol
 
 from felix_hub.application.access import Access, Admission, AsNode, Invited, InviteGoneError
 from felix_hub.application.assistant import Answer
-from felix_hub.application.voice import Voice, VoiceError, addressed
+from felix_hub.application.voice import Voice, VoiceError, addressed, named
 from felix_protocol import (
     LARGEST_FRAME,
     LONGEST_PHRASE,
@@ -43,6 +43,7 @@ from felix_protocol import (
     Welcome,
 )
 from felix_runtime.state import StateError
+from felix_sdk import Transcript
 
 log = logging.getLogger(__name__)
 
@@ -55,6 +56,8 @@ CLOSE_WITHIN: Final = 2.0
 """Seconds for a closing handshake: a dead link never completes one."""
 LONGEST_REASON: Final = 123
 """Bytes of a close reason, as WebSocket allows."""
+LISTEN: Final = 8.0
+"""Seconds a node hears the room once an answer has played: speech within them is a follow-up."""
 
 _messages: Final = TypeAdapter[NodeMessage](NodeMessage)
 
@@ -263,9 +266,10 @@ def _parse(frame: str | bytes) -> NodeMessage:
 class _Phrase:
     """A phrase's audio, from the node to speech to text, up to the longest phrase."""
 
-    def __init__(self, turn: int, wake: Wake | None) -> None:
-        self.turn = turn
-        self.wake = wake
+    def __init__(self, start: PhraseStart) -> None:
+        self.turn = start.turn
+        self.wake = start.wake
+        self.follow_up = start.follow_up
         self._audio = asyncio.Queue[bytes | None]()
         self._room = int(LONGEST_PHRASE * SAMPLE_RATE) * 2
         self._ended: float | None = None
@@ -303,6 +307,8 @@ class _Session:
         self._connection = connection
         self._phrase: _Phrase | None = None
         self._turn: asyncio.Task[None] | None = None
+        self._spellings: tuple[str, ...] = ()
+        """Of the node's wake word, from its last wake: a follow-up may name it too."""
         self._speaking = asyncio.Lock()
         """Held while an answer or an announcement goes out: their audio mustn't mix."""
 
@@ -326,8 +332,8 @@ class _Session:
             self._phrase.add(frame)
             return
         match _parse(frame):
-            case PhraseStart(turn=turn, wake=wake):
-                self._start(turn, wake)
+            case PhraseStart() as start:
+                self._start(start)
             case PhraseEnd(turn=turn) if self._phrase and self._phrase.turn == turn:
                 self._phrase.end()
                 self._phrase = None
@@ -336,20 +342,22 @@ class _Session:
             case Hello():
                 raise ProtocolError("hello twice")
 
-    def _start(self, turn: int, wake: Wake | None) -> None:
+    def _start(self, start: PhraseStart) -> None:
         if Capability.AUDIO_IN not in self._capabilities:
             raise ProtocolError("phrase_start without audio_in")
         if self._phrase:
-            raise ProtocolError(f"phrase_start {turn} before phrase_end")
+            raise ProtocolError(f"phrase_start {start.turn} before phrase_end")
         if self._turn and not self._turn.done():
-            raise ProtocolError(f"phrase_start {turn} before turn_end")
-        self._phrase = _Phrase(turn, wake)
+            raise ProtocolError(f"phrase_start {start.turn} before turn_end")
+        self._phrase = _Phrase(start)
         self._turn = asyncio.create_task(self._answer(self._phrase))
 
     async def _answer(self, phrase: _Phrase) -> None:
         failed = False
+        listen = None
         try:
-            await self._answer_aloud(phrase)
+            if await self._answer_aloud(phrase):
+                listen = LISTEN
         except ConnectionClosed:
             return  # the session ends the turn
         except VoiceError as error:
@@ -361,32 +369,53 @@ class _Session:
             _error(f"{self._name}: the turn crashed: {error}")
             failed = True
         with suppress(ConnectionClosed):
-            await self._connection.send(TurnEnd(turn=phrase.turn, failed=failed).model_dump_json())
+            end = TurnEnd(turn=phrase.turn, failed=failed, listen=listen)
+            await self._connection.send(end.model_dump_json(exclude_none=True))
 
-    async def _answer_aloud(self, phrase: _Phrase) -> None:
+    async def _answer_aloud(self, phrase: _Phrase) -> bool:
+        """Whether a follow-up may come: the answer was spoken, and an agent can judge one."""
         heard = await self._voice.hear(phrase)
         timings = [f"text in {phrase.since_end:.2f} s"]
-        wake = phrase.wake
-        transcript = addressed(heard, wake) if wake and heard.text else heard
-        if wake and transcript is None:
-            self._drop(wake, heard.text)
+        spoken = False
+        transcript, follow_up = self._addressed(phrase, heard)
+        if transcript is None and phrase.wake:
+            self._drop(phrase.wake, heard.text)
         elif transcript and transcript.text:
-            _say(f"{self._name} > {transcript.text}")
-            answer = await self._voice.answer(transcript, actor=Actor(node=self._name))
+            if not follow_up:  # else only once it's known to be for Felix
+                _say(f"{self._name} > {transcript.text}")
+            actor = Actor(node=self._name)
+            answer = await self._voice.answer(transcript, actor=actor, follow_up=follow_up)
             if Capability.AUDIO_OUT in self._capabilities:
                 first_sentence, first_audio = await self._speak(answer, phrase)
+                spoken = first_audio is not None
                 if first_sentence is not None:
                     timings.append(f"first sentence in {first_sentence:.2f} s")
                 if first_audio is not None:
                     timings.append(f"first audio in {first_audio:.2f} s")
             else:
                 await answer.text()
-            _say(f"{self._name} < {answer.said}")
+            if answer.ignored:
+                self._ignore(transcript.text)
+            else:
+                if follow_up:
+                    _say(f"{self._name} > {transcript.text}")
+                _say(f"{self._name} < {answer.said}")
         else:
             _say(f"{self._name} > (nothing heard)")
         if round_trip := self._connection.latency:  # 0 until the first pong
             timings.append(f"round trip {round_trip * 1000:.0f} ms")
         log.info("%s: turn %d: %s", self._name, phrase.turn, ", ".join(timings))
+        return spoken and self._voice.judges_follow_ups
+
+    def _addressed(self, phrase: _Phrase, heard: Transcript) -> tuple[Transcript | None, bool]:
+        """The words for Felix, None for a dropped wake; and whether they're a follow-up without
+        the name, which only the agent can judge."""
+        if phrase.wake:
+            self._spellings = phrase.wake.spellings
+            return (addressed(heard, phrase.wake) if heard.text else heard), False
+        if phrase.follow_up and (after := named(heard, self._spellings)) is not None:
+            return after, False
+        return heard, phrase.follow_up
 
     async def between_turns(self) -> None:
         """Returns once no turn runs."""
@@ -418,6 +447,11 @@ class _Session:
         log.info("%s: woke at %.2f, but nobody named %s: dropped", self._name, wake.score, word)
         log.debug("%s: the dropped wake heard %r", self._name, heard)
 
+    def _ignore(self, heard: str) -> None:
+        """Someone else's words: they stay out of the console."""
+        log.info("%s: follow-up not for Felix: dropped", self._name)
+        log.debug("%s: the dropped follow-up heard %r", self._name, heard)
+
     async def _speak(self, answer: Answer, phrase: _Phrase) -> tuple[float | None, float | None]:
         """Sends the answer's audio; returns when, after the phrase ended, its first sentence
         was written and its first audio went."""
@@ -428,9 +462,10 @@ class _Session:
             first_sentence = phrase.since_end if first_sentence is None else first_sentence
 
         async with self._speaking:
-            speak = Speak(turn=phrase.turn, sample_rate=self._voice.sample_rate)
-            await self._connection.send(speak.model_dump_json())
             async for chunk in self._voice.speak(answer, ready=ready):
+                if first_audio is None:  # not before: an ignored follow-up says nothing
+                    speak = Speak(turn=phrase.turn, sample_rate=self._voice.sample_rate)
+                    await self._connection.send(speak.model_dump_json())
                 await self._send_audio(chunk)
                 first_audio = phrase.since_end if first_audio is None else first_audio
             return first_sentence, first_audio
