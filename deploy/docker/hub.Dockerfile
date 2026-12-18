@@ -8,6 +8,7 @@ ARG PACKAGES="\
     --package felix-embedding-fastembed \
     --package felix-langid-lingua \
     --package felix-llm-anthropic \
+    --package felix-skill-alarms \
     --package felix-skill-calculator \
     --package felix-skill-clock \
     --package felix-skill-timers \

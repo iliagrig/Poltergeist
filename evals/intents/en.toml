@@ -41,6 +41,32 @@ none = [
     "how much longer",
 ]
 
+"alarms.list" = [
+    "do I have any alarms set",
+    "which alarms are set",
+    "when is my alarm",
+    "show my alarms",
+]
+
+["alarms.set"]
+"get me up at 7 in the morning" = { time = "07:00:00" }
+"set my alarm to 6:30" = { time = "06:30:00", twelve_hour = true }
+"set an alarm at 8 tomorrow" = { time = "08:00:00", twelve_hour = true, day = "2026-12-18" }
+"wake me up at half past six" = { time = "06:30:00", twelve_hour = true }
+"wake me up at quarter to seven" = { time = "06:45:00", twelve_hour = true }
+"set an alarm for 9 pm" = { time = "21:00:00" }
+"wake me up on saturday at 10" = { time = "10:00:00", twelve_hour = true, day = "2026-12-19" }
+"set an alarm for 7 am on weekdays" = { time = "07:00:00", days = ["monday", "tuesday", "wednesday", "thursday", "friday"] }
+"alarm every day at 6" = { time = "06:00:00", twelve_hour = true, days = ["monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"] }
+"set an alarm for 8 on weekends" = { time = "08:00:00", twelve_hour = true, days = ["saturday", "sunday"] }
+
+["alarms.cancel"]
+"cancel my alarm" = {}
+"delete my alarm" = {}
+"cancel the 7 am alarm" = { time = "07:00:00" }
+"turn off the alarm for 6:30" = { time = "06:30:00", twelve_hour = true }
+"remove the alarm at half past six" = { time = "06:30:00", twelve_hour = true }
+
 ["timers.start"]  # phrase = its arguments
 "set a timer for 3 minutes" = { duration = "PT3M" }
 "timer for half an hour" = { duration = "PT30M" }

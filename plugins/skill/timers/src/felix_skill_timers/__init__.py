@@ -40,6 +40,8 @@ class Cancel(BaseModel):
         "поставь таймер на 15 минут",
         "засеки 10 минут",
         "таймер на 30 секунд",
+        # Alarms' «будильник на…» pull «таймер на час» close; hours pull it back.
+        "таймер на три часа",
     ]
 )
 async def start(timer: Timer, ctx: Context) -> TimerStarted:

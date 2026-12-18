@@ -16,6 +16,7 @@ members = [
     "felix-protocol",
     "felix-runtime",
     "felix-sdk",
+    "felix-skill-alarms",
     "felix-skill-calculator",
     "felix-skill-clock",
     "felix-skill-timers",
@@ -526,6 +527,21 @@ dependencies = [
 [package.metadata]
 requires-dist = [
     { name = "felix-protocol", editable = "packages/protocol" },
+    { name = "pydantic", specifier = ">=2.14.4" },
+]
+
+[[package]]
+name = "felix-skill-alarms"
+version = "0.1.0"
+source = { editable = "plugins/skill/alarms" }
+dependencies = [
+    { name = "felix-sdk" },
+    { name = "pydantic" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "felix-sdk", editable = "packages/sdk" },
     { name = "pydantic", specifier = ">=2.14.4" },
 ]
 
