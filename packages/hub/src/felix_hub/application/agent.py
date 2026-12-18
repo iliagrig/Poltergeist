@@ -10,7 +10,7 @@ from datetime import UTC, date, datetime, tzinfo
 from typing import Final
 from zoneinfo import ZoneInfo
 
-from pydantic import JsonValue, ValidationError
+from pydantic import BaseModel, JsonValue, ValidationError
 
 from felix_hub.application.commands import CommandRegistry, Scheduler, TurnContext
 from felix_hub.application.conversation import Exchange
@@ -325,14 +325,24 @@ def readable(result: JsonValue, home: tzinfo) -> JsonValue:
     if reply is None:
         return result
     zone = getattr(reply, "zone", None)
-    here = zone if isinstance(zone, ZoneInfo) else home
-    fields = reply.model_dump(mode="json")
-    for name, value in reply:
-        if isinstance(value, datetime):
-            fields[name] = _when(value.astimezone(here))
-        elif isinstance(value, date):
-            fields[name] = f"{WEEKDAYS[value.weekday()]} {value:%Y-%m-%d}"
-    return fields
+    return _readable(
+        reply, reply.model_dump(mode="json"), zone if isinstance(zone, ZoneInfo) else home
+    )
+
+
+def _readable(value: object, written: JsonValue, zone: tzinfo) -> JsonValue:
+    """`written`, `value` as JSON, with each instant and date in it, even in a list, readable."""
+    match value, written:
+        case datetime(), _:
+            return _when(value.astimezone(zone))
+        case date(), _:
+            return f"{WEEKDAYS[value.weekday()]} {value:%Y-%m-%d}"
+        case BaseModel(), dict():
+            return {name: _readable(field, written[name], zone) for name, field in value}
+        case tuple() | list(), list():
+            return [_readable(item, said, zone) for item, said in zip(value, written, strict=True)]
+        case _:
+            return written
 
 
 def _when(moment: datetime) -> str:
