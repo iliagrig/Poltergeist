@@ -1,7 +1,7 @@
 """A voice turn: hear a phrase, answer it, speak the answer. See docs/architecture/voice.md."""
 
 import re
-from collections.abc import AsyncIterable, AsyncIterator, Callable, Iterator
+from collections.abc import AsyncIterable, AsyncIterator, Callable, Iterator, Sequence
 from contextlib import contextmanager
 from dataclasses import replace
 from typing import Final
@@ -36,9 +36,15 @@ class Voice:
         with _stage("speech to text"):
             return await self._stt.transcribe(phrase, self._assistant.languages)
 
-    async def answer(self, transcript: Transcript, *, actor: Actor) -> Answer:
+    @property
+    def judges_follow_ups(self) -> bool:
+        return self._assistant.judges_follow_ups
+
+    async def answer(
+        self, transcript: Transcript, *, actor: Actor, follow_up: bool = False
+    ) -> Answer:
         return await self._assistant.answer(
-            transcript.text, actor=actor, heard_in=transcript.language
+            transcript.text, actor=actor, heard_in=transcript.language, follow_up=follow_up
         )
 
     async def speak(
@@ -60,14 +66,22 @@ def addressed(transcript: Transcript, wake: Wake) -> Transcript | None:
     None if a doubtful wake's transcript doesn't name the word. A sure wake keeps all of such a
     transcript: speech to text may have misspelled the name.
     """
+    after = named(transcript, wake.spellings)
+    if after is None and wake.sure:
+        return transcript
+    return after
+
+
+def named(transcript: Transcript, spellings: Sequence[str]) -> Transcript | None:
+    """The words after the name, if one of the first words is one of its `spellings`."""
     words = [(_plain(word.group()), word.end()) for word in re.finditer(r"\w+", transcript.text)]
-    names = [[_plain(word) for word in re.findall(r"\w+", spelling)] for spelling in wake.spellings]
+    names = [[_plain(word) for word in re.findall(r"\w+", spelling)] for spelling in spellings]
     for start in range(min(NAMED_WITHIN, len(words))):
         for name in names:
             if name and [word for word, _ in words[start : start + len(name)]] == name:
                 _, end = words[start + len(name) - 1]
                 return replace(transcript, text=re.sub(r"^\W+", "", transcript.text[end:]))
-    return transcript if wake.sure else None
+    return None
 
 
 def _plain(word: str) -> str:

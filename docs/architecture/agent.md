@@ -140,7 +140,7 @@ Follow-ups:
 - **The window:** 8 s from the end of the answer's audio. Speech must start within it; the phrase may run longer. Each answered follow-up opens another.
 - **The hub opens it:** `turn_end` carries `listen` after a spoken answer, and only while an agent runs, as only the agent judges follow-ups. Nothing heard, a dropped wake, an ignored follow-up or `failed`: no window.
 - **Straight to the agent:** a follow-up skips the fast path, which can't tell who «который час?» was for.
-- **The name:** a follow-up that names Felix among its first three words is addressed: the hub strips the name, and the turn goes on like a wake's, fast path first.
+- **The name:** a follow-up that names Felix among its first three words, spelled as in the node's last wake, is addressed: the hub strips the name, and the turn goes on like a wake's, fast path first.
 - **For someone else:** the agent calls `ignore` as its first output. The turn ends without `speak`, the window closes, and the hub logs one INFO line without the words. When in doubt, silence: a missed follow-up costs saying «Феликс»; an answer to someone else interrupts them.
 - **Text first:** an `ignore` after text or a command just ends the turn: neither can be taken back.
 - **An announcement** closes the window: a phrase mustn't record it.

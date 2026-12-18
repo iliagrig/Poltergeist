@@ -33,6 +33,10 @@ from_hub = TypeAdapter[HubMessage](HubMessage)
             ' "wake": {"score": 0.64, "sure": false, "spellings": ["феликс", "felix"]}}',
             PhraseStart(turn=1, wake=Wake(score=0.64, sure=False, spellings=("феликс", "felix"))),
         ),
+        (
+            '{"type": "phrase_start", "turn": 2, "follow_up": true}',
+            PhraseStart(turn=2, follow_up=True),
+        ),
         ('{"type": "phrase_end", "turn": 1}', PhraseEnd(turn=1)),
     ],
 )
@@ -46,6 +50,7 @@ def test_a_node_message_is_picked_by_its_type(json: str, message: BaseModel) -> 
     [
         ('{"type": "speak", "turn": 1, "sample_rate": 24000}', Speak(turn=1, sample_rate=24_000)),
         ('{"type": "turn_end", "turn": 1, "failed": false}', TurnEnd(turn=1)),
+        ('{"type": "turn_end", "turn": 1, "listen": 8}', TurnEnd(turn=1, listen=8)),
         ('{"type": "welcome", "token": "t0k3n"}', Welcome(token="t0k3n")),
         ('{"type": "announce", "sample_rate": 24000}', Announce(sample_rate=24_000)),
         ('{"type": "announce_end"}', AnnounceEnd()),
@@ -81,6 +86,16 @@ def test_a_hub_message_is_picked_by_its_type(json: str, message: BaseModel) -> N
 def test_anything_else_from_a_node_is_refused(json: str) -> None:
     with pytest.raises(ValidationError):
         from_node.validate_json(json)
+
+
+def test_a_phrase_says_its_a_follow_up_only_if_it_is() -> None:
+    assert "follow_up" not in PhraseStart(turn=1).model_dump_json()
+
+
+@pytest.mark.parametrize("listen", [0, -8])
+def test_a_node_listens_a_while_or_not_at_all(listen: float) -> None:
+    with pytest.raises(ValidationError):
+        TurnEnd(turn=1, listen=listen)
 
 
 @pytest.mark.parametrize("name", ["kitchen", "ilias-macbook-pro", "pi4", "a" * 63])

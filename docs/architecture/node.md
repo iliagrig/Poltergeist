@@ -102,7 +102,7 @@ hub → node  {"type": "welcome", "token": "…"}   # only to a node that joins,
 - The node numbers turns, one at a time: the next `phrase_start` waits for `turn_end`.
 - `phrase_start` carries `wake` when the [wake word](wakeword.md#api) started the phrase.
 - `listen`: seconds the node hears the room once the answer has played. Speech that starts within them goes up with `follow_up`: [conversation](agent.md#conversation). A node without VAD ignores it.
-- Binary frames belong to the open phrase, `speak` or `announce`. Nothing heard: `turn_end` without `speak`.
+- Binary frames belong to the open phrase, `speak` or `announce`. `speak` comes with the first audio: nothing heard or nothing to say, `turn_end` without it.
 - The hub announces only between turns. Enter or the wake word during an announcement waits for its end, and the phrase starts there: without the audio from before the word.
 - `failed`: the hub couldn't answer aloud. The node says so its own way: a message on the Mac, a beep on a Pi.
 - Anything else is a protocol error: the hub closes the connection with a reason the node prints.

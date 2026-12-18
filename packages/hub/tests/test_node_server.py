@@ -13,9 +13,10 @@ from websockets.frames import CloseCode
 from websockets.typing import Subprotocol
 
 from felix_hub.adapters import node_server
-from felix_hub.adapters.node_server import NodeServer
+from felix_hub.adapters.node_server import LISTEN, NodeServer
 from felix_hub.adapters.state_files import StateFiles
 from felix_hub.application.access import INVITE_FOR, Access
+from felix_hub.application.agent import Agent
 from felix_hub.application.assistant import Answer, Assistant
 from felix_hub.application.commands import CommandRegistry
 from felix_hub.application.intents import Intent
@@ -40,7 +41,8 @@ from felix_protocol import (
     Welcome,
 )
 from felix_runtime.state import directory
-from felix_sdk import Plugin, Transcript
+from felix_sdk import LanguageModel, Plugin, ToolCall, Transcript
+from felix_sdk.testing import FakeLanguageModel
 
 SECOND = b"\x01\x00" * SAMPLE_RATE
 TICK = Transcript("tick", "ru")
@@ -59,7 +61,8 @@ class Tick:
         return Intent("clock.tick") if text == "tick" else None
 
 
-def assistant() -> Assistant:
+def assistant(model: LanguageModel | None = None) -> Assistant:
+    """Knows «tick»; with a `model`, an agent answers the rest."""
     plugin = Plugin("clock")
 
     @plugin.command()
@@ -68,7 +71,9 @@ def assistant() -> Assistant:
 
     replies = Replies(Packs(), default="en", zone=None)
     jobs = Jobs(InMemory(), replies)
-    return Assistant(Tick(), CommandRegistry(plugin.commands.values()), replies, jobs)
+    commands = CommandRegistry(plugin.commands.values())
+    agent = Agent(model, commands, jobs, zone=lambda: UTC) if model else None
+    return Assistant(Tick(), commands, replies, jobs, agent=agent)
 
 
 class Ears:
@@ -115,12 +120,16 @@ class Hub(NamedTuple):
 
 
 def run[T](
-    test: Callable[[Hub], Awaitable[T]], ears: Ears | None = None, mouth: Mouth | None = None
+    test: Callable[[Hub], Awaitable[T]],
+    ears: Ears | None = None,
+    mouth: Mouth | None = None,
+    *,
+    model: LanguageModel | None = None,
 ) -> T:
-    """`test` against a hub on a free port."""
+    """`test` against a hub on a free port; with an agent on `model` if given."""
 
     async def main() -> T:
-        voice = Voice(assistant(), ears or Ears(), mouth or Mouth())
+        voice = Voice(assistant(model), ears or Ears(), mouth or Mouth())
         access = Access(StateFiles(directory()))
         server = NodeServer(voice, access)
         async with server.serving("127.0.0.1", 0) as url:
@@ -147,8 +156,10 @@ async def node(
     return connection
 
 
-async def say(connection: ClientConnection, turn: int, *audio: bytes) -> None:
-    await connection.send(PhraseStart(turn=turn).model_dump_json())
+async def say(
+    connection: ClientConnection, turn: int, *audio: bytes, follow_up: bool = False
+) -> None:
+    await connection.send(PhraseStart(turn=turn, follow_up=follow_up).model_dump_json())
     for chunk in audio:
         await connection.send(chunk)
     await connection.send(PhraseEnd(turn=turn).model_dump_json())
@@ -222,6 +233,81 @@ def test_a_sure_wake_is_answered_even_if_the_name_is_misheard() -> None:
     sure = Wake(score=0.91, sure=True, spellings=("феликс",))
     got = run(lambda hub: woken(hub, sure))
     assert got[-2:] == [b"ru|ru done", TurnEnd(turn=1)]
+
+
+async def followed_up(
+    hub: Hub, ears: Ears, heard: str, wake: Wake | None = None
+) -> tuple[list[HubMessage | bytes], list[HubMessage | bytes]]:
+    """What the hub sends for a turn, then for a follow-up `heard` as given."""
+    async with await node(hub) as connection:
+        await connection.send(PhraseStart(turn=1, wake=wake).model_dump_json())
+        await connection.send(SECOND)
+        await connection.send(PhraseEnd(turn=1).model_dump_json())
+        first = await answer(connection)
+        ears.heard = Transcript(heard, "ru")
+        await say(connection, 2, SECOND, follow_up=True)
+        return first, await answer(connection)
+
+
+def test_a_spoken_answer_lets_a_follow_up_come_without_the_name(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    ears = Ears()
+    model = FakeLanguageModel([["Токио: 22:05."]])
+    first, second = run(lambda hub: followed_up(hub, ears, "и в Токио"), ears, model=model)
+    assert first[-1] == TurnEnd(turn=1, listen=LISTEN)
+    assert second == [
+        Speak(turn=2, sample_rate=24_000),
+        "ru|Токио: 22:05".encode(),
+        TurnEnd(turn=2, listen=LISTEN),
+    ]
+    assert model.asked[0].messages[-1].text.endswith("\nFollow-up: yes")
+    assert "mac > и в Токио\nmac < Токио: 22:05.\n" in capsys.readouterr().out
+
+
+@pytest.mark.parametrize(
+    ("ears", "capabilities"),
+    [
+        (Ears(Transcript("", None)), tuple(Capability)),
+        (Ears(RuntimeError("invalid key")), tuple(Capability)),
+        (Ears(), {Capability.AUDIO_IN}),
+    ],
+    ids=["nothing heard", "failed", "no audio out"],
+)
+def test_no_follow_up_can_come_without_a_spoken_answer(
+    ears: Ears, capabilities: Collection[Capability]
+) -> None:
+    got = run(
+        lambda hub: turn(hub, SECOND, capabilities=capabilities), ears, model=FakeLanguageModel([])
+    )
+    assert isinstance(end := got[-1], TurnEnd)
+    assert end.listen is None
+
+
+def test_a_follow_up_for_someone_else_ends_the_turn_without_a_word(
+    capsys: pytest.CaptureFixture[str], caplog: pytest.LogCaptureFixture
+) -> None:
+    caplog.set_level(logging.DEBUG)
+    ears = Ears()
+    model = FakeLanguageModel([[ToolCall("1", "ignore", {})]])
+    _, second = run(lambda hub: followed_up(hub, ears, "Маша, одевайся"), ears, model=model)
+    assert second == [TurnEnd(turn=2)]
+    assert "Маша" not in capsys.readouterr().out
+    infos = [r.getMessage() for r in caplog.records if r.levelno == logging.INFO]
+    assert "mac: follow-up not for Felix: dropped" in infos
+    assert not [line for line in infos if "Маша" in line]
+
+
+def test_a_follow_up_that_names_felix_goes_the_usual_way() -> None:
+    ears = Ears(Transcript("Феликс, tick", "ru"))
+    model = FakeLanguageModel([])
+    _, second = run(lambda hub: followed_up(hub, ears, "Феликс, tick", DOUBTFUL), ears, model=model)
+    assert second == [
+        Speak(turn=2, sample_rate=24_000),
+        b"ru|ru done",
+        TurnEnd(turn=2, listen=LISTEN),
+    ]
+    assert not model.asked, "the fast path answered"
 
 
 def test_turns_follow_one_another() -> None:
