@@ -24,6 +24,7 @@ class FakeJobs:
         announce: Reply | None = None,
         run: JobHandler | None = None,
         args: BaseModel | None = None,
+        elsewhere: bool = False,
     ) -> Job:
         if (announce is None) == (run is None):
             raise ValueError("a job needs a reply to say or a handler to run")
@@ -32,6 +33,7 @@ class FakeJobs:
             at=at,
             announce=None if announce is None else announce.model_dump(mode="json"),
             args=None if args is None else args.model_dump(mode="json"),
+            elsewhere=elsewhere,
         )
         if run is not None:
             same = (kept for kept in self.jobs if (kept.at, kept.args) == (job.at, job.args))

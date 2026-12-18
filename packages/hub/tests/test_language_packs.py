@@ -381,3 +381,14 @@ def test_tomorrow_is_the_future_to_a_message_that_doesnt_tell_it(day: date, said
     assert (
         replies.outcome(Succeeded(result=WeekdayOf(date=day).model_dump(mode="json")), "ru") == said
     )
+
+
+@pytest.mark.parametrize(
+    ("language", "said"),
+    [
+        ("en", "Sorry, I'm saying it here: the bedroom speaker is off."),
+        ("ru", "Извини, говорю отсюда: колонка «bedroom» выключена."),
+    ],
+)
+def test_a_job_said_elsewhere_says_whose_it_was(language: str, said: str) -> None:
+    assert Replies(PACKS, default="en", zone=UTC).said_elsewhere("bedroom", language) == said

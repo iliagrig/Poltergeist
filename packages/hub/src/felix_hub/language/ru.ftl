@@ -3,6 +3,7 @@
 done = Готово.
 not_understood = Не понимаю.
 failed = Не получилось.
+said_elsewhere = Извини, говорю отсюда: колонка «{ $node }» выключена.
 
 ## Reply kinds
 

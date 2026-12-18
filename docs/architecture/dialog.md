@@ -76,13 +76,14 @@ A reply kind is a result the hub knows how to say in every language. Kinds live 
 | `no_timers` | | There are no timers. | Таймеров нет. |
 | `which_timer` | | There are several timers: say which, by its duration. | Таймеров несколько: скажите, на сколько тот, что отменить. |
 
-The hub's own messages, needed by every turn:
+The hub's own messages:
 
 | Message | When | en | ru |
 |---|---|---|---|
 | `done` | Success with no kind to say | Done. | Готово. |
 | `not_understood` | No command matched, and no [agent](agent.md) runs | I don't understand. | Не понимаю. |
 | `failed` | Any failure, the agent's before it said anything too | That didn't work. | Не получилось. |
+| `said_elsewhere` | After a [job](jobs.md#flow) said on another node, its own being off; `node`: its own | Sorry, I'm saying it here: the bedroom speaker is off. | Извини, говорю отсюда: колонка «bedroom» выключена. |
 
 - A result is either a reply kind, possibly subclassed to add fields for other callers, or the plugin's own model.
 - A kind joins the vocabulary when a plugin needs it and it isn't specific to that plugin. Its PR adds its message to every pack.
