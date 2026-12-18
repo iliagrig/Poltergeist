@@ -150,7 +150,7 @@ Follow-ups:
 
 | Part | Holds | Changes |
 |---|---|---|
-| System | Who Felix is. Speech, not text: one or two short sentences, no markdown, lists or links; only the answer, no working out. Act only through tools; say so when none fits, never pretend. Compute through tools: arithmetic, the time elsewhere, days between dates. Earlier turns come first: a phrase may lean on them, and their commands are done. Ask back in a few words when a request is ambiguous: the node hears the answer. A follow-up may be meant for someone else in the room: unless it's clearly for you, call `ignore` | Never |
+| System | Who Felix is. Speech, not text: one or two short sentences, no markdown, lists or links; only the answer, no working out. Act only through tools; say so when none fits, never pretend. Compute through tools: arithmetic, the time elsewhere, days between dates. Earlier turns come first: a phrase may lean on them, their commands are done, and their replies stand: the calls behind them aren't shown. Ask back in a few words when a request is ambiguous: the node hears the answer. A follow-up may be meant for someone else in the room: unless it's clearly for you, call `ignore` | Never |
 | Tools | Every command: `clock-now`, its docstring, its arguments' JSON Schema. Then `ignore`, which says nothing | When plugins change |
 | Conversation | The node's earlier turns: each phrase as a user message, each reply as an assistant one | A turn appends two |
 | Message | The phrase, the language to answer in, the home's time and zone: `Thursday 2026-12-17 14:05, Europe/Vienna`; `Follow-up: yes` for a phrase without the name | Every turn |
@@ -366,8 +366,8 @@ expected = "ignore"
 
 ```
 $ uv run poe evals-agent        # every provider whose key is set; cents
-agent anthropic en: 35 phrases, right 34, wrong 0, missed 0, others' follow-ups answered 1 of 10, Felix's ignored 0 of 5, language 24 of 26, speakable 25, first sentence 1.86 s median, at most 3.67
-agent anthropic ru: 35 phrases, right 35, wrong 0, missed 0, others' follow-ups answered 0 of 10, Felix's ignored 0 of 5, language 25 of 25, speakable 25, first sentence 1.74 s median, at most 4.43
+agent anthropic en: 35 phrases, right 35, wrong 0, missed 0, others' follow-ups answered 0 of 10, Felix's ignored 0 of 5, language 24 of 25, speakable 25, first sentence 1.50 s median, at most 2.63
+agent anthropic ru: 35 phrases, right 35, wrong 0, missed 0, others' follow-ups answered 0 of 10, Felix's ignored 0 of 5, language 25 of 25, speakable 25, first sentence 1.30 s median, at most 2.92
 ```
 
 | Measure | Fails when |
