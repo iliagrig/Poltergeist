@@ -1,4 +1,4 @@
-from datetime import UTC, date, datetime, timedelta, timezone
+from datetime import UTC, date, datetime, time, timedelta, timezone
 from decimal import Decimal
 from importlib.resources import files
 from pathlib import Path
@@ -7,8 +7,10 @@ from zoneinfo import ZoneInfo
 import pytest
 
 from felix_hub.adapters.fluent_packs import (
+    ALARM_LISTED,
     CONDITION_MESSAGES,
     DATE_WITH_YEAR,
+    DAYS_MESSAGES,
     EXPRESSION_MESSAGES,
     UNIT_MESSAGES,
     FluentPacks,
@@ -16,14 +18,24 @@ from felix_hub.adapters.fluent_packs import (
 from felix_hub.application.replies import HUB_MESSAGES, KINDS, Replies
 from felix_protocol import (
     REPLY_KINDS,
+    WEEKDAYS,
+    AlarmCancelled,
+    AlarmInPast,
+    AlarmRinging,
+    Alarms,
+    AlarmSet,
     Calculated,
     CannotCalculate,
     CurrentTime,
     DaysUntil,
+    ListedAlarm,
+    NoAlarms,
     NoForecast,
+    NoSuchAlarm,
     NoSuchTimer,
     NoTimers,
     Reply,
+    SoonestAlarmCancelled,
     SoonestTimerCancelled,
     Succeeded,
     TimeIn,
@@ -34,12 +46,16 @@ from felix_protocol import (
     WeatherNow,
     WeatherOn,
     WeekdayOf,
+    WhichAlarm,
     WhichTimer,
 )
 
 THURSDAY = date(2026, 12, 17)
 PACKS = FluentPacks(files("felix_hub") / "language", today=lambda: THURSDAY)
 VIENNA_WINTER = timezone(timedelta(hours=1))
+VIENNA = ZoneInfo("Europe/Vienna")
+TOMORROW_AT_7 = datetime(2026, 12, 18, 7, tzinfo=VIENNA)
+WORKDAYS = frozenset(WEEKDAYS[:5])
 SAMPLES: dict[type[Reply], Reply] = {
     CurrentTime: CurrentTime(time=datetime(2026, 12, 13, 13, 5, tzinfo=UTC)),
     TimeIn: TimeIn(time=datetime(2026, 12, 13, 13, 5, tzinfo=UTC), zone=ZoneInfo("Asia/Tokyo")),
@@ -60,6 +76,15 @@ SAMPLES: dict[type[Reply], Reply] = {
     SoonestTimerCancelled: SoonestTimerCancelled(duration=timedelta(minutes=5)),
     NoSuchTimer: NoSuchTimer(duration=timedelta(minutes=10)),
     WhichTimer: WhichTimer(),
+    AlarmSet: AlarmSet(at=TOMORROW_AT_7),
+    AlarmInPast: AlarmInPast(at=TOMORROW_AT_7),
+    AlarmRinging: AlarmRinging(at=TOMORROW_AT_7),
+    Alarms: Alarms(alarms=(ListedAlarm(at=TOMORROW_AT_7, days=WORKDAYS),)),
+    NoAlarms: NoAlarms(),
+    AlarmCancelled: AlarmCancelled(at=TOMORROW_AT_7),
+    SoonestAlarmCancelled: SoonestAlarmCancelled(at=TOMORROW_AT_7),
+    NoSuchAlarm: NoSuchAlarm(time=time(7)),
+    WhichAlarm: WhichAlarm(),
 }
 
 
@@ -76,6 +101,8 @@ def test_every_pack_has_every_message(language: str) -> None:
         | {DATE_WITH_YEAR}
         | set(EXPRESSION_MESSAGES.values())
         | CONDITION_MESSAGES
+        | DAYS_MESSAGES
+        | {ALARM_LISTED}
     )
 
 
@@ -392,3 +419,101 @@ def test_tomorrow_is_the_future_to_a_message_that_doesnt_tell_it(day: date, said
 )
 def test_a_job_said_elsewhere_says_whose_it_was(language: str, said: str) -> None:
     assert Replies(PACKS, default="en", zone=UTC).said_elsewhere("bedroom", language) == said
+
+
+AM = "\N{NARROW NO-BREAK SPACE}AM"
+PM = "\N{NARROW NO-BREAK SPACE}PM"
+
+
+@pytest.mark.parametrize(
+    ("reply", "ru", "en"),
+    [
+        (
+            AlarmSet(at=datetime(2026, 12, 18, 6, tzinfo=UTC)),
+            "Будильник на завтра, 07:00.",
+            f"Alarm set for tomorrow at 7:00{AM}.",
+        ),
+        (
+            AlarmSet(at=datetime(2026, 12, 17, 19, tzinfo=VIENNA)),
+            "Будильник на сегодня, 19:00.",
+            f"Alarm set for today at 7:00{PM}.",
+        ),
+        (
+            AlarmSet(at=datetime(2026, 12, 25, 7, tzinfo=VIENNA)),
+            "Будильник на 25 декабря, 07:00.",
+            f"Alarm set for December 25 at 7:00{AM}.",
+        ),
+        (
+            AlarmSet(at=TOMORROW_AT_7.replace(hour=6, minute=30), days=WORKDAYS),
+            "Будильник по будням, 06:30.",
+            f"Alarm set on weekdays at 6:30{AM}.",
+        ),
+        (
+            AlarmSet(at=TOMORROW_AT_7, days=frozenset(WEEKDAYS)),
+            "Будильник каждый день, 07:00.",
+            f"Alarm set every day at 7:00{AM}.",
+        ),
+        (
+            AlarmSet(at=TOMORROW_AT_7, days=frozenset(WEEKDAYS[5:])),
+            "Будильник по выходным, 07:00.",
+            f"Alarm set on weekends at 7:00{AM}.",
+        ),
+        (
+            AlarmSet(at=TOMORROW_AT_7, days=frozenset({"wednesday", "monday"})),
+            "Будильник по понедельникам и средам, 07:00.",
+            f"Alarm set on Mondays and Wednesdays at 7:00{AM}.",
+        ),
+        (
+            AlarmInPast(at=datetime(2026, 12, 17, 7, tzinfo=VIENNA)),
+            "Сегодня уже позже 07:00.",
+            f"It's already past 7:00{AM} today.",
+        ),
+        (
+            AlarmInPast(at=datetime(2026, 12, 16, 7, tzinfo=VIENNA)),
+            "16 декабря уже прошло.",
+            "December 16 has already passed.",
+        ),
+        (AlarmRinging(at=TOMORROW_AT_7), "Будильник, 07:00.", f"Alarm: 7:00{AM}."),
+        (
+            Alarms(alarms=(ListedAlarm(at=TOMORROW_AT_7),)),
+            "Будильник: завтра в 07:00.",
+            f"Alarm: tomorrow at 7:00{AM}.",
+        ),
+        (
+            Alarms(
+                alarms=(
+                    ListedAlarm(at=TOMORROW_AT_7.replace(hour=6, minute=30), days=WORKDAYS),
+                    ListedAlarm(at=TOMORROW_AT_7),
+                )
+            ),
+            "Будильники: по будням в 06:30 и завтра в 07:00.",
+            f"Alarms: on weekdays at 6:30{AM} and tomorrow at 7:00{AM}.",
+        ),
+        (NoAlarms(), "Будильников нет.", "There are no alarms."),
+        (
+            AlarmCancelled(at=TOMORROW_AT_7),
+            "Отменил будильник на завтра, 07:00.",
+            f"Alarm for tomorrow at 7:00{AM} cancelled.",
+        ),
+        (
+            SoonestAlarmCancelled(at=TOMORROW_AT_7, days=WORKDAYS),
+            "Отменил ближайший будильник по будням, 07:00.",
+            f"Soonest alarm on weekdays at 7:00{AM} cancelled.",
+        ),
+        (
+            NoSuchAlarm(time=time(7)),
+            "Будильника на 07:00 нет.",
+            f"There's no alarm for 7:00{AM}.",
+        ),
+    ],
+)
+def test_an_alarm_is_said_with_its_day_and_the_homes_time(reply: Reply, ru: str, en: str) -> None:
+    replies = Replies(PACKS, default="en", zone=VIENNA)
+    result = Succeeded(result=reply.model_dump(mode="json"))
+    assert (replies.outcome(result, "ru"), replies.outcome(result, "en")) == (ru, en)
+
+
+def test_a_list_is_said_only_through_a_function(tmp_path: Path) -> None:
+    (tmp_path / "en.ftl").write_text("listed = On { $days }.\n")
+    with pytest.raises(TypeError, match="DAYS"):
+        FluentPacks(tmp_path).say("en", "listed", {"days": ["monday"]})

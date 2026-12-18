@@ -75,6 +75,15 @@ A reply kind is a result the hub knows how to say in every language. Kinds live 
 | `no_such_timer` | `duration`: as said | There's no timer for 10 minutes. | Таймера на 10 минут нет. |
 | `no_timers` | | There are no timers. | Таймеров нет. |
 | `which_timer` | | There are several timers: say which, by its duration. | Таймеров несколько: скажите, на сколько тот, что отменить. |
+| `alarm_set` | `at`: its first ring; `days` it repeats on, none: once | Alarm set for tomorrow at 7:00 AM. Alarm set on weekdays at 6:30 AM. | Будильник на завтра, 07:00. Будильник по будням, 06:30. |
+| `alarm_in_past` | `at`: the time asked for, gone | It's already past 7:00 AM today. | Сегодня уже позже 07:00. |
+| `alarm_ringing` | `at`: the time it was set for | Alarm: 7:00 AM. | Будильник, 07:00. |
+| `alarms` | `alarms`: each one's next ring `at` and `days`, soonest first | Alarms: on weekdays at 6:30 AM and tomorrow at 7:00 AM. | Будильники: по будням в 06:30 и завтра в 07:00. |
+| `alarm_cancelled` | `at`, `days`: as set | Alarm for tomorrow at 7:00 AM cancelled. | Отменил будильник на завтра, 07:00. |
+| `soonest_alarm_cancelled` | `at`, `days`: as set | Soonest alarm for tomorrow at 7:00 AM cancelled. | Отменил ближайший будильник на завтра, 07:00. |
+| `no_such_alarm` | `time`: as said | There's no alarm for 7:00 AM. | Будильника на 07:00 нет. |
+| `no_alarms` | | There are no alarms. | Будильников нет. |
+| `which_alarm` | | There are several alarms: say which, by its time. | Будильников несколько: скажите, на какое время тот, что отменить. |
 
 The hub's own messages:
 
@@ -124,7 +133,17 @@ weekday_of = { WHEN($date) ->
 time_in = { PLACE($zone) }: { DATETIME($time, timeStyle: "short") }.
 ```
 
-- Instants are said in the home time zone, or in the kind's `zone`. `PLACE` names a zone by its city, from CLDR: «Токио».
+- Instants are said in the home time zone, or in the kind's `zone`. `PLACE` names a zone by its city, from CLDR: «Токио». A time of day is said as CLDR writes it short: «07:00», "7:00 AM".
+- `DAYS` says weekdays through the pack's `days_*` and `day_*` messages: «каждый день», «по будням», «по понедельникам и средам». None selects as `once`. `ALARMS` lists alarms, each through the pack's `alarm_listed`; `COUNT` selects on how many a list has:
+
+```ftl
+alarms = { COUNT($alarms) -> [one] Будильник *[other] Будильники }: { ALARMS($alarms) }.
+alarm_listed = { DAYS($days) ->
+        [once] { WHEN($at) -> [tomorrow] завтра *[other] { DATE($at) } }
+       *[other] { DAYS($days) }
+    } в { DATETIME($at, timeStyle: "short") }
+```
+
 - `EXPRESSION` says an [arithmetic expression](intents.md#arguments) through the pack's `expression_*` messages, its numbers as the language writes them:
 
 ```ftl

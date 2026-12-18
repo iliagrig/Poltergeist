@@ -1,13 +1,13 @@
 import ast
 from collections.abc import Callable, Mapping, Sequence
-from datetime import date, timedelta
+from datetime import date, datetime, time, timedelta
 from decimal import Decimal
 from importlib.resources.abc import Traversable
 from typing import Any, Final, cast, get_args
 from zoneinfo import ZoneInfo
 
 from babel import Locale
-from babel.dates import format_date, format_skeleton, get_timezone_location
+from babel.dates import format_date, format_skeleton, format_time, get_timezone_location
 from babel.lists import format_list
 from babel.numbers import format_decimal
 from babel.units import format_unit
@@ -16,7 +16,7 @@ from fluent.runtime.types import FluentType, fluent_number
 from fluent.syntax import ast as fluent
 
 from felix_hub.application.replies import Arg
-from felix_protocol import Condition
+from felix_protocol import WEEKDAYS, Condition
 from felix_protocol.arithmetic import parse
 
 UNIT_MESSAGES: Final = frozenset({"unit_hour", "unit_minute", "unit_second"})
@@ -41,6 +41,18 @@ CONDITION_MESSAGES: Final = frozenset(
     f"condition_{condition}" for condition in get_args(Condition.__value__)
 )
 """Each pack's word for each weather `CONDITION`: «пасмурно»."""
+DAYS_MESSAGES: Final = frozenset(
+    {"days_every", "days_workdays", "days_weekend", "days_some"}
+    | {f"day_{day}" for day in WEEKDAYS}
+)
+"""Each pack's words for the weekdays `DAYS` says: «по будням», «по { $list }», «средам»."""
+DAY_GROUPS: Final = {
+    WEEKDAYS: "days_every",
+    WEEKDAYS[:5]: "days_workdays",
+    WEEKDAYS[5:]: "days_weekend",
+}
+ALARM_LISTED: Final = "alarm_listed"
+"""Each pack's words for an alarm `ALARMS` lists: «по будням в 06:30»."""
 
 
 class FluentPacks:
@@ -54,7 +66,9 @@ class FluentPacks:
     a zone by its city, from CLDR: «Токио». `EXPRESSION` says an arithmetic expression in the
     pack's `expression_*` messages: «15% от 200». `TEMPERATURE` says degrees Celsius as CLDR does:
     «3 °C»; `CONDITION`, the weather in the pack's `condition_*` word. A reply starts with
-    a capital letter.
+    a capital letter. `DAYS` says weekdays: `once` for none, for a pack to select on, else
+    «по будням» or «по понедельникам и средам» from the pack's `days_*` and `day_*` messages.
+    `ALARMS` lists alarms, each in the pack's `alarm_listed`; `COUNT`, how many a list has.
     See docs/architecture/dialog.md#language-packs.
     """
 
@@ -88,10 +102,7 @@ class FluentPacks:
         return self._messages[language]
 
     def say(self, language: str, message: str, args: Mapping[str, Arg]) -> str:
-        def said(durations: Sequence[timedelta], case: str) -> str:
-            words = [self._duration(language, duration, case) for duration in durations]
-            return format_list(words, locale=language)
-
+        said = self._durations_said(language)
         values = {name: _fluent(value, said) for name, value in args.items()}
         text = self._format(language, message, values)
         return text[:1].upper() + text[1:]  # an expression may open it: "the square root of…"
@@ -106,10 +117,17 @@ class FluentPacks:
             raise ExceptionGroup(f"{language}.ftl: can't say {message}", errors)
         return str(text)
 
+    def _durations_said(self, language: str) -> _Said:
+        def said(durations: Sequence[timedelta], case: str) -> str:
+            words = [self._duration(language, duration, case) for duration in durations]
+            return format_list(words, locale=language)
+
+        return said
+
     def _functions(self, language: str) -> dict[str, Callable[[Any], FluentType]]:
         def say_date(day: date) -> str:
             said = format_skeleton("MMMMd", day, locale=language)
-            if abs(day - self._today()) <= WITHOUT_YEAR:
+            if abs(_day(day) - self._today()) <= WITHOUT_YEAR:
                 return said
             return self._format(language, DATE_WITH_YEAR, {"date": said, "year": str(day.year)})
 
@@ -119,7 +137,7 @@ class FluentPacks:
             return format_date(day, "EEEE", locale=language)
 
         def when(day: date) -> str:
-            match (day - self._today()).days:
+            match (_day(day) - self._today()).days:
                 case 0:
                     return "today"
                 case 1:
@@ -139,6 +157,32 @@ class FluentPacks:
         def expression(said: str) -> str:
             return self._expression(language, parse(said))
 
+        def days(listed: _Listed) -> str:
+            chosen = tuple(listed.values)
+            if not chosen:
+                return "once"
+            if group := DAY_GROUPS.get(chosen):
+                return self._format(language, group, {})
+            names = [self._format(language, f"day_{day}", {}) for day in chosen]
+            return self._format(
+                language, "days_some", {"list": format_list(names, locale=language)}
+            )
+
+        def alarms(listed: _Listed) -> str:
+            said = self._durations_said(language)
+            items = [
+                self._format(
+                    language,
+                    ALARM_LISTED,
+                    {name: _fluent(value, said) for name, value in alarm.items()},
+                )
+                for alarm in listed.values
+            ]
+            return format_list(items, locale=language)
+
+        def count(listed: _Listed) -> FluentType:
+            return fluent_number(len(listed.values))
+
         functions = {
             "DURATION": _duration,
             "DATE": say_date,
@@ -148,6 +192,9 @@ class FluentPacks:
             "EXPRESSION": expression,
             "TEMPERATURE": temperature,
             "CONDITION": condition,
+            "DAYS": days,
+            "ALARMS": alarms,
+            "COUNT": count,
         }
         # fluent.runtime's types ask for FluentType, yet it takes strings and numbers as well.
         return cast("dict[str, Callable[[Any], FluentType]]", functions)
@@ -195,6 +242,26 @@ class _Durations(FluentType):
         return self.said(self.values, self.case)
 
 
+class _Time(FluentType):
+    """A time of day, as CLDR writes it short: «07:30», "7:30 AM"."""
+
+    def __init__(self, value: time) -> None:
+        self.value = value
+
+    def format(self, locale: Locale) -> str:
+        return format_time(self.value, format="short", locale=locale)
+
+
+class _Listed(FluentType):
+    """Weekdays or alarms: `DAYS`, `ALARMS` and `COUNT` say them."""
+
+    def __init__(self, values: Sequence[Any]) -> None:
+        self.values = values
+
+    def format(self, locale: Locale) -> str:  # noqa: ARG002 - Fluent's signature
+        raise TypeError("say a list with DAYS, ALARMS or COUNT")
+
+
 def _fluent(value: Arg, said: _Said) -> object:
     """In a type Fluent takes: durations wrapped, a zone as its name, a decimal with every digit."""
     match value:
@@ -206,10 +273,24 @@ def _fluent(value: Arg, said: _Said) -> object:
             return value.key
         case timedelta():
             return _Durations([value], said)
+        case time():
+            return _Time(value)
         case list():
-            return _Durations(value, said)
+            return _list(value, said)
         case _:
             return value
+
+
+def _list(values: list[Arg], said: _Said) -> FluentType:
+    """Durations for `DURATION`; anything else, even none, for `DAYS`, `ALARMS` and `COUNT`."""
+    if values and all(isinstance(value, timedelta) for value in values):
+        return _Durations(cast("list[timedelta]", values), said)
+    return _Listed(values)
+
+
+def _day(value: date) -> date:
+    """An instant's day, as said where it is."""
+    return value.date() if isinstance(value, datetime) else value
 
 
 def _duration(durations: object, case: object = NOMINATIVE) -> FluentType:
