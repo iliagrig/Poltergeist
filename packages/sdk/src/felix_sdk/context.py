@@ -13,7 +13,8 @@ class Context(Protocol):
 
     @property
     def jobs(self) -> Jobs:
-        """Replies to say later on the caller's node, such as a timer's end."""
+        """Replies to say later on the caller's node, such as a timer's end, or handlers to run
+        then, such as an alarm's."""
         ...
 
     @property

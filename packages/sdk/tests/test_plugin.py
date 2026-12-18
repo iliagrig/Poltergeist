@@ -128,3 +128,18 @@ def test_names_are_unique_and_snake_case() -> None:
         plugin.command()(noop)
     with pytest.raises(ValueError, match="snake_case"):
         Plugin("Clock")
+
+
+def test_a_job_handler_is_no_command() -> None:
+    plugin = Plugin("alarms")
+
+    @plugin.job
+    async def ring(ctx: Context) -> Started:
+        return Started(ends_at=NOON if ctx.actor.node == "test" else NOON + timedelta(hours=1))
+
+    assert list(plugin.job_handlers) == ["alarms.ring"]
+    assert plugin.commands == {}
+    ran = asyncio.run(plugin.job_handlers["alarms.ring"].run(FakeContext(), None))
+    assert ran == {"ends_at": "2026-12-13T12:00:00Z"}
+    with pytest.raises(ValueError, match="already registered"):
+        plugin.job(ring)

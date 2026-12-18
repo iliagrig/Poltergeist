@@ -54,6 +54,16 @@ ending = TimerElapsed(duration=timer.duration)
 await ctx.jobs.schedule(datetime.now(UTC) + timer.duration, announce=ending)
 ```
 
+Or a handler to run then, whose reply Felix says. A repeating alarm sets its next ring there; neither phrases nor the agent can call it:
+
+```python
+@plugin.job
+async def ring(alarm: Ring, ctx: Context) -> AlarmRinging: ...
+
+
+await ctx.jobs.schedule(at, run=ring, args=alarm)
+```
+
 `ctx.jobs.scheduled()` lists the plugin's jobs from that node, soonest first; `ctx.jobs.cancel(job)` cancels one. How: [jobs](../architecture/jobs.md).
 
 ## Settings

@@ -9,7 +9,8 @@ from felix_sdk.providers import Factory, Provider, provider_from
 
 
 class Plugin:
-    """Commands and providers under one name. The hub finds it through `felix.plugins`.
+    """Commands, job handlers and providers under one name. The hub finds it through
+    `felix.plugins`.
 
     `config` is the model of the plugin's settings, under `[plugins.<name>]` in the config file;
     handlers and factories get them by asking for a parameter of that type.
@@ -21,11 +22,17 @@ class Plugin:
         self.name = name
         self.config_model = config
         self._commands: dict[str, Command] = {}
+        self._job_handlers: dict[str, Command] = {}
         self._providers: dict[type, Provider] = {}
 
     @property
     def commands(self) -> Mapping[str, Command]:
         return MappingProxyType(self._commands)
+
+    @property
+    def job_handlers(self) -> Mapping[str, Command]:
+        """Handlers its jobs run once due, by `<plugin>.<function name>`."""
+        return MappingProxyType(self._job_handlers)
 
     @property
     def providers(self) -> Mapping[type, Provider]:
@@ -43,6 +50,15 @@ class Plugin:
             return handler
 
         return register
+
+    def job[H: Handler](self, handler: H) -> H:
+        """Registers `handler` for this plugin's jobs to run once due and returns it unchanged.
+        Unlike a command's, neither phrases nor the agent can call it."""
+        job = command_from(self.name, handler, (), self.config_model)
+        if job.spec.name in self._job_handlers:
+            raise ValueError(f"job handler {job.spec.name!r} is already registered")
+        self._job_handlers[job.spec.name] = job
+        return handler
 
     def provider[F: Factory](self, factory: F) -> F:
         """Registers `factory` for the port its return annotation names and returns it unchanged."""

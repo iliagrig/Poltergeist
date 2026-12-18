@@ -1,4 +1,4 @@
-"""Replies left for later, kept across restarts and said once due. See docs/architecture/jobs.md."""
+"""Work left for later, kept across restarts and done once due. See docs/architecture/jobs.md."""
 
 import asyncio
 import logging
@@ -12,9 +12,10 @@ from typing import Final, NoReturn, Protocol
 from pydantic import AwareDatetime, BaseModel, JsonValue
 
 from felix_hub.application.assistant import Answer
+from felix_hub.application.commands import CommandRegistry, TurnContext
 from felix_hub.application.replies import KINDS, Replies
-from felix_protocol import Actor, Reply, Succeeded
-from felix_sdk import Job
+from felix_protocol import Actor, Failed, Reply, Succeeded
+from felix_sdk import Job, JobHandler
 
 log = logging.getLogger(__name__)
 
@@ -31,7 +32,10 @@ class Scheduled(BaseModel, frozen=True):
     actor: Actor
     language: str
     """The turn's, so the reply is said in it."""
-    announce: JsonValue
+    announce: JsonValue = None
+    run: str | None = None
+    """A handler, `<plugin>.<function>`, to run once due instead: its reply is said."""
+    args: JsonValue = None
 
 
 class JobStore(Protocol):
@@ -62,11 +66,20 @@ class Announcer(Protocol):
 
 
 class Jobs:
-    """Every plugin's jobs: `of` gives a command its own, `run` says each once due."""
+    """Every plugin's jobs: `of` gives a command its own, `run` does each once due."""
 
-    def __init__(self, store: JobStore, replies: Replies, *, grace: float = GRACE) -> None:
+    def __init__(
+        self,
+        store: JobStore,
+        replies: Replies,
+        handlers: CommandRegistry | None = None,
+        *,
+        grace: float = GRACE,
+    ) -> None:
+        """`handlers`: the plugins' `@plugin.job`s, by `<plugin>.<function>`."""
         self._store = store
         self._replies = replies
+        self._handlers = handlers or CommandRegistry(())
         self._grace = grace
         self._jobs = {job.id: job for job in store.load()}
         self._due: set[str] = set()
@@ -77,21 +90,38 @@ class Jobs:
         """A command's view: its plugin's jobs, scheduled from its actor's node."""
         return PluginJobs(self, plugin, actor, language)
 
-    def schedule(
-        self, plugin: str, actor: Actor, language: str, at: datetime, announce: Reply
+    def schedule(  # noqa: PLR0913 - the plugin's view gives the first three
+        self,
+        plugin: str,
+        actor: Actor,
+        language: str,
+        at: datetime,
+        *,
+        announce: Reply | None = None,
+        run: JobHandler | None = None,
+        args: BaseModel | None = None,
     ) -> Job:
         if at.tzinfo is None:
             raise ValueError(f"{plugin} scheduled a job at {at} without a time zone")
-        if announce.kind not in KINDS:
+        if (announce is None) == (run is None):
+            raise ValueError(f"{plugin} scheduled a job without a reply or a handler, or both")
+        if announce is not None and announce.kind not in KINDS:
             raise ValueError(f"{plugin} scheduled {announce.kind!r}, which isn't a reply kind")
+        handler = None if run is None else f"{plugin}.{run.__name__}"
+        if handler is not None and handler not in self._handlers:
+            raise ValueError(f"{plugin} scheduled {handler}, which isn't its @plugin.job")
         job = Scheduled(
             id=uuid.uuid4().hex,
             at=at.astimezone(UTC),
             plugin=plugin,
             actor=actor,
             language=language,
-            announce=announce.model_dump(mode="json"),
+            announce=None if announce is None else announce.model_dump(mode="json"),
+            run=handler,
+            args=None if args is None else args.model_dump(mode="json"),
         )
+        if handler is not None and (kept := self._same(job)):
+            return _seen(kept)  # a handler run again after a restart sets the same next job
         self._store.save([*self._jobs.values(), job])  # kept before it counts
         self._jobs[job.id] = job
         self._changed.set()
@@ -114,14 +144,14 @@ class Jobs:
         return True
 
     async def run(self, announcer: Announcer) -> NoReturn:
-        """Says each job once due, until cancelled."""
+        """Does each job once due, until cancelled."""
         async with asyncio.TaskGroup() as saying:
             while True:
                 self._changed.clear()
                 now = datetime.now(UTC)
                 for job in [job for job in self._waiting() if job.at <= now]:
                     self._due.add(job.id)
-                    saying.create_task(self._say(job, announcer))
+                    saying.create_task(self._do(job, announcer))
                 soonest = min((job.at for job in self._waiting()), default=None)
                 with suppress(TimeoutError):
                     async with asyncio.timeout(_seconds_until(soonest)):
@@ -130,11 +160,17 @@ class Jobs:
     def _waiting(self) -> list[Scheduled]:
         return [job for job in self._jobs.values() if job.id not in self._due]
 
-    async def _say(self, job: Scheduled, announcer: Announcer) -> None:
+    def _same(self, job: Scheduled) -> Scheduled | None:
+        return next((kept for kept in self._jobs.values() if _key(kept) == _key(job)), None)
+
+    async def _do(self, job: Scheduled, announcer: Announcer) -> None:
+        """Runs its handler even if it's too late to say: a repeating one sets the next."""
         late = (datetime.now(UTC) - job.at).total_seconds()
-        text = ""
+        text: str | None = ""
         try:
-            text = self._replies.outcome(Succeeded(result=job.announce), job.language)
+            text = await self._text(job)
+            if text is None:
+                return
             answer = Answer(text, self._replies.pack_for(job.language))
             said = late < self._grace and await announcer.announce(
                 job.actor.node, answer, within=self._grace - late
@@ -151,6 +187,18 @@ class Jobs:
             log.exception("%s: a job of %s crashed: %s", job.actor.node, job.plugin, text)
         finally:
             self._forget(job)
+
+    async def _text(self, job: Scheduled) -> str | None:
+        """What to say: its reply, or its handler's; None if the handler failed."""
+        if job.run is None:
+            return self._replies.outcome(Succeeded(result=job.announce), job.language)
+        jobs = self.of(job.plugin, job.actor, job.language)
+        context = TurnContext(job.actor, jobs, self._replies.zone)
+        outcome = await self._handlers.invoke(job.run, job.args, context)
+        if isinstance(outcome, Failed):
+            log.warning("%s: %s failed, so its job says nothing", job.actor.node, job.run)
+            return None
+        return self._replies.outcome(outcome, job.language)
 
     def _forget(self, job: Scheduled) -> None:
         self._jobs.pop(job.id, None)
@@ -170,8 +218,17 @@ class PluginJobs:
     actor: Actor
     language: str
 
-    async def schedule(self, at: datetime, *, announce: Reply) -> Job:
-        return self.jobs.schedule(self.plugin, self.actor, self.language, at, announce)
+    async def schedule(
+        self,
+        at: datetime,
+        *,
+        announce: Reply | None = None,
+        run: JobHandler | None = None,
+        args: BaseModel | None = None,
+    ) -> Job:
+        return self.jobs.schedule(
+            self.plugin, self.actor, self.language, at, announce=announce, run=run, args=args
+        )
 
     async def scheduled(self) -> list[Job]:
         return self.jobs.scheduled(self.plugin, self.actor.node)
@@ -182,7 +239,12 @@ class PluginJobs:
 
 def _seen(job: Scheduled) -> Job:
     """As the plugin sees it."""
-    return Job(id=job.id, at=job.at, announce=job.announce)
+    return Job(id=job.id, at=job.at, announce=job.announce, args=job.args)
+
+
+def _key(job: Scheduled) -> tuple[object, ...]:
+    """What makes two jobs the same, ids aside."""
+    return (job.plugin, job.actor.node, job.at, job.run, job.args)
 
 
 def _seconds_until(at: datetime | None) -> float | None:
