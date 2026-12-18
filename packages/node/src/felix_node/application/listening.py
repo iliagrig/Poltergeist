@@ -13,6 +13,8 @@ from felix_sdk import VoiceActivityDetector
 
 WAIT: Final = 5.0
 """Seconds without any speech that end a phrase: nothing was said."""
+PRE_ROLL: Final = 0.3
+"""Seconds of a follow-up's audio before its speech was heard: VAD hears a word's start late."""
 
 
 class DetectionError(Exception):
@@ -29,9 +31,40 @@ class Listener:
         """Else a phrase lasts as long as its recording."""
         return self._vad is not None
 
-    def phrase(self, recording: AsyncIterable[bytes], *, before: Sequence[bytes] = ()) -> Phrase:
-        """`before`: audio already recorded, such as the wake word; the pause counts after it."""
-        return Phrase(recording, self._vad, self._pause, before)
+    def phrase(
+        self,
+        recording: AsyncIterable[bytes],
+        *,
+        before: Sequence[bytes] = (),
+        speaking: bool = False,
+    ) -> Phrase:
+        """`before`: audio already recorded, such as the wake word; the pause counts after it.
+
+        `speaking`: `before` holds speech, so the pause may come at once.
+        """
+        return Phrase(recording, self._vad, self._pause, before, speaking=speaking)
+
+    async def speech(
+        self, recording: AsyncIterable[bytes], *, within: float
+    ) -> tuple[bytes, ...] | None:
+        """The audio from `PRE_ROLL` before speech up to where it was heard, if it starts within
+        `within` seconds; else, or without VAD, None."""
+        if self._vad is None:
+            return None
+        with _detecting():
+            speech = self._vad.listen()
+        room = int(PRE_ROLL * SAMPLE_RATE) * 2
+        earlier = b""
+        waited = 0  # samples
+        async for chunk in recording:
+            with _detecting():
+                if speech(chunk):
+                    return (earlier, chunk) if earlier else (chunk,)
+            earlier = (earlier + chunk)[-room:]
+            waited += len(chunk) // 2
+            if waited >= within * SAMPLE_RATE:
+                return None
+        return None
 
 
 class Phrase:
@@ -43,11 +76,14 @@ class Phrase:
         vad: VoiceActivityDetector | None,
         pause: float,
         before: Sequence[bytes] = (),
+        *,
+        speaking: bool = False,
     ) -> None:
         self._recording = recording
         self._vad = vad
         self._pause = pause
         self._before = before
+        self._speaking = speaking
         self._recorded = False
         self._sounded = False
         self.ended = asyncio.Event()
@@ -63,7 +99,9 @@ class Phrase:
         audio: AsyncIterator[bytes] = (self._noted(chunk) async for chunk in self._recording)
         if self._vad:
             longest = LONGEST_PHRASE - sum(map(len, self._before)) / 2 / SAMPLE_RATE
-            audio = until_pause(audio, self._vad, self._pause, longest=longest)
+            audio = until_pause(
+                audio, self._vad, self._pause, longest=longest, heard=self._speaking
+            )
         async for chunk in audio:
             yield chunk
         self.ended.set()
@@ -80,11 +118,14 @@ async def until_pause(
     pause: float,
     *,
     longest: float = LONGEST_PHRASE,
+    heard: bool = False,
 ) -> AsyncIterator[bytes]:
-    """`audio` up to `pause` without speech after speech, `WAIT` without any, or `longest`."""
+    """`audio` up to `pause` without speech after speech, `WAIT` without any, or `longest`.
+
+    `heard`: speech came before `audio`.
+    """
     with _detecting():
         speech = vad.listen()
-    heard = False
     quiet = total = 0  # samples: seconds would add up rounding errors
     async for chunk in audio:
         yield chunk

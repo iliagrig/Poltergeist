@@ -15,7 +15,7 @@ from websockets.typing import Subprotocol
 
 from felix_node.adapters import hub_link
 from felix_node.adapters.hub_link import HubLink, HubRefusedError, JoinError, join
-from felix_node.application.talk import HubUnreachableError, Outcome, TurnError
+from felix_node.application.talk import Ended, HubUnreachableError, Outcome, TurnError
 from felix_protocol import (
     SUBPROTOCOL,
     Announce,
@@ -196,11 +196,11 @@ def run[T](test: Callable[[], Awaitable[T]]) -> T:
 def test_a_phrase_goes_to_the_hub_and_its_answer_plays(capsys: pytest.CaptureFixture[str]) -> None:
     hub, speaker = Hub(), Speaker()
 
-    async def talk() -> Outcome:
+    async def talk() -> Ended:
         async with hub.serving() as port, linked(port) as link:
             return await link.turn(phrase(AUDIO, AUDIO), speaker)
 
-    assert run(talk) == Outcome.ANSWERED
+    assert run(talk) == Ended(Outcome.ANSWERED)
     assert hub.hellos == [Hello(node="mac", capabilities=frozenset(Capability))]
     assert hub.got == [PhraseStart(turn=1), AUDIO, AUDIO, PhraseEnd(turn=1)]
     assert speaker.played == [(b"answer", 24_000)]
@@ -223,6 +223,25 @@ def test_a_woken_phrase_tells_the_hub_what_woke_it() -> None:
         PhraseStart(turn=2),
     ]
     assert "wake" not in starts[1], "after Enter, the field is absent"
+
+
+async def listens(connection: ServerConnection, message: NodeMessage) -> None:
+    """As a hub with an agent does: the answer, then 8 s for a follow-up."""
+    if isinstance(message, PhraseEnd):
+        await connection.send(Speak(turn=message.turn, sample_rate=24_000).model_dump_json())
+        await connection.send(b"answer")
+        await connection.send(TurnEnd(turn=message.turn, listen=8).model_dump_json())
+
+
+def test_a_follow_up_says_so_and_its_answer_may_open_another_window() -> None:
+    hub = Hub(listens)
+
+    async def talk() -> Ended:
+        async with hub.serving() as port, linked(port) as link:
+            return await link.turn(phrase(AUDIO), Speaker(), follow_up=True)
+
+    assert run(talk) == Ended(Outcome.ANSWERED, listen=8)
+    assert hub.got[0] == PhraseStart(turn=1, follow_up=True)
 
 
 def test_a_turn_logs_how_long_the_answer_took_to_start(caplog: pytest.LogCaptureFixture) -> None:
@@ -275,13 +294,13 @@ async def announces_meanwhile(connection: ServerConnection, message: NodeMessage
 def test_an_announcement_that_crosses_a_phrase_plays_and_the_turn_goes_on() -> None:
     hub, speaker = Hub(announces_meanwhile), Speaker()
 
-    async def talk() -> Outcome:
+    async def talk() -> Ended:
         async with hub.serving() as port, linked(port, speaker) as link:
-            outcome = await link.turn(phrase(AUDIO), speaker)
+            ended = await link.turn(phrase(AUDIO), speaker)
             await link.quiet()
-            return outcome
+            return ended
 
-    assert run(talk) == Outcome.ANSWERED
+    assert run(talk) == Ended(Outcome.ANSWERED)
     assert sorted(speaker.played) == [(b"answer", 24_000), (b"timer", 16_000)]
 
 
@@ -321,11 +340,11 @@ def test_a_turn_ends_when_the_hub_ends_it(
 ) -> None:
     hub = Hub(script)
 
-    async def talk() -> list[Outcome]:
+    async def talk() -> list[Ended]:
         async with hub.serving() as port, linked(port) as link:
             return [await link.turn(said, Speaker()), await link.turn(phrase(AUDIO), Speaker())]
 
-    assert run(talk) == [outcome, outcome]
+    assert run(talk) == [Ended(outcome)] * 2
     assert [got for got in hub.got if isinstance(got, PhraseEnd)] == [
         PhraseEnd(turn=1),
         PhraseEnd(turn=2),
@@ -531,13 +550,13 @@ def test_a_link_lost_mid_answer_stops_the_speaker() -> None:
 def test_a_failing_speaker_fails_the_turn_but_keeps_the_link() -> None:
     hub = Hub()
 
-    async def talk() -> tuple[bool, Outcome]:
+    async def talk() -> tuple[bool, Ended]:
         async with hub.serving() as port, linked(port) as link:
             with pytest.raises(TurnError, match=r"^the speaker failed: no output device$"):
                 await link.turn(phrase(AUDIO), Speaker(fails=OSError("no output device")))
             return link.online, await link.turn(phrase(AUDIO), Speaker())
 
-    assert run(talk) == (True, Outcome.ANSWERED)
+    assert run(talk) == (True, Ended(Outcome.ANSWERED))
     assert len(hub.connections) == 1
 
 

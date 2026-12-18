@@ -4,6 +4,7 @@ See docs/architecture/node.md.
 """
 
 from collections.abc import AsyncIterable
+from dataclasses import dataclass
 from enum import Enum, auto
 from typing import Protocol
 
@@ -15,6 +16,13 @@ class Outcome(Enum):
     NOTHING_HEARD = auto()
     FAILED = auto()
     """The hub couldn't answer aloud; its console says why."""
+
+
+@dataclass(frozen=True)
+class Ended:
+    outcome: Outcome
+    listen: float | None = None
+    """Seconds to hear the room for a follow-up, now that the answer has played."""
 
 
 class TurnError(Exception):
@@ -40,10 +48,15 @@ class Hub(Protocol):
         ...
 
     async def turn(
-        self, phrase: AsyncIterable[bytes], speaker: Speaker, *, wake: Wake | None = None
-    ) -> Outcome:
+        self,
+        phrase: AsyncIterable[bytes],
+        speaker: Speaker,
+        *,
+        wake: Wake | None = None,
+        follow_up: bool = False,
+    ) -> Ended:
         """Streams the phrase as it's recorded and plays the answer as it arrives.
 
-        `wake`: the wake word started it.
+        `wake`: the wake word started it. `follow_up`: speech started it, once an answer played.
         """
         ...

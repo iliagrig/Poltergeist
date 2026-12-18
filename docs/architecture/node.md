@@ -20,6 +20,7 @@ felix-node: connected to ws://127.0.0.1:8765 as mac
 Say "Феликс" or press Enter: talk, a pause: done, Ctrl-D: quit
 listening…        # Enter, "который час", a pause; the answer plays
 turn 1: first audio in 0.21 s
+still listening…  # 8 s for "а в Токио?" without the name
 ```
 
 ## Flow
@@ -101,7 +102,7 @@ hub → node  {"type": "welcome", "token": "…"}   # only to a node that joins,
 - The node connects; the hub never dials a node. A hub on a VPS reaches a home node through NAT, with no ports open at home.
 - The node numbers turns, one at a time: the next `phrase_start` waits for `turn_end`.
 - `phrase_start` carries `wake` when the [wake word](wakeword.md#api) started the phrase.
-- `listen`: seconds the node hears the room once the answer has played. Speech that starts within them goes up with `follow_up`: [conversation](agent.md#conversation). A node without VAD ignores it.
+- `listen`: seconds the node hears the room once the answer has played. Speech that starts within them goes up with `follow_up`: [conversation](agent.md#conversation). Enter closes the window and starts a phrase as ever; a follow-up left unanswered prints nothing. A node without VAD ignores it.
 - Binary frames belong to the open phrase, `speak` or `announce`. `speak` comes with the first audio: nothing heard or nothing to say, `turn_end` without it.
 - The hub announces only between turns. Enter or the wake word during an announcement waits for its end, and the phrase starts there: without the audio from before the word.
 - `failed`: the hub couldn't answer aloud. The node says so its own way: a message on the Mac, a beep on a Pi.

@@ -1,4 +1,5 @@
-"""Enter or the wake word starts a phrase; a pause or Enter ends it.
+"""Enter or the wake word starts a phrase, and so does speech right after an answer; a pause or
+Enter ends it.
 
 See docs/architecture/node.md#goal and docs/architecture/wakeword.md#goal.
 """
@@ -6,7 +7,7 @@ See docs/architecture/node.md#goal and docs/architecture/wakeword.md#goal.
 import asyncio
 import sys
 import threading
-from collections.abc import AsyncIterator, Callable
+from collections.abc import AsyncIterator, Callable, Sequence
 from dataclasses import replace
 from typing import Any, Protocol
 
@@ -39,6 +40,7 @@ async def talk(
     """Until Ctrl-D: each phrase goes to the hub, and its answer plays.
 
     With a `waker`, the mic stays open between turns: the word starts a phrase, as Enter does.
+    With VAD, speech right after an answer starts one too, if the hub asks for it.
     """
     await _Console(hub, listener, speaker, record, waker).run()
 
@@ -89,8 +91,15 @@ class _Console:
                 woken = replace(woken, before=()) if woken else None
             if recording is None and (recording := _opened(self._record)) is None:
                 continue
-            if await self._turn(recording, woken):
+            listen = await self._turn(recording, woken)
+            while listen and not self._quitting:
+                listen = await self._follow_up(listen)
+            if self._quitting:
                 return
+
+    @property
+    def _quitting(self) -> bool:
+        return self._key.done() and self._key.result() is None
 
     async def _woken(self, recording: Recording | None) -> Woken | None:
         """What woke the node; None once a key is pressed."""
@@ -106,29 +115,74 @@ class _Console:
         await asyncio.wait([waking])
         return None
 
-    async def _turn(self, recording: Recording, woken: Woken | None) -> bool:
-        """Whether the user quit during it."""
-        _say(f"woke: {woken.wake.score:.2f}" if woken else "listening…")
-        phrase = self._listener.phrase(recording, before=woken.before if woken else ())
-        wake = woken.wake if woken else None
-        asking = asyncio.create_task(self._hub.turn(phrase, self._speaker, wake=wake))
+    async def _follow_up(self, listen: float) -> float | None:
+        """Hears the room `listen` seconds: speech that starts within them is a follow-up. Enter
+        closes it, to start a phrase as ever. Returns the next window's seconds, if one opens."""
+        if (recording := _opened(self._record)) is None:
+            return None
+        _say("still listening…")
+        hearing = asyncio.create_task(self._listener.speech(recording, within=listen))
+        either: set[asyncio.Future[Any]] = {self._key, hearing}
+        await asyncio.wait(either, return_when=asyncio.FIRST_COMPLETED)
+        if not hearing.done():  # a key: the main loop takes it
+            hearing.cancel()
+            await asyncio.wait([hearing])
+            recording.stop()
+            return None
+        try:
+            before = hearing.result()
+        except DetectionError as error:
+            before = None
+            _error(f"felix-node: {error}")
+        if before is None or await self._hub.quiet():  # silence, or it heard an announcement
+            recording.stop()
+            return None
+        if not self._hub.online:
+            recording.stop()
+            _error("felix-node: hub unreachable")
+            return None
+        return await self._turn(recording, follow_up=before)
+
+    async def _turn(
+        self,
+        recording: Recording,
+        woken: Woken | None = None,
+        *,
+        follow_up: Sequence[bytes] | None = None,
+    ) -> float | None:
+        """Seconds to hear the room for a follow-up once it's over, if the hub asks for it.
+
+        `follow_up`: the audio from just before the speech that started one.
+        """
+        if follow_up is None:
+            _say(f"woke: {woken.wake.score:.2f}" if woken else "listening…")
+        before = follow_up if follow_up is not None else woken.before if woken else ()
+        phrase = self._listener.phrase(recording, before=before, speaking=follow_up is not None)
+        asking = asyncio.create_task(
+            self._hub.turn(
+                phrase,
+                self._speaker,
+                wake=woken.wake if woken else None,
+                follow_up=follow_up is not None,
+            )
+        )
         ended = asyncio.create_task(phrase.ended.wait())
         either: set[asyncio.Future[Any]] = {self._key, ended, asking}
         await asyncio.wait(either, return_when=asyncio.FIRST_COMPLETED)
         recording.stop()
         ended.cancel()
-        quitting = self._key.done() and self._key.result() is None
-        if self._key.done() and not quitting:
+        if self._key.done() and not self._quitting:
             self._key = _next(self._keys)  # that Enter ended the phrase; the next starts another
         try:
-            outcome = await asking
+            turn = await asking
         except HubUnreachableError as error:
             _error(f"felix-node: hub unreachable: {error}")
         except (TurnError, DetectionError) as error:
             _error(f"felix-node: {error}")
         else:
-            _report(outcome, silent=phrase.silent)
-        return quitting
+            _report(turn.outcome, silent=phrase.silent, follow_up=follow_up is not None)
+            return turn.listen if self._listener.ends_on_pause else None
+        return None
 
 
 def _prompt(listener: Listener, waker: Waker | None) -> str:
@@ -145,11 +199,12 @@ def _opened(record: Callable[[], Recording]) -> Recording | None:
         return None
 
 
-def _report(outcome: Outcome, *, silent: bool) -> None:
+def _report(outcome: Outcome, *, silent: bool, follow_up: bool) -> None:
+    """A follow-up that got no answer was for someone else, as likely as not: nothing to say."""
     if silent:
         hint = f": allow it in {MIC_SETTINGS}" if sys.platform == "darwin" else ""
         _error(f"felix-node: the microphone sent only silence{hint}")
-    elif outcome is Outcome.NOTHING_HEARD:
+    elif outcome is Outcome.NOTHING_HEARD and not follow_up:
         _say("(nothing heard)")
     elif outcome is Outcome.FAILED:
         _error("felix-node: the hub couldn't answer; its console says why")
