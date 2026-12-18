@@ -2,6 +2,7 @@
 
 from felix_protocol import (
     SAMPLE_RATE,
+    WEEKDAYS,
     Actor,
     Arithmetic,
     Calculated,
@@ -22,7 +23,9 @@ from felix_protocol import (
     TwelveHour,
     WeatherNow,
     WeatherOn,
+    Weekday,
     WeekdayOf,
+    Weekdays,
     WhichTimer,
 )
 from felix_sdk.commands import Command, CommandError
@@ -50,6 +53,7 @@ from felix_sdk.settings import secret
 
 __all__ = [
     "SAMPLE_RATE",
+    "WEEKDAYS",
     "Actor",
     "Arithmetic",
     "Calculated",
@@ -91,7 +95,9 @@ __all__ = [
     "WakeWordDetector",
     "WeatherNow",
     "WeatherOn",
+    "Weekday",
     "WeekdayOf",
+    "Weekdays",
     "WhichTimer",
     "Woke",
     "secret",
