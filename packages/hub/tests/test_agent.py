@@ -1,7 +1,7 @@
 import asyncio
 import logging
 from collections.abc import AsyncIterator, Mapping, Sequence
-from datetime import UTC, date, datetime, tzinfo
+from datetime import UTC, date, datetime, timedelta, tzinfo
 from zoneinfo import ZoneInfo
 
 import pytest
@@ -15,7 +15,7 @@ from felix_hub.application.conversation import Conversations
 from felix_hub.application.intents import Intent
 from felix_hub.application.jobs import InMemory, Jobs
 from felix_hub.application.replies import Arg, Replies
-from felix_protocol import Actor, CurrentTime, TimeIn, WeekdayOf
+from felix_protocol import Actor, Alarms, CurrentTime, ListedAlarm, TimeIn, WeekdayOf
 from felix_sdk import (
     CommandError,
     Context,
@@ -179,6 +179,15 @@ def test_results_need_no_computing() -> None:
     assert readable(victory_day, VIENNA) == {"kind": "weekday_of", "date": "Sunday 2027-05-09"}
     assert readable({"seconds": 3}, VIENNA) == {"seconds": 3}
     assert readable({"kind": "current_time"}, VIENNA) == {"kind": "current_time"}
+
+
+def test_instants_in_a_list_need_no_computing_either() -> None:
+    alarm = ListedAlarm(at=NOW + timedelta(days=1), days=frozenset({"friday", "monday"}))
+    alarms = Alarms(alarms=(alarm,)).model_dump(mode="json")
+    assert readable(alarms, VIENNA) == {
+        "kind": "alarms",
+        "alarms": [{"at": "Friday 2026-12-18 14:05", "days": ["monday", "friday"]}],
+    }
 
 
 def test_the_calls_of_a_step_run_together_and_answer_together() -> None:
