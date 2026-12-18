@@ -29,6 +29,7 @@ from felix_hub.adapters.plugins import (
     start_text_to_speech,
 )
 from felix_hub.adapters.state_files import StateFiles
+from felix_hub.adapters.system_zone import system_zone
 from felix_hub.adapters.zones import Zones
 from felix_hub.application.access import INVITE_FOR, Access
 from felix_hub.application.agent import Agent
@@ -68,7 +69,7 @@ async def build_assistant(
         for plugin in active
         for command in plugin.commands.values()
     )
-    zone = config.hub.zone
+    zone = config.hub.zone or system_zone()
 
     def today() -> date:
         return datetime.now(zone).date()

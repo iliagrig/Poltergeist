@@ -9,6 +9,7 @@ from collections.abc import AsyncIterable, AsyncIterator, Callable, Collection, 
 from contextlib import asynccontextmanager
 from datetime import UTC, datetime
 from pathlib import Path
+from zoneinfo import ZoneInfo
 
 import pytest
 from pydantic import BaseModel, SecretStr
@@ -427,3 +428,22 @@ def test_chat_prints_the_agents_answer_to_what_the_fast_path_misses(
     monkeypatch.setattr(sys, "stdin", io.StringIO("кто написал «Войну и мир»\n"))
     assert bootstrap.main(["chat"]) == 0
     assert capsys.readouterr().out == "Лев Толстой.\n"
+
+
+@pytest.mark.usefixtures("home")
+def test_without_a_timezone_the_home_is_in_the_systems_zone(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    model = FakeLanguageModel([["Феликс."]])
+    plugin = Plugin("llm")
+
+    @plugin.provider
+    def provided() -> LanguageModel:
+        return model
+
+    installed(monkeypatch, letters(), plugin)
+    monkeypatch.setattr(bootstrap, "system_zone", lambda: ZoneInfo("Asia/Tokyo"))
+    monkeypatch.setattr(sys, "stdin", io.StringIO("как тебя зовут\n"))
+    assert bootstrap.main(["chat"]) == 0
+    [asked] = model.asked
+    assert "Asia/Tokyo" in str(asked.messages[-1])

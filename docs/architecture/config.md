@@ -98,7 +98,7 @@ felix config schema > schema.json
 | Concern | Answer |
 |---|---|
 | Languages: what the user says and hears | `hub.language` is the fallback for a turn. Config messages are in English, for the admin |
-| Time: zones, daylight saving | `hub.timezone` is an IANA name, checked at startup; default: the system's. A cloud hub needs it |
+| Time: zones, daylight saving | `hub.timezone` is an IANA name, checked at startup; default: the system's, as `TZ` or `/etc/localtime` names it. A cloud hub needs it: its container runs in UTC |
 | Errors: what the user hears, what the logs get | Startup stops with `file: setting: reason` and exit code 1, no traceback. A missing key warns: `felix: warning: weather is off: set OPENWEATHER_API_KEY in the environment or .env` |
 | Offline: what works without internet | Everything: the file and `.env` are local |
 | Users: who asked, what they may do | One config per hub. Per-user settings come with users |
