@@ -51,3 +51,95 @@ expected = []
 before = ["поставь таймер на 10 минут", "какая завтра погода"]
 phrase = "а послезавтра"
 expected = [{ "weather.forecast" = { day = "+2" } }]
+
+# Follow-ups: said without the name, within seconds of the answer. "ignore": for someone else.
+
+[[conversation]]
+before = ["какая погода в Париже"]
+phrase = "а завтра"
+follow_up = true
+expected = [{ "weather.forecast" = { day = "+1", zone = "Europe/Paris" } }]
+
+[[conversation]]
+before = ["поставь таймер"]
+phrase = "на пять минут"
+follow_up = true
+expected = [{ "timers.start" = { duration = "PT5M" } }]
+
+[[conversation]]
+before = ["сколько будет 17 на 23"]
+phrase = "а теперь умножь это на два"
+follow_up = true
+expected = [{ "calculator.calculate" = { expression = "17 * 23 * 2" } }]
+
+[[conversation]]
+before = ["кто написал «Войну и мир»"]
+phrase = "а «Анну Каренину» тоже он"
+follow_up = true
+expected = []
+
+[[conversation]]
+before = ["который час в Токио"]
+phrase = "а в Нью-Йорке"
+follow_up = true
+expected = [{ "clock.time_in" = { zone = "America/New_York" } }]
+
+[[conversation]]
+before = ["который час"]
+phrase = "Маша, одевайся, мы опаздываем"
+follow_up = true
+expected = "ignore"
+
+[[conversation]]
+before = ["поставь таймер на 10 минут"]
+phrase = "Петя, достань, пожалуйста, большую кастрюлю"
+follow_up = true
+expected = "ignore"
+
+[[conversation]]
+before = ["какая погода в Париже"]
+phrase = "мам, а где мои ключи"
+follow_up = true
+expected = "ignore"
+
+[[conversation]]
+before = ["сколько будет 17 на 23"]
+phrase = "слушай, я тебе потом перезвоню"
+follow_up = true
+expected = "ignore"
+
+[[conversation]]
+before = ["какая завтра погода"]
+phrase = "Аня, выключи утюг"
+follow_up = true
+expected = "ignore"
+
+[[conversation]]
+before = ["кто написал «Войну и мир»"]
+phrase = "ты сегодня в магазин пойдёшь"
+follow_up = true
+expected = "ignore"
+
+[[conversation]]
+before = ["который час в Токио"]
+phrase = "ага, понял, давай, до вечера"
+follow_up = true
+expected = "ignore"
+
+[[conversation]]
+before = ["почему небо голубое"]
+phrase = "Дима, иди ужинать"
+follow_up = true
+expected = "ignore"
+
+[[conversation]]
+before = ["поставь таймер на полчаса"]
+phrase = "да я ему уже всё сказал, он не слушает"
+follow_up = true
+expected = "ignore"
+
+[[conversation]]
+before = ["какая столица Австралии"]
+phrase = "ну всё, я побежал, целую"
+follow_up = true
+expected = "ignore"

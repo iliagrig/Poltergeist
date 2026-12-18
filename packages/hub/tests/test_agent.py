@@ -8,8 +8,8 @@ import pytest
 from pydantic import BaseModel
 
 from felix_hub.application import agent as agent_module
-from felix_hub.application.agent import SYSTEM, Agent, readable
-from felix_hub.application.assistant import Assistant
+from felix_hub.application.agent import IGNORE, SYSTEM, Agent, readable
+from felix_hub.application.assistant import Answer, Assistant
 from felix_hub.application.commands import CommandRegistry
 from felix_hub.application.conversation import Conversations
 from felix_hub.application.intents import Intent
@@ -27,7 +27,7 @@ from felix_sdk import (
     ToolCall,
     ToolResult,
 )
-from felix_sdk.testing import FakeLanguageModel
+from felix_sdk.testing import FakeLanguageModel, Step
 
 VIENNA = ZoneInfo("Europe/Vienna")
 NOW = datetime(2026, 12, 17, 13, 5, tzinfo=UTC)
@@ -142,7 +142,9 @@ def test_a_phrase_the_fast_path_misses_is_answered_as_the_llm_writes_it() -> Non
 def test_every_command_is_a_tool_by_its_name_docstring_and_arguments() -> None:
     model = FakeLanguageModel([["Ок."]])
     answered(model)
-    tools = {tool.name: tool for tool in model.asked[0].tools}
+    *commands, last = model.asked[0].tools
+    assert last == IGNORE
+    tools = {tool.name: tool for tool in commands}
     assert list(tools) == sorted(tools)
     assert tools["clock-now"] == Tool(
         "clock-now", "Tell the current time.", {"type": "object", "properties": {}}
@@ -251,6 +253,17 @@ def talk(assistant: Assistant, *turns: tuple[Actor, str]) -> list[str]:
     return asyncio.run(answers())
 
 
+def read_out(assistant: Assistant, text: str, *, follow_up: bool = True) -> Answer:
+    """Read to its end."""
+
+    async def answer() -> Answer:
+        answer = await assistant.answer(text, actor=ANN, heard_in="ru", follow_up=follow_up)
+        await answer.text()
+        return answer
+
+    return asyncio.run(answer())
+
+
 def test_the_agent_hears_the_nodes_conversation_the_fast_paths_turns_too() -> None:
     model = FakeLanguageModel([["Токио: 22:05."], ["Лев Толстой."]])
     talk(conversing(model), (ANN, "который час"), (ANN, "и в Токио"), (BOB, WAR_AND_PEACE))
@@ -281,6 +294,51 @@ def test_an_answer_not_read_to_its_end_stays_out_of_the_conversation() -> None:
     asyncio.run(cut_short())
     talk(assistant, (ANN, "когда он родился"))
     assert len(model.asked[1].messages) == 1
+
+
+def test_a_follow_up_skips_the_fast_path_and_says_it_came_without_the_name() -> None:
+    model = FakeLanguageModel([["Сейчас 14:05."]])
+    assert read_out(conversing(model), "который час").said == "Сейчас 14:05."
+    [asked] = model.asked
+    assert asked.messages[-1].text.endswith("Europe/Vienna\nFollow-up: yes")
+
+
+def test_a_follow_up_for_someone_else_says_nothing_runs_nothing_and_is_forgotten() -> None:
+    model = FakeLanguageModel(
+        [[ToolCall("1", "clock-wait", {"minutes": 1}), ToolCall("2", "ignore", {})], ["Ок."]]
+    )
+    assistant = conversing(model)
+    answer = read_out(assistant, "Маша, одевайся")
+    assert (answer.said, answer.ignored) == ("", True)
+    talk(assistant, (ANN, "когда он родился"))
+    assert len(model.asked[1].messages) == 1
+
+
+@pytest.mark.parametrize(
+    ("steps", "said"),
+    [
+        ([["Сейчас.", ToolCall("1", "ignore", {})]], "Сейчас."),
+        ([[ToolCall("1", "clock-now", {})], [ToolCall("2", "ignore", {})]], ""),
+    ],
+)
+def test_an_ignore_after_text_or_a_command_just_ends_the_turn(steps: list[Step], said: str) -> None:
+    answer = read_out(conversing(FakeLanguageModel(steps)), "и в Токио")
+    assert (answer.said, answer.ignored) == (said, False)
+
+
+def test_a_phrase_with_the_name_is_never_ignored() -> None:
+    model = FakeLanguageModel([[ToolCall("1", "ignore", {})]])
+    answer = read_out(conversing(model), WAR_AND_PEACE, follow_up=False)
+    assert (answer.said, answer.ignored) == ("", False)
+
+
+def test_without_an_agent_a_follow_up_goes_unanswered() -> None:
+    replies = Replies(Packs(), default="en", zone=VIENNA)
+    commands = CommandRegistry(clock().commands.values())
+    assistant = Assistant(TimeOnly(), commands, replies, Jobs(InMemory(), replies))
+    assert not assistant.judges_follow_ups
+    answer = read_out(assistant, "который час")
+    assert (answer.said, answer.ignored) == ("", True)
 
 
 def test_text_of_a_later_step_starts_a_sentence_of_its_own() -> None:

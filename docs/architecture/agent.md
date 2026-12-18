@@ -142,7 +142,7 @@ Follow-ups:
 - **Straight to the agent:** a follow-up skips the fast path, which can't tell who «который час?» was for.
 - **The name:** a follow-up that names Felix among its first three words is addressed: the hub strips the name, and the turn goes on like a wake's, fast path first.
 - **For someone else:** the agent calls `ignore` as its first output. The turn ends without `speak`, the window closes, and the hub logs one INFO line without the words. When in doubt, silence: a missed follow-up costs saying «Феликс»; an answer to someone else interrupts them.
-- **Text first:** an `ignore` after text is ignored, as the text is already spoken.
+- **Text first:** an `ignore` after text or a command just ends the turn: neither can be taken back.
 - **An announcement** closes the window: a phrase mustn't record it.
 - **The sign:** the Mac prints `still listening…`. A Pi's comes with the Pi node.
 
@@ -366,8 +366,8 @@ expected = "ignore"
 
 ```
 $ uv run poe evals-agent        # every provider whose key is set; cents
-agent anthropic en: 20 phrases, right 20, wrong 0, missed 0, language 18 of 20, speakable 20, first sentence 2.15 s median, at most 6.15
-agent anthropic ru: 20 phrases, right 20, wrong 0, missed 0, language 20 of 20, speakable 20, first sentence 1.89 s median, at most 6.76
+agent anthropic en: 35 phrases, right 34, wrong 0, missed 0, others' follow-ups answered 1 of 10, Felix's ignored 0 of 5, language 24 of 26, speakable 25, first sentence 1.86 s median, at most 3.67
+agent anthropic ru: 35 phrases, right 35, wrong 0, missed 0, others' follow-ups answered 0 of 10, Felix's ignored 0 of 5, language 25 of 25, speakable 25, first sentence 1.74 s median, at most 4.43
 ```
 
 | Measure | Fails when |
