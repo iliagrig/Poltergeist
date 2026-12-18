@@ -86,7 +86,12 @@ async def build_assistant(
     matcher = await SemanticMatcher.create(
         start_embedder(plugins, config), commands.specs, arguments, languages=packs.languages
     )
-    jobs = Jobs(store or InMemory(), replies)
+    handlers = CommandRegistry(
+        handler.configured(config.plugins[plugin.name])
+        for plugin in active
+        for handler in plugin.job_handlers.values()
+    )
+    jobs = Jobs(store or InMemory(), replies, handlers)
     detector = start_language_detector(plugins, config)
     model = start_language_model(plugins, config)
     agent = None if model is None else Agent(model, commands, jobs, zone=lambda: replies.zone)

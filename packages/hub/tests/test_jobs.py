@@ -5,6 +5,7 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 import pytest
+from pydantic import BaseModel
 
 from felix_hub.adapters.job_file import JobFile
 from felix_hub.application.assistant import Answer, Assistant
@@ -245,3 +246,98 @@ def test_a_broken_job_file_names_itself(tmp_path: Path) -> None:
     path.write_text('[{"id": "1"}]')
     with pytest.raises(StateError, match=r"jobs\.json"):
         JobFile(path).load()
+
+
+class Next(BaseModel):
+    at: datetime | None = None
+    """The next ring; none: it rings once."""
+
+
+def alarms() -> tuple[Plugin, list[str]]:
+    """A plugin whose job rings, says it rang, and sets its next ring; `ran` gets each actor."""
+    plugin = Plugin("alarms")
+    ran: list[str] = []
+
+    @plugin.job
+    async def ring(after: Next, ctx: Context) -> TimerElapsed:
+        ran.append(ctx.actor.node)
+        if after.at:
+            await ctx.jobs.schedule(after.at, run=ring, args=Next(at=after.at + timedelta(days=1)))
+        return ENDED
+
+    return plugin, ran
+
+
+def handled(plugin: Plugin, store: InMemory) -> Jobs:
+    return Jobs(store, REPLIES, CommandRegistry(plugin.job_handlers.values()))
+
+
+def due(ago: float, after: Next) -> Scheduled:
+    at = datetime.now(UTC) - timedelta(seconds=ago)
+    job = scheduled(at).model_copy(update={"plugin": "alarms", "announce": None})
+    return job.model_copy(update={"run": "alarms.ring", "args": after.model_dump(mode="json")})
+
+
+def test_a_due_handler_runs_as_its_actor_and_its_reply_is_said() -> None:
+    plugin, ran = alarms()
+    store, nodes = InMemory(), Nodes()
+    jobs = handled(plugin, store)
+
+    async def wait() -> None:
+        ring = plugin.job_handlers["alarms.ring"].handler
+        await jobs.of("alarms", KITCHEN, "ru").schedule(soon(), run=ring, args=Next())
+        await until(lambda: bool(nodes.said))
+
+    running(jobs, nodes, wait)
+    assert ran == ["kitchen"]
+    assert nodes.said == [("kitchen", "ru timer_elapsed", "ru")]
+    assert store.jobs == []
+
+
+@pytest.mark.parametrize("ago", [0, 61], ids=["due now", "too late to say"])
+def test_a_due_handler_sets_its_next_job_even_if_it_isnt_said(ago: float) -> None:
+    plugin, ran = alarms()
+    tomorrow = datetime.now(UTC) + timedelta(days=1)
+    store, nodes = InMemory([due(ago, Next(at=tomorrow))]), Nodes()
+    jobs = handled(plugin, store)
+    running(
+        jobs, nodes, lambda: until(lambda: len(store.jobs) == 1 and store.jobs[0].at == tomorrow)
+    )
+    assert ran == ["kitchen"]
+    [next_ring] = store.jobs
+    assert (next_ring.run, next_ring.actor, next_ring.language) == ("alarms.ring", KITCHEN, "ru")
+    assert next_ring.args == {
+        "at": (tomorrow + timedelta(days=1)).isoformat().replace("+00:00", "Z")
+    }
+
+
+def test_a_handler_run_again_after_a_restart_sets_its_next_job_once() -> None:
+    plugin, _ = alarms()
+    tomorrow = datetime.now(UTC) + timedelta(days=1)
+    store, nodes = InMemory([due(0, Next(at=tomorrow)), due(1, Next(at=tomorrow))]), Nodes()
+    jobs = handled(plugin, store)
+    running(jobs, nodes, lambda: until(lambda: len(nodes.said) == 2))
+    assert [job.at for job in store.jobs] == [tomorrow]
+
+
+def test_a_handler_that_fails_says_nothing(caplog: pytest.LogCaptureFixture) -> None:
+    plugin = Plugin("alarms")
+
+    @plugin.job
+    async def ring() -> TimerElapsed:
+        raise RuntimeError("broken")
+
+    store, nodes = InMemory([due(0, Next())]), Nodes()
+    running(handled(plugin, store), nodes, lambda: until(lambda: not store.jobs))
+    assert nodes.said == []
+    assert "kitchen: alarms.ring failed, so its job says nothing" in caplog.text
+
+
+def test_a_job_runs_only_its_own_plugins_handler() -> None:
+    plugin, _ = alarms()
+    ring = plugin.job_handlers["alarms.ring"].handler
+    jobs = handled(plugin, InMemory())
+    with pytest.raises(ValueError, match=r"timers\.ring, which isn't its @plugin\.job"):
+        asyncio.run(jobs.of("timers", KITCHEN, "ru").schedule(soon(), run=ring, args=Next()))
+    with pytest.raises(ValueError, match="without a reply or a handler, or both"):
+        asyncio.run(jobs.of("alarms", KITCHEN, "ru").schedule(soon(), run=ring, announce=ENDED))

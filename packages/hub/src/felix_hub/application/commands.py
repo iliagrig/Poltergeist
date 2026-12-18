@@ -39,6 +39,9 @@ class CommandRegistry:
                 raise ValueError(f"two plugins define {command.spec.name!r}")
             self._commands[command.spec.name] = command
 
+    def __contains__(self, name: object) -> bool:
+        return name in self._commands
+
     @property
     def specs(self) -> list[CommandSpec]:
         return [command.spec for command in self._commands.values()]

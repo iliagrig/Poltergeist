@@ -4,19 +4,39 @@ from collections.abc import AsyncIterator, Sequence
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, tzinfo
 
+from pydantic import BaseModel
+
 from felix_protocol import Actor, Reply
-from felix_sdk.jobs import Job
+from felix_sdk.jobs import Job, JobHandler
 from felix_sdk.providers import Message, Replay, Tool, ToolCall
 
 
 @dataclass
 class FakeJobs:
-    """Keeps jobs in memory and never says them."""
+    """Keeps jobs in memory and never says or runs them."""
 
     jobs: list[Job] = field(default_factory=list)
 
-    async def schedule(self, at: datetime, *, announce: Reply) -> Job:
-        job = Job(id=str(len(self.jobs) + 1), at=at, announce=announce.model_dump(mode="json"))
+    async def schedule(
+        self,
+        at: datetime,
+        *,
+        announce: Reply | None = None,
+        run: JobHandler | None = None,
+        args: BaseModel | None = None,
+    ) -> Job:
+        if (announce is None) == (run is None):
+            raise ValueError("a job needs a reply to say or a handler to run")
+        job = Job(
+            id=str(len(self.jobs) + 1),
+            at=at,
+            announce=None if announce is None else announce.model_dump(mode="json"),
+            args=None if args is None else args.model_dump(mode="json"),
+        )
+        if run is not None:
+            same = (kept for kept in self.jobs if (kept.at, kept.args) == (job.at, job.args))
+            if kept := next(same, None):
+                return kept
         self.jobs.append(job)
         return job
 

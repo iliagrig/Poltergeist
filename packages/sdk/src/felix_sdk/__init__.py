@@ -26,7 +26,7 @@ from felix_protocol import (
 )
 from felix_sdk.commands import Command, CommandError
 from felix_sdk.context import Context
-from felix_sdk.jobs import Job, Jobs
+from felix_sdk.jobs import Job, JobHandler, Jobs
 from felix_sdk.plugin import Plugin
 from felix_sdk.providers import (
     Embedder,
@@ -61,6 +61,7 @@ __all__ = [
     "DaysUntil",
     "Embedder",
     "Job",
+    "JobHandler",
     "Jobs",
     "LanguageDetector",
     "LanguageModel",
