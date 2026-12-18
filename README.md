@@ -1,42 +1,107 @@
-# Felix Home
+<p align="center">
+  <img src="docs/assets/banner.svg" alt="Felix Home: a self-hosted voice assistant" width="880">
+</p>
 
-Self-hosted voice assistant platform. Say "Felix" and ask for a timer, the weather, music or the lights.
+<p align="center">
+  <a href="https://github.com/iliagrig/felix-home/actions/workflows/ci.yml"><img src="https://github.com/iliagrig/felix-home/actions/workflows/ci.yml/badge.svg?branch=main" alt="CI"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-AGPL--3.0-blue" alt="License: AGPL-3.0"></a>
+  <img src="https://img.shields.io/badge/python-3.14-3776ab?logo=python&logoColor=white" alt="Python 3.14">
+  <a href="https://github.com/astral-sh/uv"><img src="https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/astral-sh/uv/main/assets/badge/v0.json" alt="uv"></a>
+  <img src="https://img.shields.io/badge/status-early%20development-orange" alt="Status: early development">
+</p>
 
-**Status:** early development. Felix tells the time here or in a city and the date, counts days to a date, calculates, tells the weather, and sets, checks and cancels timers and alarms, typed or spoken through a node. The hub runs beside the node or in Docker on a server, amd64 or arm64.
+Say "Felix" in a room and ask for the time, a timer or the weather. Nodes in rooms hear and speak, one hub understands and acts, everything else is a plugin.
+
+## Talk to it
+
+Real answers from `felix chat`. Felix replies in the language you speak.
+
+| You say | Felix answers |
+|---|---|
+| What time is it in Tokyo? | It's 1:45 AM in Tokyo. |
+| Set a timer for ten minutes | Timer set for 10 minutes. |
+| How much time is left? | 10 minutes left. |
+| What's 15 percent of 2400? | 15% of 2,400 is 360. |
+| Wake me up tomorrow at 7 am | Alarm set for tomorrow at 7:00 AM. |
+| Какая погода в Вене? | Вена: сейчас 10 °C, пасмурно, вероятность осадков 13%. |
+| Сколько дней до Нового года? | До 1 января 14 дней. |
+| Кто написал «Войну и мир»? | «Войну и мир» написал Лев Толстой. |
+
+## How it works
 
 ```mermaid
 flowchart LR
-    subgraph Home
-        N1["Node · living room<br/>mic, speaker, Tuya"]
-        N2["Node · kitchen"]
+    subgraph Node["Node · in a room"]
+        W["Wake word<br/>«Феликс»"]
+        S[Speaker]
     end
-    N1 <-->|WebSocket| H["Hub<br/>dialog, skills, state"]
-    N2 <-->|WebSocket| H
+    subgraph Hub
+        STT["Speech → text"] --> I{Intents}
+        I -->|sure| K[Skills]
+        I -->|not sure| A[LLM agent]
+        A --> K
+        K --> R[Reply]
+        A --> R
+        R --> TTS["Text → speech"]
+    end
+    W -->|audio| STT
+    TTS -->|audio| S
 ```
 
-Speech, AI, skills and devices are plugins. Run everything on one box or put the hub in the cloud.
+- Frequent phrases go straight to a skill, matched by meaning; the agent handles the rest and calls the same skills.
+- Every stage streams, so Felix starts speaking before the answer is complete.
+- Skills return data, never words: the hub says it in your language, so a new language is added once for all skills.
+- Hub and node run on one laptop, or the hub goes to a server: [where it runs](docs/architecture/overview.md#where-it-runs).
+
+## Plugins
+
+Each row is a plugin and can be swapped: [write one](docs/guides/write-a-plugin.md).
+
+| Does | Plugin | Runs on |
+|---|---|---|
+| Wake word | Our own «Феликс» model on [livekit-wakeword](plugins/wakeword/livekit) | Node |
+| Voice activity | [Silero VAD](plugins/vad/silero) | Node |
+| Speech to text | [Gladia](plugins/stt/gladia) | Cloud |
+| Language | [Lingua](plugins/langid/lingua) | Hub |
+| Intents | Multilingual embeddings on [fastembed](plugins/embedding/fastembed) | Hub |
+| Agent | [Claude](plugins/llm/anthropic) Haiku 5.5 | Cloud |
+| Text to speech | [ElevenLabs](plugins/tts/elevenlabs) | Cloud |
+| Skills | [Clock](plugins/skill/clock), [timers](plugins/skill/timers), [alarms](plugins/skill/alarms), [weather](plugins/skill/weather), [calculator](plugins/skill/calculator) | Hub |
+
+## Roadmap
+
+- [x] Hub and nodes over WebSocket; the hub in Docker for amd64 and arm64
+- [x] Our own wake word «Феликс», [trained in this repo](training/wakeword)
+- [x] Skills: time and dates, timers, alarms, weather, calculator
+- [x] LLM agent for everything else, with follow-ups without the wake word
+- [ ] Node on a Raspberry Pi with a speakerphone
+- [ ] Devices: lights and plugs
+- [ ] Music
+- [ ] Local providers, to run offline
+
+## Try it
+
+Needs [uv](https://docs.astral.sh/uv/). Keys go in `.env`: `GLADIA_API_KEY` and `ELEVENLABS_API_KEY` for voice, `ANTHROPIC_API_KEY` for the agent.
+
+```sh
+uv sync
+uv run felix chat          # type "what time is it"; the first run downloads a 270 MB model
+uv run felix hub           # nodes connect to ws://127.0.0.1:8765
+uv run felix-node          # in a second terminal: say "Felix" or press Enter, then speak
+```
+
+On a server: [run the hub in Docker](docs/guides/cloud-hub.md).
 
 ## Develop
 
 ```sh
-uv sync
-uv run felix hub           # nodes connect to ws://127.0.0.1:8765; needs GLADIA_API_KEY and ELEVENLABS_API_KEY in .env
-uv run felix-node          # in a second terminal: say «Феликс» or press Enter, then speak
-uv run felix chat          # try "который час" or "таймер на 5 минут"; the first run downloads a 270 MB model
-                           # with ANTHROPIC_API_KEY in .env, the agent answers the rest: "кто написал «Войну и мир»"
 uv run felix config check  # checks ~/.config/felix/hub.toml
-uv run poe check            # everything CI runs
-uv run poe evals-stt        # speech evals on FLEURS; needs GLADIA_API_KEY
-uv run poe evals-agent      # agent evals on the installed skills; needs ANTHROPIC_API_KEY
+uv run poe check           # everything CI runs
+uv run poe evals-stt       # speech evals on FLEURS; needs GLADIA_API_KEY
+uv run poe evals-agent     # agent evals on the installed skills; needs ANTHROPIC_API_KEY
 ```
 
-## Docs
-
-- [Architecture overview](docs/architecture/overview.md)
-- [Repository layout](docs/architecture/repository.md)
-- [Architecture decisions](docs/adr/README.md)
-- [Run the hub on a server](docs/guides/cloud-hub.md)
-- [Write a plugin](docs/guides/write-a-plugin.md)
+Docs: [architecture](docs/architecture/overview.md), [repository layout](docs/architecture/repository.md), [decisions](docs/adr/README.md).
 
 ## License
 

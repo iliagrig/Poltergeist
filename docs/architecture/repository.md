@@ -33,6 +33,7 @@ felix-home/
 │   ├── architecture/         # how each part works, one doc per part
 │   ├── adr/                  # decision records
 │   ├── guides/               # install, write a plugin
+│   ├── assets/               # images for the README and docs
 │   └── reference/            # config and protocol, generated
 ├── evals/
 │   ├── agent/                # phrase → commands run, reply language, time to first sentence

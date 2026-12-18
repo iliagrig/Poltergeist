@@ -1,0 +1,30 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 360" width="1280" height="360" role="img" aria-label="Felix Home: a self-hosted voice assistant">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#0b1022"/>
+      <stop offset="1" stop-color="#1e1b4b"/>
+    </linearGradient>
+    <radialGradient id="glow" cx="0.16" cy="0.5" r="0.45">
+      <stop offset="0" stop-color="#7c3aed" stop-opacity="0.35"/>
+      <stop offset="1" stop-color="#7c3aed" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="accent" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#a78bfa"/>
+      <stop offset="1" stop-color="#22d3ee"/>
+    </linearGradient>
+    <linearGradient id="wave" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#a78bfa" stop-opacity="0.55"/>
+      <stop offset="0.5" stop-color="#818cf8" stop-opacity="1"/>
+      <stop offset="1" stop-color="#22d3ee" stop-opacity="0.55"/>
+    </linearGradient>
+  </defs>
+  <rect width="1280" height="360" rx="28" fill="url(#bg)"/>
+  <rect width="1280" height="360" rx="28" fill="url(#glow)"/>
+  <circle cx="200" cy="180" r="92" fill="url(#accent)"/>
+  <g fill="#ffffff"><rect x="164" y="163.0" width="8" height="34" rx="4"/><rect x="180" y="145.0" width="8" height="70" rx="4"/><rect x="196" y="128.0" width="8" height="104" rx="4"/><rect x="212" y="145.0" width="8" height="70" rx="4"/><rect x="228" y="163.0" width="8" height="34" rx="4"/></g>
+  <g font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Inter, Helvetica, Arial, sans-serif">
+    <text x="340" y="185" font-size="92" font-weight="700" fill="#ffffff" letter-spacing="-1.5">Felix Home</text>
+    <text x="344" y="240" font-size="32" fill="#c7d2fe">Self-hosted voice assistant</text>
+  </g>
+  <g fill="url(#wave)"><rect x="925" y="174.0" width="8" height="12.0" rx="4"/><rect x="939" y="167.7" width="8" height="24.6" rx="4"/><rect x="953" y="162.9" width="8" height="34.3" rx="4"/><rect x="967" y="141.5" width="8" height="77.0" rx="4"/><rect x="981" y="134.9" width="8" height="90.3" rx="4"/><rect x="995" y="126.1" width="8" height="107.9" rx="4"/><rect x="1009" y="106.5" width="8" height="146.9" rx="4"/><rect x="1023" y="127.3" width="8" height="105.4" rx="4"/><rect x="1037" y="90.8" width="8" height="178.4" rx="4"/><rect x="1051" y="106.9" width="8" height="146.2" rx="4"/><rect x="1065" y="94.9" width="8" height="170.3" rx="4"/><rect x="1079" y="92.1" width="8" height="175.9" rx="4"/><rect x="1093" y="115.7" width="8" height="128.6" rx="4"/><rect x="1107" y="96.3" width="8" height="167.3" rx="4"/><rect x="1121" y="127.4" width="8" height="105.2" rx="4"/><rect x="1135" y="118.5" width="8" height="122.9" rx="4"/><rect x="1149" y="133.2" width="8" height="93.7" rx="4"/><rect x="1163" y="148.3" width="8" height="63.4" rx="4"/><rect x="1177" y="154.2" width="8" height="51.6" rx="4"/><rect x="1191" y="172.4" width="8" height="15.1" rx="4"/><rect x="1205" y="174.0" width="8" height="12.0" rx="4"/></g>
+</svg>
