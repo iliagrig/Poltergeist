@@ -18,7 +18,7 @@ from websockets.exceptions import ConnectionClosed, InvalidHandshake, InvalidSta
 from websockets.frames import CloseCode
 from websockets.typing import Subprotocol
 
-from felix_node.application.talk import HubUnreachableError, Outcome, Speaker, TurnError
+from felix_node.application.talk import Ended, HubUnreachableError, Outcome, Speaker, TurnError
 from felix_protocol import (
     LARGEST_FRAME,
     SUBPROTOCOL,
@@ -211,14 +211,20 @@ class HubLink:
         return False
 
     async def turn(
-        self, phrase: AsyncIterable[bytes], speaker: Speaker, *, wake: Wake | None = None
-    ) -> Outcome:
+        self,
+        phrase: AsyncIterable[bytes],
+        speaker: Speaker,
+        *,
+        wake: Wake | None = None,
+        follow_up: bool = False,
+    ) -> Ended:
         connection = self._connection
         if connection is None:
             raise HubUnreachableError("not connected")
         self._turns += 1
         self._replies = asyncio.Queue()
-        turn = _Turn(connection, self._turns, self._replies, speaker, wake)
+        start = PhraseStart(turn=self._turns, wake=wake, follow_up=follow_up)
+        turn = _Turn(connection, start, self._replies, speaker)
         try:
             return await turn.run(phrase)
         except _BrokenProtocolError as error:
@@ -318,14 +324,13 @@ class _Turn:
     def __init__(
         self,
         connection: ClientConnection,
-        number: int,
+        start: PhraseStart,
         replies: asyncio.Queue[_Reply],
         speaker: Speaker,
-        wake: Wake | None,
     ) -> None:
         self._connection = connection
-        self._wake = wake
-        self._number = number
+        self._start = start
+        self._number = start.turn
         self._replies = replies
         self._speaker = speaker
         self._pong: asyncio.Future[float] | None = None
@@ -337,6 +342,7 @@ class _Turn:
         self._playing: asyncio.Task[None] | None = None
         self._ended = False
         self._failed = False
+        self._listen: float | None = None
 
     @property
     def late(self) -> str:
@@ -345,8 +351,8 @@ class _Turn:
             return f"no pong within {PONG_WITHIN:g} s"
         return f"the hub didn't answer within {ANSWER_WITHIN:g} s"
 
-    async def run(self, phrase: AsyncIterable[bytes]) -> Outcome:
-        await self._send(PhraseStart(turn=self._number, wake=self._wake))
+    async def run(self, phrase: AsyncIterable[bytes]) -> Ended:
+        await self._send(self._start)
         self._pong = pong = asyncio.ensure_future(await self._connection.ping())
         pong.add_done_callback(_retrieved)
         sending = asyncio.create_task(self._send_phrase(phrase))
@@ -369,8 +375,10 @@ class _Turn:
                 task.cancel()
             await asyncio.wait(tasks)
         if self._failed:
-            return Outcome.FAILED
-        return Outcome.ANSWERED if self._playing else Outcome.NOTHING_HEARD
+            return Ended(Outcome.FAILED)
+        if self._playing:
+            return Ended(Outcome.ANSWERED, self._listen)
+        return Ended(Outcome.NOTHING_HEARD)
 
     async def _receive(self, pong: asyncio.Future[float], sending: asyncio.Task[None]) -> None:
         """Up to `turn_end`, within the deadlines for the pong and for each reply."""
@@ -412,10 +420,10 @@ class _Turn:
             case Speak(turn=turn, sample_rate=rate) if turn == self._number and not self._audio:
                 self._audio = asyncio.Queue()
                 self._playing = asyncio.create_task(self._speaker.play(_drained(self._audio), rate))
-            case TurnEnd(turn=turn, failed=failed) if turn == self._number:
+            case TurnEnd(turn=turn, failed=failed, listen=listen) if turn == self._number:
                 if self._audio:
                     self._audio.put_nowait(None)
-                self._ended, self._failed = True, failed
+                self._ended, self._failed, self._listen = True, failed, listen
             case _:
                 raise _BrokenProtocolError(f"{_named(reply)} in turn {self._number}")
 

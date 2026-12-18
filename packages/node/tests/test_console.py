@@ -10,7 +10,7 @@ import pytest
 
 from felix_node.adapters import console
 from felix_node.application.listening import Listener
-from felix_node.application.talk import HubUnreachableError, Outcome, Speaker
+from felix_node.application.talk import Ended, HubUnreachableError, Outcome, Speaker
 from felix_node.application.waking import Waker
 from felix_protocol import SAMPLE_RATE, Wake
 from felix_sdk import WakeWord, Woke
@@ -42,13 +42,17 @@ class Hub:
         online: bool = True,
         first: Callable[[], object] = list,
         then: Callable[[], object] = list,
+        listens: Iterable[float] = (),
     ) -> None:
-        """`first` runs as a turn starts, `then` once it's over."""
+        """`first` runs as a turn starts, `then` once it's over. The first turns ask the node to
+        hear the room for `listens` seconds each."""
         self.outcome = outcome
         self.online = online
         self.first = first
         self.then = then
+        self.listens = list(listens)
         self.heard: list[bytes] = []
+        self.follow_ups: list[bool] = []
         self.announcing = False
         """An announcement plays until the first phrase would record it."""
         self.events: list[str] = []
@@ -63,19 +67,25 @@ class Hub:
         return True
 
     async def turn(
-        self, phrase: AsyncIterable[bytes], speaker: Speaker, *, wake: Wake | None = None
-    ) -> Outcome:
+        self,
+        phrase: AsyncIterable[bytes],
+        speaker: Speaker,
+        *,
+        wake: Wake | None = None,
+        follow_up: bool = False,
+    ) -> Ended:
         self.wakes.append(wake)
+        self.follow_ups.append(follow_up)
         self.first()
         if self.outcome is Outcome.FAILED:
-            return Outcome.FAILED  # as the hub does when speech to text fails mid-phrase
+            return Ended(Outcome.FAILED)  # as the hub does when speech to text fails mid-phrase
         self.heard.append(b"".join([chunk async for chunk in phrase]))
         if isinstance(self.outcome, Exception):
             raise self.outcome
         if self.outcome is Outcome.ANSWERED:
             await speaker.play(chunks(b"answer"), 24_000)
         self.then()
-        return self.outcome
+        return Ended(self.outcome, self.listens.pop(0) if self.listens else None)
 
 
 class Speakers:
@@ -431,3 +441,72 @@ def test_a_failing_detector_leaves_enter(
     mics = [Mic(on_stop=typing.quit)]
     _, err = awake(monkeypatch, capsys, Hub(), typing, mics=mics, detector=detector)
     assert err == "felix-node: wake word detection failed: bad model; Enter starts a phrase\n"
+
+
+def test_speech_right_after_an_answer_follows_up_from_just_before_it(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    typing = Typing()
+
+    def after_the_follow_up() -> None:
+        if len(hub.heard) == 2:
+            typing.quit()
+
+    hub = Hub(listens=[0.5], then=after_the_follow_up)
+    woke, room = Mic(KNOCK, SPEECH, *[HUSH] * 5), Mic(*[HUSH] * 4, SPEECH, *[HUSH] * 8)
+    out, err = awake(monkeypatch, capsys, hub, typing, mics=[woke, room])
+    assert out == PROMPT + "woke: 0.60\nstill listening…\n"
+    assert err == ""
+    assert (hub.wakes[1], hub.follow_ups) == (None, [False, True])
+    assert hub.heard[1] == HUSH * 3 + SPEECH + HUSH * 5
+    assert room.stopped, "Felix doesn't hear itself"
+
+
+def test_silence_after_an_answer_brings_back_the_word(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    typing = Typing()
+    hub = Hub(listens=[0.3])
+    woke, room = Mic(KNOCK, SPEECH, *[HUSH] * 5), Mic(*[HUSH] * 5, SPEECH, on_stop=typing.quit)
+    out, _ = awake(monkeypatch, capsys, hub, typing, mics=[woke, room])
+    assert out == PROMPT + "woke: 0.60\nstill listening…\n"
+    assert hub.follow_ups == [False]
+
+
+def test_an_announcement_closes_the_window(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    typing = Typing()
+    hub = Hub(listens=[0.5])
+    hub.then = lambda: setattr(hub, "announcing", True)
+    woke, room = Mic(KNOCK, SPEECH, *[HUSH] * 5), Mic(SPEECH, on_stop=typing.quit)
+    awake(monkeypatch, capsys, hub, typing, mics=[woke, room])
+    assert hub.events == ["announcement heard"]
+    assert hub.follow_ups == [False]
+
+
+def test_enter_during_the_window_starts_a_phrase_as_ever(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    typing = Typing()
+    woke, room, phrase = Mic(KNOCK, SPEECH, *[HUSH] * 5), Mic(), Mic()
+
+    def speak_once_enter_started_it() -> None:
+        if len(hub.wakes) == 2:
+            phrase.put(SPEECH, *[HUSH] * 5)
+
+    def enter_then_quit() -> None:
+        typing.quit() if len(hub.heard) == 2 else typing.enter()
+
+    hub = Hub(listens=[5], first=speak_once_enter_started_it, then=enter_then_quit)
+    out, _ = awake(monkeypatch, capsys, hub, typing, mics=[woke, room, phrase])
+    assert out == PROMPT + "woke: 0.60\nstill listening…\nlistening…\n"
+    assert hub.follow_ups == [False, False]
+    assert room.stopped
+
+
+def test_without_voice_activity_detection_no_window_opens(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    out, _ = talk(monkeypatch, capsys, Hub(listens=[8]), "\n\n")
+    assert out == "Enter: talk, Enter again: done, Ctrl-D: quit\nlistening…\n"

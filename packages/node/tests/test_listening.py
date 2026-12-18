@@ -93,3 +93,27 @@ def test_audio_heard_before_counts_towards_the_longest() -> None:
     before = [SPEECH] * 10
     sent = collected(listener(Loudness()).phrase(chunks(*[SPEECH] * 200), before=before))
     assert len(sent) == round(LONGEST_PHRASE * 10)
+
+
+def heard(listener: Listener, *recorded: bytes, within: float = 0.5) -> tuple[bytes, ...] | None:
+    return asyncio.run(listener.speech(chunks(*recorded), within=within))
+
+
+def test_speech_that_starts_in_time_comes_with_the_audio_just_before_it() -> None:
+    quiet = [bytes([n, 0]) * (SAMPLE_RATE // 10) for n in range(1, 5)]
+    assert heard(listener(Loudness()), *quiet, SPEECH, HUSH) == (b"".join(quiet[1:]), SPEECH)
+    assert heard(listener(Loudness()), SPEECH) == (SPEECH,)
+
+
+@pytest.mark.parametrize(
+    ("vad", "recorded"),
+    [(Loudness(), [*[HUSH] * 5, SPEECH]), (Loudness(), [HUSH]), (None, [SPEECH])],
+    ids=["too late", "the audio ends", "no detector"],
+)
+def test_no_speech_in_time_is_none(vad: Loudness | None, recorded: list[bytes]) -> None:
+    assert heard(listener(vad), *recorded) is None
+
+
+def test_once_speech_has_started_the_pause_may_come_at_once() -> None:
+    phrase = listener(Loudness()).phrase(chunks(*[HUSH] * 8), before=[SPEECH], speaking=True)
+    assert collected(phrase) == [SPEECH, *[HUSH] * 5]
