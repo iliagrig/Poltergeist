@@ -30,6 +30,7 @@ from felix_hub.adapters.plugins import (
 )
 from felix_hub.adapters.state_files import StateFiles
 from felix_hub.adapters.system_zone import system_zone
+from felix_hub.adapters.times import Times, TwelveHours
 from felix_hub.adapters.zones import Zones
 from felix_hub.application.access import INVITE_FOR, Access
 from felix_hub.application.agent import Agent
@@ -76,9 +77,12 @@ async def build_assistant(
 
     packs = FluentPacks(PACKS, today=today)
     replies = Replies(packs, default=config.hub.language, zone=zone)
+    times = Times(PACKS)
     parsers: dict[str, Parser] = {
         "duration": Durations(PACKS),
-        "date": Dates(PACKS, today=today),
+        "date": Dates(PACKS, today=today, times=times),
+        "time": times,
+        "twelve_hour": TwelveHours(times),
         "zoneinfo": Zones(PACKS),
         "arithmetic": Expressions(PACKS),
     }

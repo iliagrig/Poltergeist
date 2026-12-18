@@ -1,12 +1,13 @@
 """Dates in a phrase: «девятого мая» → 2027-05-09. See docs/architecture/intents.md#arguments.
 
 dateparser reads months, ordinals, relative days and years. What it misses comes from here:
-holidays from each language's word list, weekdays in any case from CLDR's names.
+holidays from each language's word list, weekdays in any case from CLDR's names. A time of day
+isn't a date, though dateparser reads «на 7:30» as tomorrow: it's cut out first.
 """
 
 import re
 import tomllib
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from datetime import date, datetime, time, timedelta
 from importlib.resources.abc import Traversable
 from typing import Final
@@ -17,6 +18,7 @@ from dateparser.search import search_dates
 from pydantic import BaseModel
 
 from felix_hub.adapters.names import Inflection, Names
+from felix_hub.adapters.times import Times
 
 YEARS_AWAY: Final = 100
 """Further off, dateparser has misread the phrase: «до 2027 года» comes back as 4053."""
@@ -37,8 +39,12 @@ class Dates:
     """Reads dates against `today`, the home's; a language's word list is `<language>.toml` in
     `directory`, if it has one."""
 
-    def __init__(self, directory: Traversable, *, today: Callable[[], date]) -> None:
+    def __init__(
+        self, directory: Traversable, *, today: Callable[[], date], times: Times | None = None
+    ) -> None:
+        """`times` finds the times of day to cut out."""
         self._today = today
+        self._times = times
         self._holidays: dict[str, Names[tuple[int, int]]] = {}
         self._inflections: dict[str, Inflection] = {}
         self._weekdays: dict[str, Names[int] | None] = {}
@@ -60,6 +66,8 @@ class Dates:
 
     def read(self, text: str, language: str) -> str | None:
         """ISO 8601, as pydantic reads a `date`; None if the phrase names no date."""
+        if self._times:
+            text = _cut(text, self._times.spans(text, language))
         today = self._today()
         holiday = self._holidays[language].find(text) if language in self._holidays else None
         weekday = self._weekday_names(language)
@@ -88,6 +96,12 @@ class Dates:
                 inflection = self._inflections.get(language, Inflection())
                 self._weekdays[language] = Names(names, inflection)
         return self._weekdays[language]
+
+
+def _cut(text: str, spans: Sequence[tuple[int, int]]) -> str:
+    for start, end in reversed(spans):
+        text = f"{text[:start]} {text[end:]}"
+    return text
 
 
 def _parsed(text: str, language: str, today: date) -> date | None:
