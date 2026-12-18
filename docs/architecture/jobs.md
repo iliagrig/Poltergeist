@@ -29,24 +29,23 @@ Alarms ring at the home's time:
 
 ```
 > разбуди меня в 7 утра
-Будильник на завтра, 7:00.
-> будильник по будням на 6:30
-Будильник по будням, 6:30.
+Будильник на завтра, 07:00.
+> будильник по будням на 6:30 утра
+Будильник по будням, 06:30.
 > какие будильники стоят
-Завтра в 6:30, по будням. Завтра в 7:00.
-> отмени будильник на семь
-Отменил будильник на 7:00.
-Будильник, 6:30.                   # the next morning
+Будильники: по будням в 06:30 и завтра в 07:00.
+> отмени будильник на 7 утра
+Отменил будильник на завтра, 07:00.
+Будильник, 06:30.                  # the next morning
 ```
 
 An alarm whose node is off rings on the others, then says why:
 
 ```
 bedroom > разбуди меня в 7
-bedroom < Будильник на завтра, 7:00.
+bedroom < Будильник на завтра, 07:00.
                                    # at 7:00 bedroom is off
-kitchen < Будильник, 7:00.
-kitchen < Извини, говорю отсюда: колонка «bedroom» выключена.
+kitchen < Будильник, 07:00. Извини, говорю отсюда: колонка «bedroom» выключена.
 ```
 
 ## Flow
@@ -85,7 +84,7 @@ sequenceDiagram
     J->>P: ring {06:30, weekdays}, as bedroom
     P->>J: Monday 06:30 at home, run ring {06:30, weekdays}
     P-->>J: AlarmRinging
-    J->>N: «Будильник, 6:30.»
+    J->>N: «Будильник, 06:30.»
 ```
 
 - The handler runs before its reply is said, so a repeating alarm keeps its next ring even if no node hears this one.
@@ -148,16 +147,6 @@ flowchart LR
 elsewhere = true  # its node off when due: ring on the connected ones, then apologize
 ```
 
-Slices, one PR each:
-
-| Slice | Users get | Adds |
-|---|---|---|
-| 0 | Weather and alarms at home without `hub.timezone` | The hub reads the system's IANA zone, as [config](config.md) promises, not just its offset |
-| 1 | «разбуди меня в 7», «будильник на завтра на 8:30», said once on its node | `time` arguments; job handlers; `alarms.set` |
-| 2 | Listing and cancelling | `alarms.list`, `alarms.cancel` |
-| 3 | Its node off: rings on the others, then apologizes | `elsewhere` |
-| 4 | «по будням в 6:30» | `days` arguments; `ring` sets the next |
-
 ## API
 
 A command schedules a reply through its context:
@@ -179,26 +168,34 @@ Or a handler to run once due. Neither the matcher nor the agent sees a handler:
 
 ```python
 class Alarm(BaseModel):
-    time: time  # «в 7 утра»
-    day: date | None = None  # «завтра»
-    days: frozenset[Weekday] = frozenset()  # «по будням»; none: once
+    time: dt.time  # «в 7 утра»
+    twelve_hour: TwelveHour = False  # «в 7»: 7:00 or 19:00, the sooner
+    day: dt.date | None = None  # «завтра»
+    days: Weekdays = frozenset()  # «по будням»; none: once
+
+
+class Ring(BaseModel):
+    time: dt.time
+    days: Weekdays = frozenset()
 
 
 @plugin.command(examples=["wake me up at 7 am", "разбуди меня в 7 утра"])
 async def set(alarm: Alarm, config: AlarmsConfig, ctx: Context) -> AlarmSet | AlarmInPast:
-    """Set an alarm; Felix rings it where it was set."""
-    at = alarm.next_ring(datetime.now(ctx.zone))
-    await ctx.jobs.schedule(at, run=ring, args=alarm, elsewhere=config.elsewhere)
+    """Set an alarm, once or on weekdays; Felix rings it where it was set."""
+    at = ...  # the soonest ring said, in ctx.zone
+    then = Ring(time=at.time(), days=alarm.days)
+    await ctx.jobs.schedule(at, run=ring, args=then, elsewhere=config.elsewhere)
     return AlarmSet(at=at, days=alarm.days)
 
 
 @plugin.job
-async def ring(alarm: Alarm, config: AlarmsConfig, ctx: Context) -> AlarmRinging:
-    """Runs once due, as whoever set it."""
+async def ring(alarm: Ring, config: AlarmsConfig, ctx: Context) -> AlarmRinging:
+    """Once due, as whoever set it."""
+    now = datetime.now(ctx.zone)
     if alarm.days:
-        then = alarm.next_ring(datetime.now(ctx.zone))
+        then = ...  # its next day, at its time
         await ctx.jobs.schedule(then, run=ring, args=alarm, elsewhere=config.elsewhere)
-    return AlarmRinging(time=alarm.time)
+    return AlarmRinging(at=datetime.combine(now.date(), alarm.time, tzinfo=ctx.zone))
 ```
 
 The port in the sdk; the hub implements it:
@@ -227,6 +224,7 @@ class Job(BaseModel, frozen=True):
     at: AwareDatetime
     announce: JsonValue  # the reply, as JSON; None for a handler's job
     args: JsonValue  # the handler's arguments, as JSON; None for a reply's
+    elsewhere: bool
 ```
 
 The store is a port in the hub's application layer: a JSON file for `felix hub`, memory for `felix chat` and tests.
@@ -261,7 +259,7 @@ The store is a port in the hub's application layer: a JSON file for `felix hub`,
 |---|---|
 | Languages: what the user says and hears | `en` and `ru`: durations, times and weekdays parsed and said in both. A job is said in its turn's language |
 | Time: zones, daylight saving | Due times are UTC instants, so the zone and DST don't move a timer. An alarm's time is the home's: each ring's instant comes from the home's IANA zone, so 7:00 stays 7:00 across a DST switch. A time the switch skips, 02:30 in March, rings at 03:30. A system clock that jumps moves both |
-| Errors: what the user hears, what the logs get | No duration or time in the phrase: «Не понимаю.» Over 24 h, or a day over a year ahead: «Не получилось.» No IANA zone: «Не получилось.», and the log names `hub.timezone`. A dropped job: one log line with its node and reply. A handler that raises: a log line, nothing said; a repeating alarm stops, and the line says so. An unreadable `jobs.json`: the hub doesn't start and names the file |
+| Errors: what the user hears, what the logs get | No duration or time in the phrase: «Не понимаю.» Over 24 h, or a day over a year ahead: «Не получилось.» No IANA zone: «Не получилось.», and the log names `hub.timezone`. A dropped job: one log line with its node and reply. A handler that raises: nothing said, a repeating alarm stops, and the log names the handler, its node and its error. An unreadable `jobs.json`: the hub doesn't start and names the file |
 | Offline: what works without internet | All of it; speaking the end needs TTS, as every answer does |
 | Users: who asked, what they may do | Jobs carry the actor. Per-user timers and alarms come with users |
 | Security: untrusted input, secrets | Phrases are parsed, never evaluated; durations capped at 24 h, alarm days at a year. A handler runs only from its own plugin's jobs. `jobs.json` is private to the hub's user, like the other state files |
@@ -272,7 +270,7 @@ The store is a port in the hub's application layer: a JSON file for `felix hub`,
 
 ## Out of scope
 
-- Ringing until «стоп», «отложи на 10 минут»: they need listening while the speaker plays, or between rings. Their own design, after slice 4.
+- Ringing until «стоп», «отложи на 10 минут»: they need listening while the speaker plays, or between rings. Their own design.
 - Reminders («напомни в 6 позвонить маме»): a reply in the user's own words.
 - Labels («таймер для пасты», «будильник на работу»), pausing, adding time («добавь минуту»), skipping one ring («отмени завтрашний»), «разбуди через 8 часов».
 - A sound or music instead of words; the weather with the alarm.

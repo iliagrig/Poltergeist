@@ -15,6 +15,8 @@ from felix_hub.adapters.dates import Dates
 from felix_hub.adapters.durations import Durations
 from felix_hub.adapters.expressions import Expressions
 from felix_hub.adapters.plugins import start_embedder
+from felix_hub.adapters.times import Times, TwelveHours
+from felix_hub.adapters.weekdays import Weekdays
 from felix_hub.adapters.zones import Zones
 from felix_hub.application.arguments import Arguments
 from felix_hub.application.config import load
@@ -36,11 +38,14 @@ def system() -> tuple[SemanticMatcher, Embedder, set[str]]:
     defaults = load(plugins, {}, {}, languages={"en"})  # not the user's file
     embedder = start_embedder(plugins, defaults)
     words = files("felix_hub") / "language"
-    dates = Dates(words, today=lambda: TODAY)
+    times = Times(words)
     arguments = Arguments(
         {
             "duration": Durations(words),
-            "date": dates,
+            "date": Dates(words, today=lambda: TODAY, times=times),
+            "time": times,
+            "twelve_hour": TwelveHours(times),
+            "weekdays": Weekdays(words),
             "zoneinfo": Zones(words),
             "arithmetic": Expressions(words),
         }
