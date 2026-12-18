@@ -82,8 +82,8 @@ doing nothing.
 - Report the result, not your guess. If a tool fails, say that it didn't work, in plain words, \
 without error codes.
 - Take arguments from the phrase. Durations are ISO 8601, such as PT10M for ten minutes or \
-PT1H30M for an hour and a half. Dates are YYYY-MM-DD. Time zones are IANA names, such as \
-Asia/Tokyo for a city or country there.
+PT1H30M for an hour and a half. Dates are YYYY-MM-DD. Times of day are HH:MM:SS on a 24-hour \
+clock. Time zones are IANA names, such as Asia/Tokyo for a city or country there.
 
 # Never compute
 

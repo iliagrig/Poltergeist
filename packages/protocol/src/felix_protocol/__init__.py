@@ -52,6 +52,7 @@ from felix_protocol.replies import (
     WeekdayOf,
     WhichTimer,
 )
+from felix_protocol.times import TwelveHour
 
 __all__ = [
     "LARGEST_FRAME",
@@ -94,6 +95,7 @@ __all__ = [
     "TimersLeft",
     "Turn",
     "TurnEnd",
+    "TwelveHour",
     "Wake",
     "WeatherNow",
     "WeatherOn",

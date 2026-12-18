@@ -6,9 +6,11 @@ import pytest
 
 from felix_hub.adapters.dates import Dates
 from felix_hub.adapters.names import Found, Inflection, Names
+from felix_hub.adapters.times import Times
 
 THURSDAY = date(2026, 12, 17)
-DATES = Dates(files("felix_hub") / "language", today=lambda: THURSDAY)
+PACKS = files("felix_hub") / "language"
+DATES = Dates(PACKS, today=lambda: THURSDAY, times=Times(PACKS))
 
 
 @pytest.mark.parametrize(
@@ -102,3 +104,19 @@ def test_a_names_last_word_matches_in_any_case(said: str, found: Found[str] | No
 def test_the_longest_name_wins() -> None:
     names = Names({"York": "England", "New York": "USA"}, Inflection())
     assert names.find("what time is it in New York") == Found("USA", 19, 27)
+
+
+@pytest.mark.parametrize(
+    ("text", "language", "day"),
+    [
+        ("поставь будильник на 7:30", "ru", None),
+        ("разбуди меня в восемь часов", "ru", None),
+        ("будильник завтра в 8", "ru", "2026-12-18"),
+        ("будильник на 9 мая в 10 утра", "ru", "2027-05-09"),
+        ("set an alarm for 7:30", "en", None),
+        ("wake me up at 7 am", "en", None),
+        ("set an alarm for tomorrow at 8", "en", "2026-12-18"),
+    ],
+)
+def test_a_time_of_day_is_no_date(text: str, language: str, day: str | None) -> None:
+    assert DATES.read(text, language) == day

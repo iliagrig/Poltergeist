@@ -33,3 +33,21 @@ cubed = ["cubed"]
 
 [arithmetic.decimals]  # "2 point 5"
 point = ["point"]
+
+# Times of day: "at 7 am", "half past six", "a quarter to eight". Dots and apostrophes are dropped
+# before matching: "a.m." is "am", "o'clock" is "oclock".
+[time]
+at = ["at", "for", "by"]
+hour = ["oclock"]
+minute = ["minute", "minutes"]
+am = ["am", "in the morning"]
+pm = ["pm", "in the evening", "tonight"]
+afternoon = ["in the afternoon"]
+night = ["at night"]
+noon = ["noon", "midday"]
+midnight = ["midnight"]
+half_past = ["half past"]
+quarter_past = ["quarter past", "a quarter past"]
+quarter_to = ["quarter to", "a quarter to"]
+not_after = ["in", "after"]
+not_before = ["times", "percent", "degrees", "days", "years", "hours", "seconds"]
