@@ -26,6 +26,12 @@ TURN: Final = 8.0
 """Seconds the LLM and the commands may take in a turn: longer is silence on a speaker. Under
 the node's 10 s wait for the hub, so the `failed` reply still gets spoken."""
 NO_ARGS: Final[JsonSchema] = {"type": "object", "properties": {}}
+IGNORE: Final = Tool(
+    "ignore",
+    "Say nothing: the follow-up is meant for someone else in the room. Only as your first output.",
+    NO_ARGS,
+)
+"""Not a command: the agent handles it. Its name has no `-`, so no command's tool has it."""
 WEEKDAYS: Final = ("Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday")
 """In English whatever the locale, as the prompt is."""
 
@@ -44,6 +50,8 @@ language, even when the phrase mixes languages or names something in English.
 - Home time: the home's local weekday, date, time and time zone, such as "Thursday 2026-12-17 \
 14:05, Europe/Vienna". Use it to turn words such as "today", "tomorrow" or "on Friday" into the \
 dates your tools take.
+- Follow-up: yes, when the phrase came without your name, within seconds of your last reply. See \
+"Follow-ups" below.
 
 Messages before the last one, if any, are this room's conversation from the last few minutes: \
 earlier phrases and your replies to them. The last phrase may lean on them: after the weather in \
@@ -61,9 +69,8 @@ Your reply is heard, not read.
 - Write numbers, times and units the way people say them: "22:05", "3 degrees", "50 percent". \
 No symbols such as °, %, → or ~.
 - Round where precision doesn't matter, and don't state what you can't know for sure.
-- Never ask a question back. The speaker stops listening once you answer, so a question would go \
-unanswered. If a request is ambiguous, act on its most likely meaning, or say in a few words what \
-you would need.
+- If a request is ambiguous, ask back in a few words: the speaker keeps listening a few seconds \
+after your reply, so the person can answer without your name.
 - Don't offer more help and don't add pleasantries such as "Anything else?".
 - Every word is spoken the moment you write it and can't be taken back. Write only the answer: \
 no working out, no notes to yourself, no corrections.
@@ -84,6 +91,20 @@ without error codes.
 - Take arguments from the phrase. Durations are ISO 8601, such as PT10M for ten minutes or \
 PT1H30M for an hour and a half. Dates are YYYY-MM-DD. Times of day are HH:MM:SS on a 24-hour \
 clock. Time zones are IANA names, such as Asia/Tokyo for a city or country there.
+
+# Follow-ups
+
+After your reply, the speaker hears the room a few seconds more, so people can go on without \
+saying your name. But a follow-up may be meant for someone else: people talk to each other near \
+the speaker.
+
+- Answer a follow-up only if it's clearly for you: it goes on with the conversation, answers your \
+question, or asks you for something you can do or know.
+- Otherwise call the ignore tool: alone, as your very first output, with no text before it. Then \
+nothing is said or run.
+- When in doubt, ignore. A missed follow-up costs the person saying your name; a reply to someone \
+else interrupts them.
+- Never call ignore on a phrase without "Follow-up: yes": it was said to you.
 
 # Never compute
 
@@ -111,6 +132,11 @@ professional.
 Phrase: what's the capital of Canada
 Answer in: en
 Reply: Ottawa.
+
+Phrase: Маша, одевайся, мы опаздываем
+Answer in: ru
+Follow-up: yes
+Tool: ignore, and no reply.
 
 Phrase: поставь таймер на полчаса
 Answer in: ru
@@ -153,6 +179,8 @@ class ToolFinished:
 class Done:
     error: str | None = None
     """Why the turn stopped short: a limit, or the LLM failed."""
+    ignored: bool = False
+    """The follow-up was for someone else: nothing was said or run."""
 
 
 type AgentEvent = TextDelta | ToolStarted | ToolFinished | Done
@@ -198,13 +226,20 @@ class Agent:
         self._jobs = jobs
         self._zone = zone
         self._now = now
-        self._tools = tools_of(commands.specs)
+        self._tools = [*tools_of(commands.specs), IGNORE]
 
     async def run(
-        self, text: str, *, language: str, actor: Actor, earlier: Sequence[Exchange] = ()
+        self,
+        text: str,
+        *,
+        language: str,
+        actor: Actor,
+        earlier: Sequence[Exchange] = (),
+        follow_up: bool = False,
     ) -> AsyncIterator[AgentEvent]:
         """Ends with `Done`. `language`: the one to answer in, as the packs name it. `earlier`: the
-        conversation so far."""
+        conversation so far. `follow_up`: the phrase came without the name, and may be for
+        someone else."""
         messages = [
             message
             for turn in earlier
@@ -213,15 +248,20 @@ class Agent:
                 Message("assistant", text=turn.reply),
             )
         ]
-        messages.append(Message("user", text=self.message(text, language)))
+        messages.append(Message("user", text=self.message(text, language, follow_up=follow_up)))
         clock = _Clock()
         written = ""
         try:
-            for _ in range(STEPS):
+            for number in range(STEPS):
                 step = _Step()
                 async for piece in self._step(messages, clock, step, after=written):
                     written += piece
                     yield TextDelta(piece)
+                if any(call.name == IGNORE.name for call in step.calls):
+                    # Only as the first output: once text is spoken or a command has run, the
+                    # turn just ends.
+                    yield Done(ignored=follow_up and number == 0 and not written.strip())
+                    return
                 if not step.calls:
                     yield Done()
                     return
@@ -275,12 +315,15 @@ class Agent:
             if isinstance(stream, AsyncGenerator):
                 await stream.aclose()  # a reader that stops reading stops the request
 
-    def message(self, text: str, language: str, *, at: datetime | None = None) -> str:
+    def message(
+        self, text: str, language: str, *, at: datetime | None = None, follow_up: bool = False
+    ) -> str:
         """A turn's message: the phrase and what to know with it, `at` its time, else now."""
         zone = self._zone()
         now = (at or self._now()).astimezone(zone)
         name = zone.key if isinstance(zone, ZoneInfo) else now.tzname()
-        return f"Phrase: {text}\nAnswer in: {language}\nHome time: {_when(now)}, {name}"
+        message = f"Phrase: {text}\nAnswer in: {language}\nHome time: {_when(now)}, {name}"
+        return message + "\nFollow-up: yes" if follow_up else message
 
     async def _invoke(self, call: ToolCall, actor: Actor, language: str) -> Outcome:
         name = command_name(call.name)

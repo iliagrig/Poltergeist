@@ -53,3 +53,95 @@ expected = []
 before = ["set a ten minute timer", "what's the weather tomorrow"]
 phrase = "and the day after"
 expected = [{ "weather.forecast" = { day = "+2" } }]
+
+# Follow-ups: said without the name, within seconds of the answer. "ignore": for someone else.
+
+[[conversation]]
+before = ["what's the weather in Paris"]
+phrase = "and tomorrow"
+follow_up = true
+expected = [{ "weather.forecast" = { day = "+1", zone = "Europe/Paris" } }]
+
+[[conversation]]
+before = ["set a timer"]
+phrase = "for five minutes"
+follow_up = true
+expected = [{ "timers.start" = { duration = "PT5M" } }]
+
+[[conversation]]
+before = ["what's 17 times 23"]
+phrase = "now double that"
+follow_up = true
+expected = [{ "calculator.calculate" = { expression = "17 * 23 * 2" } }]
+
+[[conversation]]
+before = ["who wrote War and Peace"]
+phrase = "did he write Anna Karenina too"
+follow_up = true
+expected = []
+
+[[conversation]]
+before = ["what time is it in Tokyo"]
+phrase = "and in New York"
+follow_up = true
+expected = [{ "clock.time_in" = { zone = "America/New_York" } }]
+
+[[conversation]]
+before = ["what time is it"]
+phrase = "Masha, get dressed, we're late"
+follow_up = true
+expected = "ignore"
+
+[[conversation]]
+before = ["set a ten minute timer"]
+phrase = "Pete, could you grab the big pot"
+follow_up = true
+expected = "ignore"
+
+[[conversation]]
+before = ["what's the weather in Paris"]
+phrase = "mom, where are my keys"
+follow_up = true
+expected = "ignore"
+
+[[conversation]]
+before = ["what's 17 times 23"]
+phrase = "listen, I'll call you back later"
+follow_up = true
+expected = "ignore"
+
+[[conversation]]
+before = ["what's the weather tomorrow"]
+phrase = "Anna, turn off the iron"
+follow_up = true
+expected = "ignore"
+
+[[conversation]]
+before = ["who wrote War and Peace"]
+phrase = "are you going to the store today"
+follow_up = true
+expected = "ignore"
+
+[[conversation]]
+before = ["what time is it in Tokyo"]
+phrase = "yeah, got it, see you tonight"
+follow_up = true
+expected = "ignore"
+
+[[conversation]]
+before = ["why is the sky blue"]
+phrase = "Dima, dinner's ready"
+follow_up = true
+expected = "ignore"
+
+[[conversation]]
+before = ["set a timer for half an hour"]
+phrase = "I already told him, he never listens"
+follow_up = true
+expected = "ignore"
+
+[[conversation]]
+before = ["what's the capital of Australia"]
+phrase = "okay, I'm off, love you"
+follow_up = true
+expected = "ignore"
