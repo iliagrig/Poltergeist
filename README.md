@@ -29,6 +29,10 @@ Real answers from `felix chat`. Felix replies in the language you speak.
 
 ## How it works
 
+| ![Felix dozing](docs/assets/felix-sleep.svg) | ![Felix listening](docs/assets/felix-listen.svg) | ![Felix thinking](docs/assets/felix-think.svg) | ![Felix speaking](docs/assets/felix-speak.svg) |
+|:-:|:-:|:-:|:-:|
+| Waits for "Felix" | Listens: speech → text | Thinks: a skill or the agent | Answers: text → speech |
+
 ```mermaid
 flowchart LR
     subgraph Node["Node · in a room"]
