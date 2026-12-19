@@ -10,11 +10,15 @@
   <img src="https://img.shields.io/badge/status-early%20development-orange" alt="Status: early development">
 </p>
 
-Say "Felix" in a room and ask for the time, a timer or the weather. Nodes in rooms hear and speak, one hub understands and acts, everything else is a plugin.
+**A voice assistant you run yourself.** Say "Felix" and ask for a timer, an alarm, the weather or anything else: skills handle everyday requests, an LLM the rest. Felix answers in the language you spoke.
+
+<p align="center">
+  <a href="#try-it">Try it</a> · <a href="#under-the-hood">Under the hood</a> · <a href="#plugins">Plugins</a> · <a href="#roadmap">Roadmap</a>
+</p>
 
 ## Talk to it
 
-Real answers from `felix chat`. Felix replies in the language you speak.
+Real answers from `felix chat`:
 
 | You say | Felix answers |
 |---|---|
@@ -27,7 +31,33 @@ Real answers from `felix chat`. Felix replies in the language you speak.
 | Сколько дней до Нового года? | До 1 января 14 дней. |
 | Кто написал «Войну и мир»? | «Войну и мир» написал Лев Толстой. |
 
-## How it works
+## Why Felix
+
+- **Yours.** Runs on a laptop, a home server or a VPS. You choose the speech and AI providers.
+- **Fast.** About 1 s from your last word to its first sound. Everyday requests are matched on your machine in ~2 ms.
+- **Smart.** What the skills don't cover, an LLM agent answers, for about $0.0001 a request.
+- **Conversational.** Ask a follow-up without saying "Felix" again. Each room keeps its own conversation.
+- **Room-aware.** A timer rings in the room that set it. An alarm whose room is offline rings in another.
+- **Bilingual.** Russian and English today; a new language is added once, for every skill.
+- **Open.** Speech, AI, skills and devices are plugins. AGPL-3.0, with the plugin API under Apache-2.0.
+
+## Try it
+
+Needs [uv](https://docs.astral.sh/uv/). Text chat works without keys. Voice needs `GLADIA_API_KEY` and `ELEVENLABS_API_KEY` in `.env`, the agent `ANTHROPIC_API_KEY`.
+
+```sh
+git clone https://github.com/iliagrig/felix-home && cd felix-home
+uv sync
+uv run felix chat    # type "what time is it"; the first run downloads a 270 MB model
+uv run felix hub     # to talk aloud: the hub, then in a second terminal…
+uv run felix-node    # …a node: say "Felix" or press Enter, then speak
+```
+
+On a server: [run the hub in Docker](docs/guides/cloud-hub.md).
+
+## Under the hood
+
+Nodes in rooms hear and speak, one hub understands and acts:
 
 ```mermaid
 flowchart LR
@@ -48,10 +78,24 @@ flowchart LR
     TTS -->|audio| S
 ```
 
-- Frequent phrases go straight to a skill, matched by meaning; the agent handles the rest and calls the same skills.
-- Every stage streams, so Felix starts speaking before the answer is complete.
-- Skills return data, never words: the hub says it in your language, so a new language is added once for all skills.
-- Hub and node run on one laptop, or the hub goes to a server: [where it runs](docs/architecture/overview.md#where-it-runs).
+| Choice | What it gives | Read |
+|---|---|---|
+| Every stage streams | Felix speaks before the answer is complete: 0.95–1.08 s from the last word to the first sound, measured live | [voice](docs/architecture/voice.md#latency), [0005](docs/adr/0005-streaming-voice-pipeline.md) |
+| Intents by meaning | Multilingual embeddings on the CPU match everyday phrases without an LLM call | [intents](docs/architecture/intents.md), [0012](docs/adr/0012-intents-by-meaning-agent-fallback.md) |
+| The agent calls the same commands | Claude Haiku 5.5 uses skills as tools: no wrong command in 200 eval turns, first sentence in 0.6 s | [agent](docs/architecture/agent.md), [0006](docs/adr/0006-agent-loop-over-commands.md) |
+| Plugins return data, the hub picks words | One language pack serves every plugin | [0013](docs/adr/0013-plugins-return-data-hub-picks-words.md) |
+| Our own wake word | A «Феликс» model trained in this repo on commercially clean data | [wake word](docs/architecture/wakeword.md), [0016](docs/adr/0016-wake-words-baked-and-rated-per-word.md) |
+| Commands run as jobs | Timers and alarms survive a hub restart and ring on the node that set them | [jobs](docs/architecture/jobs.md), [0004](docs/adr/0004-commands-run-as-jobs.md) |
+| Typed config | One file, checked against a schema composed from every plugin's | [config](docs/architecture/config.md), [0009](docs/adr/0009-config-as-typed-schema.md) |
+| Microkernel, ports and adapters | The hub is a small core; providers and skills plug into its ports | [0002](docs/adr/0002-microkernel.md), [0003](docs/adr/0003-ports-and-adapters.md) |
+
+How it's kept that way:
+
+- `mypy --strict` and Ruff on the platform and every plugin.
+- 6 import contracts guard the architecture: plugins import only the SDK, layers only downward.
+- 1,300+ tests. Intent evals run in CI: a wrong command fails the build.
+- CI on native amd64 and arm64 runners; the hub's Docker image is built for both.
+- Design first: 17 [ADRs](docs/adr/README.md) and a doc per part, kept current with the code.
 
 ## Plugins
 
@@ -78,19 +122,6 @@ Each row is a plugin and can be swapped: [write one](docs/guides/write-a-plugin.
 - [ ] Devices: lights and plugs
 - [ ] Music
 - [ ] Local providers, to run offline
-
-## Try it
-
-Needs [uv](https://docs.astral.sh/uv/). Keys go in `.env`: `GLADIA_API_KEY` and `ELEVENLABS_API_KEY` for voice, `ANTHROPIC_API_KEY` for the agent.
-
-```sh
-uv sync
-uv run felix chat          # type "what time is it"; the first run downloads a 270 MB model
-uv run felix hub           # nodes connect to ws://127.0.0.1:8765
-uv run felix-node          # in a second terminal: say "Felix" or press Enter, then speak
-```
-
-On a server: [run the hub in Docker](docs/guides/cloud-hub.md).
 
 ## Develop
 
